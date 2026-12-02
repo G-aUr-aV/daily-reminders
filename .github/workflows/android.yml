@@ -26,8 +26,7 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Verify Gradle Wrapper
-        run: |
-          printf '%s  %s\n' 2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046 gradle/wrapper/gradle-wrapper.jar | sha256sum --check
+        run: sha256sum --check gradle/wrapper/gradle-wrapper.jar.sha256
       - name: Install Android SDK packages
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"
@@ -62,12 +61,18 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Verify Gradle Wrapper
+        run: sha256sum --check gradle/wrapper/gradle-wrapper.jar.sha256
       - name: Check out the 0.7.0 source for the upgrade fixture
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           ref: 340c1de4b09cd6229180475a2db8cd8fd89ab0c1
           path: previous
           persist-credentials: false
+      - name: Verify the pinned 0.7.0 fixture wrapper
+        working-directory: previous
+        run: |
+          printf '%s  %s\n' 2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046 gradle/wrapper/gradle-wrapper.jar | sha256sum --check
       - name: Build the old and new apps with the same disposable signer
         run: |
           sudo setfacl -m "u:$(whoami):rw" /dev/kvm
@@ -77,7 +82,8 @@ jobs:
           python3 tools/new_development_key.py "$signing_dir/key"
           source "$signing_dir/key/signing.env"
           ./gradlew --console=plain -PallowFreshDevelopmentApk=true :app:assembleHardened :app:assembleHardenedAndroidTest
-          (cd previous && ./gradlew --console=plain -PallowFreshDevelopmentApk=true :app:assembleHardened)
+          fixture_init="$PWD/tools/upgrade_fixture.init.gradle"
+          (cd previous && ./gradlew --init-script "$fixture_init" --console=plain -PallowFreshDevelopmentApk=true :app:assembleHardened)
       - name: Test the upgrade and locked alarm on API ${{ matrix.api }}
         uses: ReactiveCircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
         with:
