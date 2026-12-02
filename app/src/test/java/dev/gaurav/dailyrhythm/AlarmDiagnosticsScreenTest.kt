@@ -51,10 +51,11 @@ class AlarmDiagnosticsScreenTest {
         open()
         compose.onNodeWithText(dayLabel(day)).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("$localTime · Alarm triggered late").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Reminder marked done").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Reminder marked done at ", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Alarm timed out", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("The session reached its five-minute limit.").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Technical details").assertDoesNotExist()
+        compose.onNodeWithText("Alarm setup").performScrollTo()
         capture("alarm-diagnostics")
 
         compose.onNodeWithText("Quiet reading").performScrollTo().performClick()

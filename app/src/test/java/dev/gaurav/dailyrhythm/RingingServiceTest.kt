@@ -194,7 +194,7 @@ class RingingServiceTest {
         supplied.action(first.id, "stop")
         Shadows.shadowOf(Looper.getMainLooper()).idle()
         val manager = Shadows.shadowOf(app.getSystemService(NotificationManager::class.java))
-        val promoted = manager.getNotification(RingingService.NOTIFICATION)
+        val promoted = requireNotNull(manager.getNotification(RingingService.NOTIFICATION))
         assertEquals("Alarm at ${alarmTimeLabel(app, second.trigger)}",
             promoted.extras.getCharSequence(Notification.EXTRA_TEXT))
         val open = Shadows.shadowOf(promoted.contentIntent).savedIntent
