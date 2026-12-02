@@ -328,7 +328,8 @@ class RingingServiceTest {
         assertTrue(launch.isImmutable)
         val intent = Shadows.shadowOf(launch).savedIntent
         assertEquals(AlarmActivity::class.java.name, intent.component?.className)
-        assertEquals(RingingService.sessionToken(a), intent.data?.lastPathSegment)
+        val session = requireNotNull(RingingService.sessionToken(a))
+        assertEquals(listOf(session, a.token), intent.data?.pathSegments)
         supplied.action(a.id, "stop")
         Shadows.shadowOf(Looper.getMainLooper()).idle()
         Robolectric.buildActivity(AlarmActivity::class.java, intent).setup().use { activity ->

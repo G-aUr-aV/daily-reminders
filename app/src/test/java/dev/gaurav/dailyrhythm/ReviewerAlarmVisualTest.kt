@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.view.inspector.WindowInspector
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import java.io.File
@@ -55,7 +56,7 @@ class ReviewerAlarmVisualTest {
         compose.runOnIdle { assertEquals(emptyList<String>(), operations) }
         stop.performTouchInput { swipe(Offset(8f, center.y), Offset(width - 8f, center.y), 450) }
         compose.runOnIdle { assertEquals(listOf("stop"), operations) }
-        stop.performClick()
+        stop.performSemanticsAction(SemanticsActions.OnClick)
         compose.onNodeWithText("Snooze 10 min").performClick()
         compose.onNodeWithText("Done").performClick()
         compose.runOnIdle { assertEquals(listOf("stop", "stop", "snooze10", "done"), operations) }

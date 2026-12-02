@@ -305,9 +305,8 @@ internal fun DailyRhythmApp(openOccurrence: String? = null, amoledBlack: Boolean
             } else emptyList()
         }
         val config = androidx.compose.ui.platform.LocalConfiguration.current
-        val dockedCreate = tab != 2 && (config.fontScale >= 1.35f || config.screenWidthDp < 360)
-        val inlineCreate = !dockedCreate && tab == 0 && agenda.isEmpty() && date >= localToday &&
-            config.screenHeightDp >= 600
+        val inlineCreate = tab == 0 && agenda.isEmpty() && date >= localToday &&
+            config.fontScale < 1.35f && config.screenWidthDp >= 360 && config.screenHeightDp >= 600
         val createReminder: () -> Unit = {
             nav.editReminder(null, if (tab == 0) date.coerceAtLeast(localToday) else localToday)
         }
@@ -316,16 +315,8 @@ internal fun DailyRhythmApp(openOccurrence: String? = null, amoledBlack: Boolean
                 containerColor = androidx.compose.ui.graphics.Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.onBackground,
                 snackbarHost = { if (activeDashboard) AgendaSnackbarHost(snackbar, feedback) },
-                floatingActionButton = {
-                    if (tab != 2 && !inlineCreate && !dockedCreate) ExtendedFloatingActionButton(
-                        onClick = createReminder,
-                        containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
-                        shape = androidx.compose.foundation.shape.CircleShape,
-                        modifier = Modifier.semantics { contentDescription = "Add reminder" },
-                        icon = { ReminderIcon(ReminderGlyph.ADD) }, text = { Text("Add reminder") })
-                },
                 bottomBar = {
-                    AgendaDock(tab, onCreate = if (dockedCreate) createReminder else null) { next ->
+                    AgendaDock(tab, onCreate = if (tab != 2 && !inlineCreate) createReminder else null) { next ->
                         if (next == 0 && tab != 0) dateString = null
                         if (next != tab) nav.showTab(next)
                     }
@@ -470,7 +461,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null, amoledBlack: Boolean
                                 }
                             }
                         }
-                        Spacer(Modifier.height(if (tab == 2 || dockedCreate || inlineCreate) 20.dp else 88.dp))
+                        Spacer(Modifier.height(20.dp))
                     }
                 }
             }
