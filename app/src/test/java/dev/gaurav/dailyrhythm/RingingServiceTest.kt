@@ -134,6 +134,7 @@ class RingingServiceTest {
         val snapshot = requireNotNull(RingingService.snapshot())
         val notification = requireNotNull(Shadows.shadowOf(controller.get()).lastForegroundNotification)
         assertNull(notification.fullScreenIntent)
+        assertEquals(Notification.GROUP_ALERT_ALL, notification.groupAlertBehavior)
         assertEquals(snapshot, RingingService.presentation.value)
         assertFalse(AlarmPanel(app, snapshot.sessionToken, supplied).refresh(snapshot, private = false))
         assertTrue(AlarmPanel(app, snapshot.sessionToken, supplied, automatic = false).refresh(snapshot, private = false))
@@ -173,6 +174,7 @@ class RingingServiceTest {
             start(alert)
             val notification = requireNotNull(Shadows.shadowOf(controller.get()).lastForegroundNotification)
             assertNull(notification.fullScreenIntent)
+            assertEquals(Notification.GROUP_ALERT_SUMMARY, notification.groupAlertBehavior)
             assertTrue(RingingService.presentsInApp(alert))
             assertEquals(alert.token, RingingService.presentation.value?.alerts?.firstOrNull()?.token)
         } finally {

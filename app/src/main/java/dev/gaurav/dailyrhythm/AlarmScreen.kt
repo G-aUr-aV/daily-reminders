@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import java.time.Instant
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AlarmScreen(display: AlarmDisplay, onAction: (String) -> Unit, onSnooze: (Instant) -> Unit) {
     var showSnoozes by remember(display.token) { mutableStateOf(false) }
@@ -44,11 +43,12 @@ internal fun AlarmScreen(display: AlarmDisplay, onAction: (String) -> Unit, onSn
             0f to colors.primaryContainer, .42f to colors.secondaryContainer, .82f to colors.background
         )).windowInsetsPadding(safeInsets), contentAlignment = Alignment.TopCenter) {
             val viewportHeight = maxHeight
+            val compactText = LocalDensity.current.fontScale > 1.35f && (maxWidth < 360.dp || maxHeight < 600.dp)
             Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().verticalScroll(rememberScrollState())
                 .heightIn(min = viewportHeight).padding(horizontal = 20.dp, vertical = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(Modifier.size(60.dp), shape = CircleShape, color = colors.tertiaryContainer,
+                    if (!compactText) Surface(Modifier.size(60.dp), shape = CircleShape, color = colors.tertiaryContainer,
                         contentColor = colors.onTertiaryContainer) {
                         Box(contentAlignment = Alignment.Center) { ReminderIcon(ReminderGlyph.ALARM, Modifier.size(28.dp)) }
                     }
@@ -56,11 +56,7 @@ internal fun AlarmScreen(display: AlarmDisplay, onAction: (String) -> Unit, onSn
                         style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"))
                     Text(display.title, textAlign = TextAlign.Center, style = MaterialTheme.typography.headlineMedium,
                         modifier = Modifier.semantics { heading() })
-                    display.category?.let { CategoryLabel(it) }
-                    display.steps.forEach { Text(it, color = colors.onSurfaceVariant, textAlign = TextAlign.Center) }
-                    if (display.queued > 0) Text(
-                        if (display.queued == 1) "1 more alarm" else "${display.queued} more alarms",
-                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+                    if (!compactText) AlarmDetails(display)
                 }
                 Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = colors.surfaceContainerLow,
                     border = BorderStroke(1.dp, colors.outlineVariant)) {
@@ -75,8 +71,22 @@ internal fun AlarmScreen(display: AlarmDisplay, onAction: (String) -> Unit, onSn
                         if (showSnoozes) Column(Modifier.fillMaxWidth()) { SnoozeOptions(onSnooze) }
                     }
                 }
+                if (compactText) AlarmDetails(display)
             }
         }
+    }
+}
+
+@Composable
+private fun AlarmDetails(display: AlarmDisplay) {
+    if (display.category == null && display.steps.isEmpty() && display.queued == 0) return
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        display.category?.let { CategoryLabel(it) }
+        display.steps.forEach { Text(it, color = color, textAlign = TextAlign.Center) }
+        if (display.queued > 0) Text(
+            if (display.queued == 1) "1 more alarm" else "${display.queued} more alarms",
+            color = color, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
     }
 }
 

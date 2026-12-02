@@ -34,7 +34,14 @@ fi
 adb shell appops set dev.gaurav.dailyrhythm SCHEDULE_EXACT_ALARM allow
 adb shell appops set dev.gaurav.dailyrhythm USE_FULL_SCREEN_INTENT allow
 journeys_ok=$upgrade_ok
+screen_timeout=$(adb shell settings get system screen_off_timeout)
+adb shell settings put system screen_off_timeout 600000
 run_device_test foreground -e class dev.gaurav.dailyrhythm.ForegroundReminderTest || journeys_ok=false
+if [[ $screen_timeout == null ]]; then
+    adb shell settings delete system screen_off_timeout
+else
+    adb shell settings put system screen_off_timeout "$screen_timeout"
+fi
 adb shell settings put secure lock_screen_lock_after_timeout 0
 adb shell locksettings set-pin 2468
 run_device_test locked -e class dev.gaurav.dailyrhythm.LockedReminderTest || journeys_ok=false

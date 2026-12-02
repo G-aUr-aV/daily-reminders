@@ -23,6 +23,11 @@ A fresh install starts with an empty plan and Calendar integration off. To start
   <a href="docs/screenshots/today-dark.png"><img src="docs/screenshots/today-dark.png" width="23%" alt="Today in dark mode with one of four reminders completed" /></a>
 </p>
 
+<p>
+  <a href="docs/screenshots/alarm.png"><img src="docs/screenshots/alarm.png" width="30%" alt="Ringing reminder with its name, time, Done, Snooze, and slide to stop" /></a>
+  <a href="docs/screenshots/diagnostics.png"><img src="docs/screenshots/diagnostics.png" width="40%" alt="Alarm diagnostics showing a late alarm that was completed and a second alarm that timed out" /></a>
+</p>
+
 These native Compose renders use sample reminders from the Android test suite.
 
 ## Develop and verify

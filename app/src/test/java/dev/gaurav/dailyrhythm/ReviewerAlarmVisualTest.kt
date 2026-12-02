@@ -65,6 +65,8 @@ class ReviewerAlarmVisualTest {
         RuntimeEnvironment.setFontScale(2f)
         compose.activityRule.scenario.recreate()
         show("320-font200-dark", dark = true)
+        compose.onNodeWithText("Done").assertIsDisplayed()
+        compose.onNodeWithText("Snooze 5 min").assertIsDisplayed()
         compose.onNodeWithContentDescription("Slide to stop").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("More snooze options").performScrollTo().performClick()
         compose.onNodeWithText("30 minutes").performScrollTo().assertIsDisplayed()

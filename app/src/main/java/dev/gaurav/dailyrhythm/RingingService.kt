@@ -174,6 +174,7 @@ open class RingingService : Service() {
             .setContentText(summary).setStyle(NotificationCompat.BigTextStyle().bigText(summary)).setShowWhen(false)
             .setContentIntent(open).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(publicControls)
             .setCategory(NotificationCompat.CATEGORY_ALARM).setOngoing(true).setOnlyAlertOnce(!newPresentation)
+            .setSilent(presentingInApp == a.token)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setDeleteIntent(PendingIntent.getBroadcast(this,0,AndroidLivePlatform.intent(this,a,"dismiss").putExtra("ring_session",s.token),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             .apply { done?.let { addAction(it) } }
