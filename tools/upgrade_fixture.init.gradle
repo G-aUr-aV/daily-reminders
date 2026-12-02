@@ -1,0 +1,13 @@
+// The pinned 0.7.0 source predates the current KSP resolution workaround.
+gradle.beforeSettings { settings ->
+    settings.pluginManagement {
+        repositories {
+            maven { url = 'https://maven-central.storage-download.googleapis.com/maven2' }
+        }
+        resolutionStrategy.eachPlugin {
+            if (requested.id.id == 'com.google.devtools.ksp') {
+                useModule("com.google.devtools.ksp:symbol-processing-gradle-plugin:${requested.version}")
+            }
+        }
+    }
+}
