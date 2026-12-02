@@ -1,10 +1,14 @@
 package dev.gaurav.dailyrhythm
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -17,6 +21,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
@@ -54,7 +59,8 @@ internal fun ReminderDialog(title: String, onDismiss: () -> Unit,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Column(Modifier.heightIn(max = available).padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 4.dp))
+                    Text(title, style = MaterialTheme.typography.headlineSmall,
+                        modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() })
                     Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
@@ -145,8 +151,9 @@ private fun ReminderCalendar(initial: LocalDate, onDismiss: () -> Unit, onPick: 
 
 @Composable
 internal fun EditorGroup(title: String, framed: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 4.dp))
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(start = 4.dp).semantics { heading() })
         if (framed) {
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Column(Modifier.fillMaxWidth().animateContentSize().padding(12.dp),
@@ -154,6 +161,45 @@ internal fun EditorGroup(title: String, framed: Boolean = true, content: @Compos
             }
         } else Column(Modifier.fillMaxWidth().animateContentSize(),
             verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
+    }
+}
+
+@Composable
+internal fun EditorPanel(content: @Composable ColumnScope.() -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = colors.surfaceContainerLowest,
+        border = BorderStroke(1.dp, colors.outlineVariant)) {
+        Column(content = content)
+    }
+}
+
+@Composable
+internal fun EditorOption(
+    label: String, value: String? = null, expanded: Boolean? = null, enabled: Boolean = true, onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 52.dp)
+        .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        .padding(horizontal = 14.dp, vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
+        val valueWidth = maxWidth * .48f
+        val stacked = maxWidth < 265.dp || LocalDensity.current.fontScale > 1.35f
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (stacked && value != null) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                    Text(value, style = MaterialTheme.typography.titleMedium)
+                }
+            } else {
+                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                value?.let {
+                    Text(it, Modifier.widthIn(max = valueWidth),
+                        style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                }
+            }
+            if (expanded == null) ReminderIcon(ReminderGlyph.NEXT)
+            else ReminderIcon(ReminderGlyph.EXPAND, Modifier.rotate(if (expanded) 180f else 0f))
+        }
     }
 }
 

@@ -78,6 +78,8 @@ class QuietNativeScreenTest {
             bridge.createPlanned(PlanVersion(day, "Water the plants", category = ReminderCategory.PERSONAL), GentleConfig(false))
         }
         compose.onNodeWithText("Pack bag").assertIsDisplayed()
+        compose.onNodeWithText("Anytime").assertIsDisplayed()
+        compose.onNodeWithText("Needs attention").assertDoesNotExist()
         shot("070-today-week-strip")
         tab("Reminders")
         compose.onNodeWithText("Search reminders").performTextInput("work charger")
@@ -315,6 +317,7 @@ class QuietNativeScreenTest {
         compose.onNodeWithContentDescription("Mark Take a walk done").assertIsDisplayed()
         compose.onNodeWithContentDescription("Mark Take a walk done").performClick()
         tab("History")
+        compose.onNodeWithText("1 of 1 completed").assertIsDisplayed()
         compose.onNodeWithText("7-day summary").performClick()
         compose.onNodeWithText("1 of 1 done").assertIsDisplayed()
         shot("060-seven-day-history")

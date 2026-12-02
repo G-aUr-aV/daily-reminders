@@ -1,5 +1,6 @@
 package dev.gaurav.dailyrhythm
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
@@ -16,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -30,6 +32,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
@@ -64,7 +67,6 @@ internal data class ReminderTile(
     val primary: TileAction?, val secondary: TileAction?, val onOpen: () -> Unit, val category: ReminderCategory? = null
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: ReminderOrder,
                            scroll: ScrollState, viewport: Rect, allowReorder: Boolean = true, onError: () -> Unit) {
@@ -113,17 +115,19 @@ internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: Remi
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ids.forEach { id -> key(id) {
+    val colors = MaterialTheme.colorScheme
+    val listShape = RoundedCornerShape(20.dp)
+    val largeText = LocalDensity.current.fontScale >= 1.35f
+    val actionWidth = if (largeText) 132.dp else 112.dp
+    Column(Modifier.fillMaxWidth().clip(listShape).background(colors.surfaceContainerLow)) {
+        ids.forEachIndexed { index, id -> key(id) {
             val tile = byId.getValue(id)
             val first = tile.primary
             val second = tile.secondary
-            val index = ids.indexOf(id)
-            val shape = RoundedCornerShape(16.dp)
             val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
             val direction = if (rtl) -1f else 1f
             val density = LocalDensity.current
-            val travel = with(density) { 112.dp.toPx() }
+            val travel = with(density) { actionWidth.toPx() }
             val threshold = with(density) { 28.dp.toPx() }
             val side = revealed?.takeIf { it.first == id }?.second
             val settled = when (side) { true -> travel; false -> -travel; null -> 0f }
@@ -146,7 +150,6 @@ internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: Remi
                 .graphicsLayer {
                     translationY = if (dragging == id) top - (bounds[id]?.top ?: top) else 0f
                 }
-                .clip(shape)
                 .draggable(gesture, Orientation.Horizontal, enabled = dragging == null && (first != null || second != null),
                     onDragStarted = {
                         if (revealed?.first != id) revealed = null
@@ -162,23 +165,21 @@ internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: Remi
                         tracking = null
                     })) {
                 if (action != null && offset != 0f) {
-                    val background = if (action.destructive) MaterialTheme.colorScheme.errorContainer
-                    else MaterialTheme.colorScheme.primaryContainer
+                    val background = if (action.destructive) colors.errorContainer else colors.primaryContainer
                     Surface(Modifier.matchParentSize(), color = background) {
                         Box(contentAlignment = if (offset > 0) Alignment.CenterStart else Alignment.CenterEnd) {
-                            if (side != null && tracking == null) TextButton(
+                            if (side == (offset > 0) && tracking == null) TextButton(
                                 onClick = { revealed = null; action.run() },
-                                modifier = Modifier.width(112.dp).fillMaxHeight(),
+                                modifier = Modifier.width(actionWidth).fillMaxHeight(),
                                 colors = ButtonDefaults.textButtonColors(contentColor = if (action.destructive)
-                                    MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer)
+                                    colors.onErrorContainer else colors.onPrimaryContainer)
                             ) { Text(action.label) }
                         }
                     }
                 }
                 Surface(modifier = Modifier.absoluteOffset { IntOffset((offset * direction).roundToInt(), 0) },
-                    shape = shape, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    color = if (dragging == id) MaterialTheme.colorScheme.surfaceContainerHighest
-                    else MaterialTheme.colorScheme.surfaceContainerLow) {
+                    shape = if (dragging == id) MaterialTheme.shapes.medium else RectangleShape,
+                    color = if (dragging == id) colors.surfaceContainerHighest else colors.surfaceContainerLow) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 68.dp)
                         .pointerInput(id, board, allowReorder) {
                             if (!allowReorder) return@pointerInput
@@ -208,7 +209,9 @@ internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: Remi
                                 onDragCancel = { dragging = null; preview = null }
                             )
                         }
-                        .clickable { if (revealed?.first == id) revealed = null else { revealed = null; tile.onOpen() } }
+                        .clickable(onClickLabel = if (revealed?.first == id) "Hide actions" else "Open reminder") {
+                            if (revealed?.first == id) revealed = null else { revealed = null; tile.onOpen() }
+                        }
                         .semantics {
                             customActions = buildList {
                                 if (allowReorder && index > 0) add(CustomAccessibilityAction("Move up") { save(move(id, index - 1)); true })
@@ -217,24 +220,33 @@ internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: Remi
                                 second?.let { add(CustomAccessibilityAction(it.label) { it.run(); true }) }
                             }
                         }
-                        .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 13.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        .padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(tile.title, style = MaterialTheme.typography.titleMedium)
-                            tile.category?.let { CategoryLabel(it) }
-                            tile.caption?.let {
-                                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val context = listOfNotNull(
+                                tile.time.takeIf { largeText },
+                                tile.caption?.takeIf { it.isNotBlank() },
+                                tile.category?.label
+                            ).joinToString(" · ")
+                            if (context.isNotEmpty()) {
+                                Text(context, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                             }
                         }
-                        tile.time?.let {
+                        if (!largeText) tile.time?.let {
                             Text(it, Modifier.widthIn(max = 84.dp), style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary)
+                                color = colors.onSurfaceVariant, textAlign = TextAlign.End)
                         }
-                        if (allowReorder && ids.size > 1) ReminderIcon(ReminderGlyph.DRAG) else ReminderIcon(ReminderGlyph.NEXT)
+                        CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant) {
+                            ReminderIcon(if (allowReorder && ids.size > 1) ReminderGlyph.DRAG else ReminderGlyph.NEXT)
+                        }
                     }
                 }
+            }
+            if (index < ids.lastIndex) {
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
             }
         } }
     }

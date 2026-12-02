@@ -1,27 +1,41 @@
 package dev.gaurav.dailyrhythm
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlinx.coroutines.flow.first
 
 internal enum class ReminderFilter(val label: String) {
     ALL("All"), ALARMS("Alarms"), ROUTINES("Routines"), OFFICE("Office"), ARCHIVED("Archived");
@@ -43,50 +57,117 @@ internal fun PlanVersion?.matchesSearch(title: String, query: String): Boolean {
 @Composable
 internal fun ReminderSearch(query: String, onQuery: (String) -> Unit, filter: ReminderFilter,
                             onFilter: (ReminderFilter) -> Unit, label: String) {
-    OutlinedTextField(query, { onQuery(it.take(128)) }, label = { Text(label) }, singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
-        trailingIcon = if (query.isBlank()) null else ({
-            TextButton(onClick = { onQuery("") }) { Text("Clear") }
-        }))
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ReminderFilter.entries.forEach { option ->
-            Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
-                FilterChip(selected = filter == option, onClick = { onFilter(option) }, label = { Text(option.label) })
+    val colors = MaterialTheme.colorScheme
+    val keyboard = LocalSoftwareKeyboardController.current
+    val showSearchIcon = LocalDensity.current.fontScale < 1.35f
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        TextField(
+            value = query,
+            onValueChange = { onQuery(it.take(128)) },
+            label = { Text(label) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = colors.surfaceContainerHigh,
+                unfocusedContainerColor = colors.surfaceContainerLow,
+                focusedIndicatorColor = colors.primary,
+                unfocusedIndicatorColor = Color.Transparent
+            ),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+            leadingIcon = if (showSearchIcon) ({
+                Canvas(Modifier.size(22.dp)) {
+                    val stroke = 1.7.dp.toPx()
+                    drawCircle(colors.onSurfaceVariant, radius = size.width * .29f,
+                        center = Offset(size.width * .43f, size.height * .43f), style = Stroke(stroke))
+                    drawLine(colors.onSurfaceVariant,
+                        Offset(size.width * .64f, size.height * .64f),
+                        Offset(size.width * .85f, size.height * .85f), stroke, StrokeCap.Round)
+                }
+            }) else null,
+            trailingIcon = if (query.isEmpty()) null else ({
+                IconButton(onClick = { onQuery("") }, modifier = Modifier.size(48.dp).semantics {
+                    contentDescription = "Clear search"
+                }) {
+                    Canvas(Modifier.size(20.dp)) {
+                        val near = size.width * .25f
+                        val far = size.width * .75f
+                        val stroke = 1.7.dp.toPx()
+                        drawLine(colors.onSurfaceVariant, Offset(near, near), Offset(far, far), stroke, StrokeCap.Round)
+                        drawLine(colors.onSurfaceVariant, Offset(near, far), Offset(far, near), stroke, StrokeCap.Round)
+                    }
+                }
+            })
+        )
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            ReminderFilter.entries.forEach { option ->
+                FilterChip(
+                    selected = filter == option,
+                    onClick = { onFilter(option) },
+                    label = { Text(option.label) },
+                    shape = CircleShape,
+                    border = null,
+                    colors = FilterChipDefaults.filterChipColors(
+                        labelColor = colors.onSurfaceVariant,
+                        selectedContainerColor = colors.primaryContainer,
+                        selectedLabelColor = colors.onPrimaryContainer
+                    )
+                )
             }
         }
     }
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun WeekStrip(date: LocalDate, today: LocalDate, onDate: (LocalDate) -> Unit) {
     val monday = date.minusDays(date.dayOfWeek.value.toLong() - 1)
-    val minimum = if (LocalConfiguration.current.fontScale > 1.35f) 64.dp else 48.dp
+    val density = LocalDensity.current
+    val minimum = if (density.fontScale >= 1.35f) 72.dp else 48.dp
     val colors = MaterialTheme.colorScheme
+    val scroll = rememberScrollState()
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val cell = ((maxWidth - 24.dp) / 7).coerceAtLeast(minimum)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        val viewport = with(density) { maxWidth.roundToPx() }
+        val cellPx = (viewport / 7).coerceAtLeast(with(density) { minimum.roundToPx() })
+        val cell = with(density) { cellPx.toDp() }
+        LaunchedEffect(date, cellPx, viewport) {
+            val maxScroll = snapshotFlow { scroll.maxValue }.first { it != Int.MAX_VALUE }
+            val start = (date.dayOfWeek.value - 1) * cellPx
+            val end = start + cellPx
+            val target = when {
+                start < scroll.value -> start
+                end > scroll.value + viewport -> (end - viewport).coerceAtMost(start)
+                else -> scroll.value
+            }
+            scroll.scrollTo(target.coerceIn(0, maxScroll))
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(scroll).selectableGroup()) {
             repeat(7) { index ->
                 val day = monday.plusDays(index.toLong())
-                val active = day == date
-                val reveal = remember(day) { BringIntoViewRequester() }
-                if (active) LaunchedEffect(day) { reveal.bringIntoView() }
-                val fill = animateColorAsState(if (active) colors.primary else colors.surfaceContainer, label = "Selected day")
-                val ink = animateColorAsState(if (active) colors.onPrimary else colors.onSurfaceVariant, label = "Day text")
-                Surface(onClick = { onDate(day) }, shape = MaterialTheme.shapes.large,
-                    color = fill.value, contentColor = ink.value,
-                    border = if (day == today && !active) BorderStroke(1.dp, colors.primary) else null,
-                    modifier = Modifier.width(cell).bringIntoViewRequester(reveal).semantics {
-                        selected = active
-                        contentDescription = if (day == today) "Today, ${dayLabel(day)}" else dayLabel(day)
-                    }) {
-                    Column(Modifier.heightIn(min = 54.dp).padding(horizontal = 3.dp, vertical = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                val selected = day == date
+                val current = day == today
+                val fill = animateColorAsState(if (selected) colors.primary else Color.Transparent, label = "Selected day")
+                val ink = animateColorAsState(if (selected) colors.onPrimary else colors.onSurface, label = "Day number")
+                Box(
+                    Modifier.width(cell).heightIn(min = 68.dp).clip(RoundedCornerShape(12.dp))
+                        .selectable(selected = selected, role = Role.Button, onClick = { onDate(day) })
+                        .semantics { contentDescription = if (current) "Today, ${dayLabel(day)}" else dayLabel(day) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(Modifier.clearAndSetSemantics {}.padding(horizontal = 2.dp, vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
-                            style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                        Text(day.dayOfMonth.toString(), style = MaterialTheme.typography.titleSmall)
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (selected || current) colors.primary else colors.onSurfaceVariant,
+                            textAlign = TextAlign.Center)
+                        Box(Modifier.sizeIn(minWidth = 34.dp, minHeight = 34.dp)
+                            .background(fill.value, CircleShape).padding(horizontal = 5.dp),
+                            contentAlignment = Alignment.Center) {
+                            Text(day.dayOfMonth.toString(), style = MaterialTheme.typography.titleSmall, color = ink.value)
+                        }
+                        Box(Modifier.size(4.dp).background(if (current) colors.primary else Color.Transparent, CircleShape))
                     }
                 }
             }

@@ -10,7 +10,18 @@ Daily Reminders is an offline Android app for recurring reminders, alarms, check
 - **History** includes a seven-day summary, outcome corrections, and iCalendar export. Optional Calendar integration publishes occurrences and outcomes to a calendar you choose.
 - **Settings → Data & privacy** exports and restores password-protected backups of reminders, history, and imported sounds.
 
-A fresh install starts with an empty plan and Calendar integration off. To start, open **Reminders**, add a reminder, and choose its alert. Set your usual office days in **Settings** if you use day-type schedules.
+A fresh install starts with an empty plan and Calendar integration off. To start, tap **Add reminder** on Today, enter a title, choose a time and tap **Save reminder**. Set your usual office days in **Settings** if you use day-type schedules.
+
+## Screenshots
+
+<p>
+  <a href="docs/screenshots/today.png"><img src="docs/screenshots/today.png" width="23%" alt="Today with two untimed routines" /></a>
+  <a href="docs/screenshots/today-dark.png"><img src="docs/screenshots/today-dark.png" width="23%" alt="Today in dark mode with one of four reminders completed" /></a>
+  <a href="docs/screenshots/editor.png"><img src="docs/screenshots/editor.png" width="23%" alt="Reminder editor with time, schedule, alert, and Save" /></a>
+  <a href="docs/screenshots/history.png"><img src="docs/screenshots/history.png" width="23%" alt="History with a seven-day completion chart" /></a>
+</p>
+
+These native Compose renders use sample reminders from the Android test suite.
 
 ## Develop and verify
 

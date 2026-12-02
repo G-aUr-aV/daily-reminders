@@ -1,7 +1,6 @@
 package dev.gaurav.dailyrhythm
 
 import android.text.format.DateFormat
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -10,7 +9,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -44,8 +42,8 @@ internal enum class ReminderGlyph(val resource: Int) {
 }
 
 @Composable
-internal fun ReminderIcon(glyph: ReminderGlyph) {
-    Icon(androidx.compose.ui.res.painterResource(glyph.resource), contentDescription = null)
+internal fun ReminderIcon(glyph: ReminderGlyph, modifier: Modifier = Modifier) {
+    Icon(androidx.compose.ui.res.painterResource(glyph.resource), contentDescription = null, modifier = modifier)
 }
 
 @Composable internal fun QuietHeading(text:String, supporting:String?=null) {
@@ -55,22 +53,28 @@ internal fun ReminderIcon(glyph: ReminderGlyph) {
     }
 }
 
-/** Native full-height route, not a scrolling alert dialog. Global alert controls remain reachable. */
+/** A full-height route with fixed navigation and actions around the scrollable content. */
 @Composable internal fun QuietRoute(
     title: String, onBack: () -> Unit, alarmActive: Boolean, onAlarm: () -> Unit,
-    footer: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit
+    footer: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val safeInsets = WindowInsets.safeDrawing.union(WindowInsets.safeGestures.only(WindowInsetsSides.Bottom))
-        Column(Modifier.fillMaxSize().windowInsetsPadding(safeInsets)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(safeInsets), horizontalAlignment = Alignment.CenterHorizontally) {
+            val routeWidth = Modifier.widthIn(max = 560.dp).fillMaxWidth()
+            Row(routeWidth.heightIn(min = 56.dp).padding(start = 6.dp, end = 16.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 IconButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = "Back" }) { ReminderIcon(ReminderGlyph.BACK) }
-                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
+                Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             if (alarmActive) AlertAccess(onAlarm)
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+            Column(routeWidth.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) { footer() }
+            if (footer != null) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(routeWidth.padding(horizontal = 16.dp, vertical = 12.dp)) { footer() }
+            }
         }
     }
 }
