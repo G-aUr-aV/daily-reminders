@@ -8,7 +8,7 @@ mkdir -p "$evidence"
 
 collect_evidence() {
     adb pull /sdcard/Android/data/dev.gaurav.dailyrhythm/files/. "$evidence/" >/dev/null 2>&1 || true
-    adb logcat -d -t 1500 > "$evidence/device.log" || true
+    adb logcat -d -t 8000 > "$evidence/device.log" || true
 }
 trap collect_evidence EXIT
 
@@ -33,7 +33,9 @@ if "$upgrade_ok"; then
 fi
 adb shell appops set dev.gaurav.dailyrhythm SCHEDULE_EXACT_ALARM allow
 adb shell appops set dev.gaurav.dailyrhythm USE_FULL_SCREEN_INTENT allow
+journeys_ok=$upgrade_ok
+run_device_test foreground -e class dev.gaurav.dailyrhythm.ForegroundReminderTest || journeys_ok=false
 adb shell settings put secure lock_screen_lock_after_timeout 0
 adb shell locksettings set-pin 2468
-run_device_test locked -e class dev.gaurav.dailyrhythm.LockedReminderTest
-"$upgrade_ok"
+run_device_test locked -e class dev.gaurav.dailyrhythm.LockedReminderTest || journeys_ok=false
+"$journeys_ok"

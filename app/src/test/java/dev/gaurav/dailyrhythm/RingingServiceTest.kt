@@ -1,9 +1,15 @@
 package dev.gaurav.dailyrhythm
 
 import android.app.Application
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.Service
 import android.content.*
+import android.os.PowerManager
 import android.os.Looper
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import org.junit.*
 import org.junit.Assert.*
 import org.junit.runner.RunWith
@@ -52,8 +58,8 @@ class RingingServiceTest {
         controller=Robolectric.buildService(ProbeService::class.java).create()
     }
     @After fun cleanup(){controller.destroy();Shadows.shadowOf(Looper.getMainLooper()).idle()}
-    private fun alert(item:String="pack",sound:String="default"):LiveAlert {
-        supplied.configure(item,GentleConfig(true,true,true,sound))
+    private fun alert(item:String="pack",sound:String="default", fullScreen:Boolean=true):LiveAlert {
+        supplied.configure(item,GentleConfig(true,true,true,sound, fullScreen=fullScreen))
         val a=supplied.state().pending.values.first {FlexiblePlanner.parts(it.id).first==item}
         now=a.trigger.plusSeconds(1);supplied.handle(AndroidLivePlatform.intent(app,a,"fire"));return a
     }
@@ -63,10 +69,10 @@ class RingingServiceTest {
         val a = alert()
         start(a)
         val notification = requireNotNull(Shadows.shadowOf(controller.get()).lastForegroundNotification)
-        assertEquals(listOf("Done", "Snooze 5m", "Stop"), notification.actions.map { it.title.toString() })
+        assertEquals(listOf("Done", "Snooze 5 min", "Stop"), notification.actions.map { it.title.toString() })
         val publicVersion = requireNotNull(notification.publicVersion)
         assertEquals("Daily Reminders alarm", publicVersion.extras.getCharSequence(android.app.Notification.EXTRA_TITLE))
-        assertEquals(listOf("Done", "Snooze 5m", "Stop"), publicVersion.actions.map { it.title.toString() })
+        assertEquals(listOf("Done", "Snooze 5 min", "Stop"), publicVersion.actions.map { it.title.toString() })
         val stop = publicVersion.actions.single { it.title == "Stop" }
         assertEquals("Stop", stop.title.toString())
         assertTrue(stop.actionIntent.isImmutable)
@@ -82,6 +88,7 @@ class RingingServiceTest {
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w411dp-h891dp-mdpi")
     fun lockedAlarmCompletesOnlyItsRoutineAndKeepsItsDetailsPrivate() {
+        AlarmTitlePrivacy.setShowOnLockScreen(kv, false)
         val alert = alert()
         start(alert)
         val snapshot = requireNotNull(RingingService.snapshot())
@@ -96,6 +103,110 @@ class RingingServiceTest {
         Shadows.shadowOf(Looper.getMainLooper()).idle()
         assertEquals(Entry(Outcome.DONE, loggedAt = now), FlexiblePlanner(kv) { alert.day }.entry(alert.id))
         assertFalse(RingingService.contains(alert.token))
+    }
+
+    @Test fun lockScreenTitlePreferenceUpdatesThePanelAndKeepsTheAndroidPublicVersionRedacted() {
+        val alert = alert()
+        start(alert)
+        val snapshot = requireNotNull(RingingService.snapshot())
+        val panel = AlarmPanel(app, snapshot.sessionToken, supplied)
+        val title = requireNotNull(supplied.ringing(alert)).first.title
+        assertTrue(AlarmTitlePrivacy.showOnLockScreen(kv))
+        assertTrue(panel.refresh(snapshot, private = true))
+        assertEquals(title, panel.display?.title)
+        assertTrue(requireNotNull(panel.display).steps.isEmpty())
+        assertNull(panel.display?.category)
+
+        AlarmTitlePrivacy.setShowOnLockScreen(kv, false)
+        assertTrue(panel.refresh(snapshot, private = true))
+        assertEquals("Daily Reminders alarm", panel.display?.title)
+        assertTrue(panel.refresh(snapshot, private = false))
+        assertEquals(title, panel.display?.title)
+        val notification = requireNotNull(Shadows.shadowOf(controller.get()).lastForegroundNotification)
+        assertEquals(Notification.VISIBILITY_PRIVATE, notification.visibility)
+        assertEquals("Daily Reminders alarm", notification.publicVersion.extras.getCharSequence(Notification.EXTRA_TITLE))
+    }
+
+    @Test fun notificationModeOpensTheCurrentAlarmOnTapWithoutRequestingAutomaticPresentation() {
+        allowAutomaticPresentation()
+        val alert = alert(fullScreen = false)
+        start(alert)
+        val snapshot = requireNotNull(RingingService.snapshot())
+        val notification = requireNotNull(Shadows.shadowOf(controller.get()).lastForegroundNotification)
+        assertNull(notification.fullScreenIntent)
+        assertEquals(snapshot, RingingService.presentation.value)
+        assertFalse(AlarmPanel(app, snapshot.sessionToken, supplied).refresh(snapshot, private = false))
+        assertTrue(AlarmPanel(app, snapshot.sessionToken, supplied, automatic = false).refresh(snapshot, private = false))
+        val tap = notification.contentIntent
+        assertTrue(tap.isImmutable)
+        val intent = Shadows.shadowOf(tap).savedIntent
+        assertEquals(AlarmActivity::class.java.name, intent.component?.className)
+        assertEquals(listOf(snapshot.sessionToken, alert.token), intent.data?.pathSegments)
+        val stale = Intent(intent).setData(requireNotNull(intent.data).buildUpon().clearQuery()
+            .path("/${snapshot.sessionToken}/stale").build())
+        val rejected = Robolectric.buildActivity(AlarmActivity::class.java, stale).create()
+        assertTrue(rejected.get().isFinishing)
+        rejected.destroy()
+    }
+
+    @Test fun fullScreenModeRequestsAndroidPresentationWithAnOccurrenceScopedIntent() {
+        allowAutomaticPresentation()
+        val alert = alert()
+        start(alert)
+        val snapshot = requireNotNull(RingingService.snapshot())
+        val notification = requireNotNull(Shadows.shadowOf(controller.get()).lastForegroundNotification)
+        val intent = Shadows.shadowOf(requireNotNull(notification.fullScreenIntent)).savedIntent
+        assertEquals(AlarmActivity::class.java.name, intent.component?.className)
+        assertEquals(listOf(snapshot.sessionToken, alert.token), intent.data?.pathSegments)
+        assertNotEquals(Shadows.shadowOf(notification.contentIntent).savedIntent.action, intent.action)
+    }
+
+    @Test fun fullScreenModeUsesOnlyTheInAppRouteWhenTheAppIsVisibleAndUnlocked() {
+        allowAutomaticPresentation()
+        Shadows.shadowOf(app.getSystemService(PowerManager::class.java)).setIsInteractive(true)
+        val owner = object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry(this)
+        }
+        ForegroundAlarmPresence.update(owner.lifecycle, true)
+        try {
+            val alert = alert()
+            start(alert)
+            val notification = requireNotNull(Shadows.shadowOf(controller.get()).lastForegroundNotification)
+            assertNull(notification.fullScreenIntent)
+            assertTrue(RingingService.presentsInApp(alert))
+            assertEquals(alert.token, RingingService.presentation.value?.alerts?.firstOrNull()?.token)
+        } finally {
+            ForegroundAlarmPresence.update(owner.lifecycle, false)
+        }
+    }
+
+    @Test fun queuedAlarmKeepsItsOwnPresentationModeWhenItStartsRinging() {
+        allowAutomaticPresentation()
+        val first = alert(fullScreen = false)
+        start(first)
+        val second = alert("depart")
+        start(second)
+        val queued = requireNotNull(Shadows.shadowOf(controller.get()).lastForegroundNotification)
+        assertEquals("Alarm at ${alarmTimeLabel(app, first.trigger)} · 1 more queued",
+            queued.extras.getCharSequence(Notification.EXTRA_TEXT))
+        assertNull(queued.fullScreenIntent)
+
+        supplied.action(first.id, "stop")
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val manager = Shadows.shadowOf(app.getSystemService(NotificationManager::class.java))
+        val promoted = manager.getNotification(RingingService.NOTIFICATION)
+        assertEquals("Alarm at ${alarmTimeLabel(app, second.trigger)}",
+            promoted.extras.getCharSequence(Notification.EXTRA_TEXT))
+        val open = Shadows.shadowOf(promoted.contentIntent).savedIntent
+        assertEquals(second.token, open.data?.lastPathSegment)
+        val automatic = Shadows.shadowOf(requireNotNull(promoted.fullScreenIntent)).savedIntent
+        assertEquals(second.token, automatic.data?.lastPathSegment)
+    }
+
+    private fun allowAutomaticPresentation() {
+        app.getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(RingingService.CHANNEL, "Ringing alarms", NotificationManager.IMPORTANCE_HIGH)
+        )
     }
     @Test fun redactedDoneCompletesTheDisplayedOccurrenceOnlyEvenWhenTappedTwice() {
         val first = alert()
@@ -126,7 +237,32 @@ class RingingServiceTest {
     @Test fun focusOrMediaFailureStopsAllWithoutResurrection(){val a=alert();fail=true;start(a);assertTrue(supplied.state().active.isEmpty());assertFalse(RingingService.contains(a.token));assertEquals(1,closes);start(a);assertEquals(1,starts)}
     @Test fun staleSessionActionCannotSnoozeOrComplete(){val a=alert();start(a);supplied.handle(AndroidLivePlatform.intent(app,a,"snooze5").putExtra("ring_session","old"));assertEquals(a,supplied.state().active[a.id]);assertFalse(supplied.state().pending[a.id]?.snooze==true);assertEquals(Entry(),FlexiblePlanner(kv){a.day}.entry(a.id))}
     @Test fun stopOnlyCurrentAlertAndNextQueuedSharesSessionDeadline(){val a=alert();start(a);val b=alert("depart");start(b);val session=RingingService.sessionToken(a);supplied.action(a.id,"stop");Shadows.shadowOf(Looper.getMainLooper()).idle();assertEquals(2,starts);assertFalse(a.id in supplied.state().active);assertEquals(session,RingingService.sessionToken(b));assertEquals(Entry(),FlexiblePlanner(kv){a.day}.entry(a.id))}
-    @Test fun snoozeIsOccurrenceAndSessionScoped(){val a=alert();start(a);supplied.action(a.id,"snooze5");Shadows.shadowOf(Looper.getMainLooper()).idle();val next=supplied.state().pending.getValue(a.id);assertTrue(next.snooze);assertTrue(next.alarmClock);assertNotEquals(a.token,next.token);assertFalse(RingingService.contains(a.token));supplied.handle(AndroidLivePlatform.intent(app,a,"snooze10").putExtra("ring_session","stale"));assertEquals(Entry(),FlexiblePlanner(kv){a.day}.entry(a.id))}
+    @Test fun snoozeIsOccurrenceAndSessionScopedAndShowsTheNewTime() {
+        val alert = alert()
+        start(alert)
+        supplied.action(alert.id, "snooze5")
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val next = supplied.state().pending.getValue(alert.id)
+        assertTrue(next.snooze)
+        assertTrue(next.alarmClock)
+        assertNotEquals(alert.token, next.token)
+        assertFalse(RingingService.contains(alert.token))
+        supplied.handle(AndroidLivePlatform.intent(app, alert, "snooze10").putExtra("ring_session", "stale"))
+        assertEquals(Entry(), FlexiblePlanner(kv) { alert.day }.entry(alert.id))
+
+        now = next.trigger.plusSeconds(1)
+        supplied.handle(AndroidLivePlatform.intent(app, next, "fire"))
+        start(next)
+        val snapshot = requireNotNull(RingingService.snapshot())
+        val panel = AlarmPanel(app, snapshot.sessionToken, supplied)
+        assertTrue(panel.refresh(snapshot, private = false))
+        val time = alarmTimeLabel(app, next.trigger)
+        assertNotEquals(alarmTimeLabel(app, alert.trigger), time)
+        assertEquals(time, panel.display?.time)
+        val notification = requireNotNull(Shadows.shadowOf(controller.get()).lastForegroundNotification)
+        assertEquals("Snoozed alarm at $time", notification.extras.getCharSequence(Notification.EXTRA_TEXT))
+        assertEquals(R.drawable.ic_agenda_sun, notification.smallIcon.resId)
+    }
     @Test fun exactRevocationStopsAndDoesNotReportRoutineFailure(){val a=alert();start(a);platform.exact=false;Shadows.shadowOf(Looper.getMainLooper()).idleFor(1,TimeUnit.SECONDS);assertFalse(RingingService.contains(a.token));assertFalse(a.id in supplied.state().active);assertEquals(Entry(),FlexiblePlanner(kv){a.day}.entry(a.id))}
     @Test fun affectedSkipCancelsOnlyItsSessionMember(){val a=alert();start(a);val b=alert("depart");start(b);FlexiblePlanner(kv){a.day}.skip(b.id);supplied.sync();Shadows.shadowOf(Looper.getMainLooper()).idle();assertTrue(RingingService.contains(a.token));assertFalse(RingingService.contains(b.token));assertEquals(1,starts)}
     @Test fun restartAndRebuildNeverResumePlayback(){val a=alert();supplied.recoverInterruptedRinging();assertFalse(a.id in supplied.state().active);assertEquals(0,starts);start(a);assertEquals(0,starts);supplied.sync(AlarmSync.REBUILD);assertEquals(0,starts)}
@@ -226,7 +362,7 @@ class RingingServiceTest {
         start(a)
         val notification = Shadows.shadowOf(controller.get()).lastForegroundNotification
         assertNull(notification.fullScreenIntent)
-        assertEquals(listOf("Done", "Snooze 5m", "Stop"), notification.actions.map { it.title.toString() })
+        assertEquals(listOf("Done", "Snooze 5 min", "Stop"), notification.actions.map { it.title.toString() })
         assertFalse(RingingService.usesFullScreen(a))
         assertEquals(1, starts)
     }

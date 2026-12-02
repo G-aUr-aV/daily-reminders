@@ -2,10 +2,14 @@ package dev.gaurav.dailyrhythm
 
 import android.app.Application
 import android.appwidget.AppWidgetManager
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import java.time.LocalDate
+import java.time.LocalTime
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,5 +49,32 @@ class DailyRemindersWidgetTest {
         assertEquals(0, completed.findViewById<ViewGroup>(R.id.widget_rows).childCount)
         assertEquals("All caught up", completed.findViewById<TextView>(R.id.widget_footer).text)
         assertTrue(completed.findViewById<TextView>(R.id.widget_header).text.endsWith("1/1 done"))
+    }
+
+    @Test fun tappingTheWidgetRowOpensItsPendingOccurrenceAndShowsItsTime() {
+        val app: Application = RuntimeEnvironment.getApplication()
+        Settings.System.putString(app.contentResolver, Settings.System.TIME_12_24, "24")
+        val today = LocalDate.now()
+        LiveReminders(app).initialize()
+        val planner = FlexiblePlanner(Preferences(app)) { today }
+        val item = planner.create(PlanVersion(today, "Water the plants", time = LocalTime.of(14, 30)))
+        val occurrence = FlexiblePlanner.identity(item, today)
+        val manager = AppWidgetManager.getInstance(app)
+        val host = shadowOf(manager)
+        val id = host.createWidget(DailyRemindersWidget::class.java, R.layout.reminder_widget)
+        DailyRemindersWidget().onUpdate(app, manager, intArrayOf(id))
+
+        val view = host.getViewFor(id)
+        assertEquals("14:30", view.findViewById<TextView>(R.id.widget_time).text)
+        val openRow = view.findViewById<View>(R.id.widget_open_row)
+        assertEquals("Water the plants, 14:30", openRow.contentDescription)
+        assertTrue(openRow.performClick())
+        val clicked = shadowOf(app).nextStartedActivity
+        assertEquals(MainActivity::class.java.name, clicked.component?.className)
+        assertEquals(occurrence, DailyRemindersWidget.validatedOpen(app, clicked))
+        assertNull(DailyRemindersWidget.validatedOpen(app, Intent(clicked).setData(Uri.parse("dailyrhythm://open/invalid"))))
+
+        planner.move(occurrence, today.plusDays(1), LocalTime.of(14, 30))
+        assertNull(DailyRemindersWidget.validatedOpen(app, clicked))
     }
 }

@@ -10,7 +10,7 @@ Daily Reminders keeps reminders, completion history, settings, and imported soun
 | Calendar read and write | Select a calendar, reconcile app-owned events, and publish planned times and outcomes when enabled |
 | Boot broadcasts, foreground audio service, wake lock, vibration | Restore future schedules and deliver and control configured ringing alarms |
 
-Android’s lock-screen settings control notification visibility. The redacted view hides titles and checklist contents. A person holding the locked phone can complete or snooze the currently displayed routine if Android shows its controls.
+The full-screen alarm shows the current reminder name by default. To hide it, turn off **Settings → Alerts → Show alarm names on lock screen**. Checklist contents stay private while locked. Android’s lock-screen settings control notification visibility. The redacted notification uses a generic title. A person holding the locked phone can complete or snooze the currently displayed routine if Android shows its controls.
 
 The Android file picker grants access to the selected sound, backup, or export file. Imported audio is copied to private app storage. Calendar integration writes to Android's Calendar Provider. If the selected calendar is attached to a synced account, its provider can upload the events to that account. Calendar integration is off on a fresh install.
 

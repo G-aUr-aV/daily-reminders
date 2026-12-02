@@ -25,12 +25,12 @@ class ReviewerAlarmVisualTest {
 
     @Test fun fullAlarmRequiresADeliberateSlideAndKeepsControlsReachableWithLargeText() {
         val operations = mutableListOf<String>()
-        fun show(width: String) {
+        fun show(name: String, dark: Boolean) {
             compose.runOnIdle {
                 val alarm = AlarmDisplay("fixture", "Pack your office bag", "7:00 AM", 1,
                     true, ReminderCategory.WORK, listOf("Laptop", "Keys"))
                 compose.activity.setContentView(ComposeView(compose.activity).apply {
-                    setContent { AlarmScreen(alarm, operations::add, {}) }
+                    setContent { AgendaTheme(dark = dark) { AlarmScreen(alarm, operations::add, {}) } }
                 })
             }
             compose.waitForIdle()
@@ -38,12 +38,15 @@ class ReviewerAlarmVisualTest {
                 val window = WindowInspector.getGlobalWindowViews().last { it.isShown }
                 val bitmap = Bitmap.createBitmap(window.width, window.height, Bitmap.Config.ARGB_8888)
                 window.draw(Canvas(bitmap))
-                val file = File("build/reports/quiet-native/070-alarm-$width.png")
+                val file = File("build/reports/quiet-native/070-alarm-$name.png")
                 file.parentFile?.mkdirs()
                 file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             }
         }
-        show("normal")
+        show("normal-light", dark = false)
+        compose.onNodeWithText("7:00 AM").assertIsDisplayed()
+        compose.onNodeWithText("Pack your office bag").assertIsDisplayed()
+        compose.onNodeWithText("1 more alarm").assertIsDisplayed()
         val stop = compose.onNodeWithContentDescription("Slide to stop")
         stop.assertIsDisplayed()
         stop.performTouchInput { click(center) }
@@ -52,11 +55,15 @@ class ReviewerAlarmVisualTest {
         compose.runOnIdle { assertEquals(emptyList<String>(), operations) }
         stop.performTouchInput { swipe(Offset(8f, center.y), Offset(width - 8f, center.y), 450) }
         compose.runOnIdle { assertEquals(listOf("stop"), operations) }
+        stop.performClick()
+        compose.onNodeWithText("Snooze 10 min").performClick()
+        compose.onNodeWithText("Done").performClick()
+        compose.runOnIdle { assertEquals(listOf("stop", "stop", "snooze10", "done"), operations) }
 
         RuntimeEnvironment.setQualifiers("w320dp-h560dp-night-mdpi")
         RuntimeEnvironment.setFontScale(2f)
         compose.activityRule.scenario.recreate()
-        show("320-font200")
+        show("320-font200-dark", dark = true)
         compose.onNodeWithContentDescription("Slide to stop").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("More snooze options").performScrollTo().performClick()
         compose.onNodeWithText("30 minutes").performScrollTo().assertIsDisplayed()

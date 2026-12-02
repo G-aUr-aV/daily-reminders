@@ -302,13 +302,13 @@ internal fun ReminderTimePicker(initial: LocalTime, onDismiss: () -> Unit, onAny
     var afternoon by rememberSaveable { mutableStateOf(state.hour >= 12) }
     val hour = hourText.toIntOrNull()
     val minute = minuteText.toIntOrNull()
-    val validHour = hour != null && hour in (if (is24Hour) 0..23 else 1..12)
+    val hourRange = if (is24Hour) 0..23 else 1..12
+    val validHour = hour != null && hour in hourRange
     val validMinute = minute != null && minute in 0..59
-    val compactInput = compact && type
-    val selected = if (compactInput && validHour && validMinute) {
+    val selected = if (!type) LocalTime.of(state.hour, state.minute) else if (validHour && validMinute) {
         val entered = requireNotNull(hour)
         LocalTime.of(if (is24Hour) entered else (entered % 12) + if (afternoon) 12 else 0, requireNotNull(minute))
-    } else if (!compactInput) LocalTime.of(state.hour, state.minute) else null
+    } else null
     val colors = TimePickerDefaults.colors(
         clockDialColor = MaterialTheme.colorScheme.surfaceContainer,
         selectorColor = MaterialTheme.colorScheme.primary,
@@ -322,36 +322,39 @@ internal fun ReminderTimePicker(initial: LocalTime, onDismiss: () -> Unit, onAny
     }) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            when {
-                compactInput -> {
-                    val keyboard = KeyboardOptions(keyboardType = KeyboardType.Number)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        OutlinedTextField(hourText, { hourText = it.filter(Char::isDigit).take(2) },
-                            Modifier.weight(1f), label = { Text("Hour") }, singleLine = true,
-                            textStyle = MaterialTheme.typography.headlineSmall, keyboardOptions = keyboard,
-                            isError = hourText.isNotEmpty() && !validHour)
-                        OutlinedTextField(minuteText, { minuteText = it.filter(Char::isDigit).take(2) },
-                            Modifier.weight(1f), label = { Text("Minute") }, singleLine = true,
-                            textStyle = MaterialTheme.typography.headlineSmall, keyboardOptions = keyboard,
-                            isError = minuteText.isNotEmpty() && !validMinute)
-                    }
-                    if (!is24Hour) SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        listOf(false, true).forEachIndexed { index, pm ->
-                            SegmentedButton(selected = afternoon == pm, onClick = { afternoon = pm },
-                                shape = SegmentedButtonDefaults.itemShape(index, 2)) {
-                                Text(if (pm) "PM" else "AM")
-                            }
+            if (type) {
+                val keyboard = KeyboardOptions(keyboardType = KeyboardType.Number)
+                val invalidHour = hourText.isNotEmpty() && !validHour
+                val invalidMinute = minuteText.isNotEmpty() && !validMinute
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(hourText, { hourText = it.filter(Char::isDigit).take(2) },
+                        Modifier.weight(1f), label = { Text("Hour") }, singleLine = true,
+                        textStyle = MaterialTheme.typography.headlineSmall, keyboardOptions = keyboard,
+                        isError = invalidHour,
+                        supportingText = if (invalidHour) ({ Text("${hourRange.first}–${hourRange.last}") }) else null)
+                    OutlinedTextField(minuteText, { minuteText = it.filter(Char::isDigit).take(2) },
+                        Modifier.weight(1f), label = { Text("Minute") }, singleLine = true,
+                        textStyle = MaterialTheme.typography.headlineSmall, keyboardOptions = keyboard,
+                        isError = invalidMinute,
+                        supportingText = if (invalidMinute) ({ Text("0–59") }) else null)
+                }
+                if (!is24Hour) SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    listOf(false, true).forEachIndexed { index, pm ->
+                        SegmentedButton(selected = afternoon == pm, onClick = { afternoon = pm },
+                            shape = SegmentedButtonDefaults.itemShape(index, 2)) {
+                            Text(if (pm) "PM" else "AM")
                         }
                     }
                 }
-                type -> TimeInput(state, colors = colors)
-                else -> TimePicker(state, colors = colors, layoutType = TimePickerLayoutType.Vertical)
+            } else {
+                TimePicker(state, colors = colors, layoutType = TimePickerLayoutType.Vertical)
             }
-            TextButton(onClick = {
-                if (compactInput && selected != null) {
-                    state.hour = selected.hour
-                    state.minute = selected.minute
-                } else if (!type && compact) {
+            TextButton(enabled = selected != null, onClick = {
+                if (type) {
+                    val entered = selected ?: return@TextButton
+                    state.hour = entered.hour
+                    state.minute = entered.minute
+                } else {
                     hourText = formattedHour(state.hour)
                     minuteText = state.minute.toString().padStart(2, '0')
                     afternoon = state.hour >= 12

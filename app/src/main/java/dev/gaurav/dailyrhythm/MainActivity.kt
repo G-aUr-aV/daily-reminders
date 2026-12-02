@@ -76,7 +76,9 @@ class MainActivity:ComponentActivity() {
                 if(startup.isFailure) Surface {Text("Daily Reminders could not load reminders. Existing data was not reset. ${startup.exceptionOrNull()?.message}")}
                 else ReminderDateHost {
                     val navigation = incomingIntent
-                    DailyRhythmApp(navigation?.let { validatedNotificationOpen(this, it) }, amoledBlack = amoled,
+                    DailyRhythmApp(navigation?.let {
+                        validatedNotificationOpen(this, it) ?: DailyRemindersWidget.validatedOpen(this, it)
+                    }, amoledBlack = amoled,
                         appearance = theme, onAppearanceChange = { selected ->
                             preferences.put(Appearance.KEY, selected.name)
                             theme = selected
@@ -91,6 +93,7 @@ class MainActivity:ComponentActivity() {
                         amoled = enabled
                     }
                 }
+                if (startup.isSuccess) ForegroundAlarmOverlay()
             }
         }
     }

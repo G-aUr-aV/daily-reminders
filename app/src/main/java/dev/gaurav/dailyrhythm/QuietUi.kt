@@ -3,6 +3,8 @@ package dev.gaurav.dailyrhythm
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -13,6 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.LocalTime
@@ -79,10 +82,27 @@ internal fun ReminderIcon(glyph: ReminderGlyph, modifier: Modifier = Modifier) {
     }
 }
 
-@Composable internal fun AlertAccess(onOpen:()->Unit) {
-    Surface(color=MaterialTheme.colorScheme.errorContainer,modifier=Modifier.fillMaxWidth()) {
-        TextButton(onClick=onOpen,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {
-            Text("Active alarm · Open Stop / Snooze",color=MaterialTheme.colorScheme.onErrorContainer)
+internal val LocalActiveAlarmTitle = compositionLocalOf<String?> { null }
+
+@Composable internal fun AlertAccess(onOpen: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val title = LocalActiveAlarmTitle.current
+    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+        Surface(onClick = onOpen, modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp), color = colors.secondaryContainer, contentColor = colors.onSecondaryContainer) {
+            Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(Modifier.size(34.dp), shape = CircleShape, color = colors.secondary, contentColor = colors.onSecondary) {
+                    Box(contentAlignment = Alignment.Center) { ReminderIcon(ReminderGlyph.ALARM, Modifier.size(20.dp)) }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("Active alarm", style = MaterialTheme.typography.labelMedium)
+                    if (title != null) Text(title, style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text("Open controls", style = MaterialTheme.typography.bodySmall)
+                }
+                ReminderIcon(ReminderGlyph.NEXT)
+            }
         }
     }
 }

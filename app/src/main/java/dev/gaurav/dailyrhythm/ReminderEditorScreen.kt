@@ -126,9 +126,20 @@ internal fun ReminderEditorScreen(
                 Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 8.dp)
                     .semantics { liveRegion = LiveRegionMode.Polite })
             }
+            val colors = MaterialTheme.colorScheme
             Button(onClick = ::save, enabled = !importingSound, shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                Text(if (importingSound) "Importing sound…" else "Save reminder")
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                colors = if (editing) ButtonDefaults.buttonColors(containerColor = colors.tertiary,
+                    contentColor = colors.onTertiary) else ButtonDefaults.buttonColors()) {
+                if (!importingSound) {
+                    ReminderIcon(if (editing) ReminderGlyph.COMPLETE else ReminderGlyph.ADD, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(when {
+                    importingSound -> "Importing sound…"
+                    editing -> "Save changes"
+                    else -> "Create reminder"
+                })
             }
         }) {
         val colors = MaterialTheme.colorScheme
