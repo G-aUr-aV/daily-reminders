@@ -1,5 +1,7 @@
 # Daily Reminders
 
+<img src="docs/screenshots/icon.png" width="72" height="72" alt="Daily Reminders sunrise alarm icon" />
+
 [![Android checks](https://github.com/G-aUr-aV/daily-reminders/actions/workflows/android.yml/badge.svg?branch=main&event=push)](https://github.com/G-aUr-aV/daily-reminders/actions/workflows/android.yml)
 
 Daily Reminders is an offline Android app for recurring reminders, alarms, checklists, and completion history. Version **0.8.1** supports Android 8.0 and later.
@@ -16,9 +18,9 @@ A fresh install starts with an empty plan and Calendar integration off. To start
 
 <p>
   <a href="docs/screenshots/today.png"><img src="docs/screenshots/today.png" width="23%" alt="Today with two untimed routines" /></a>
-  <a href="docs/screenshots/today-dark.png"><img src="docs/screenshots/today-dark.png" width="23%" alt="Today in dark mode with one of four reminders completed" /></a>
   <a href="docs/screenshots/editor.png"><img src="docs/screenshots/editor.png" width="23%" alt="Reminder editor with time, schedule, alert, and Save" /></a>
   <a href="docs/screenshots/history.png"><img src="docs/screenshots/history.png" width="23%" alt="History with a seven-day completion chart" /></a>
+  <a href="docs/screenshots/today-dark.png"><img src="docs/screenshots/today-dark.png" width="23%" alt="Today in dark mode with one of four reminders completed" /></a>
 </p>
 
 These native Compose renders use sample reminders from the Android test suite.

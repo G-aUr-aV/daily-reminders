@@ -318,6 +318,7 @@ class QuietNativeScreenTest {
         compose.onNodeWithContentDescription("Mark Take a walk done").performClick()
         tab("History")
         compose.onNodeWithText("1 of 1 completed").assertIsDisplayed()
+        shot("history-week-light")
         compose.onNodeWithText("7-day summary").performClick()
         compose.onNodeWithText("1 of 1 done").assertIsDisplayed()
         shot("060-seven-day-history")

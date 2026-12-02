@@ -12,9 +12,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -31,16 +32,28 @@ internal fun DaylightBackdrop(hour: Int, content: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val paper = colors.background
     val dark = paper.luminance() < .3f
-    val tint = when (hour) {
-        in 5..9 -> if (dark) Color(0xFF886454) else Color(0xFFF2C99C)
-        in 10..16 -> if (dark) Color(0xFF446B73) else Color(0xFFBBDDE6)
-        in 17..20 -> if (dark) Color(0xFF6B606F) else Color(0xFFE6C7C7)
-        else -> if (dark) Color(0xFF425E71) else Color(0xFFC5D0E1)
+    val (west, east) = when (hour) {
+        in 5..9 -> Color(0xFFC3B6FF) to Color(0xFFF3C2D6)
+        in 10..16 -> Color(0xFFA9C6FF) to Color(0xFFEBC4E1)
+        in 17..20 -> Color(0xFFB4A3FF) to Color(0xFFF3A3C0)
+        else -> Color(0xFFA9B3F1) to Color(0xFFDBC1EB)
     }
-    val sky = if (paper == Color.Black) paper else lerp(paper, tint, if (dark) .28f else .54f)
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-        0f to sky, .49f to paper, 1f to paper
-    ))) { content() }
+    Box(Modifier.fillMaxSize().background(paper).drawWithCache {
+        val radius = size.maxDimension.coerceAtLeast(1f)
+        val opacity = if (dark) .21f else .75f
+        fun skyGlow(color: Color, x: Float, reach: Float) = Brush.radialGradient(
+            listOf(color.copy(alpha = opacity), color.copy(alpha = 0f)),
+            center = Offset(size.width * x, 0f), radius = radius * reach
+        )
+        val lavender = skyGlow(west, 0f, .72f)
+        val rose = skyGlow(east, 1.04f, .52f)
+        onDrawBehind {
+            if (paper != Color.Black) {
+                drawRect(lavender)
+                drawRect(rose)
+            }
+        }
+    }) { content() }
 }
 
 private val tabLabels = listOf("Today", "Reminders", "History")
@@ -92,6 +105,7 @@ internal fun AgendaDock(tab: Int, onCreate: (() -> Unit)?, onSelect: (Int) -> Un
 internal fun AgendaMasthead(tab: Int, date: LocalDate, today: LocalDate, onDate: () -> Unit,
                            onSettings: () -> Unit, onExport: (() -> Unit)?, dayType: (@Composable () -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
+    val skyButtonColors = ButtonDefaults.textButtonColors(contentColor = colors.onPrimaryContainer)
     val title = when {
         tab != 0 || date == today -> tabLabels[tab]
         date == today.plusDays(1) -> "Tomorrow"
@@ -105,7 +119,7 @@ internal fun AgendaMasthead(tab: Int, date: LocalDate, today: LocalDate, onDate:
                 Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
             } else {
                 Box(Modifier.weight(1f)) {
-                    TextButton(onClick = onDate, contentPadding = PaddingValues(horizontal = 2.dp),
+                    TextButton(onClick = onDate, colors = skyButtonColors, contentPadding = PaddingValues(horizontal = 2.dp),
                         modifier = Modifier.semantics { contentDescription = "Choose date · ${dayLabel(date)}" }) {
                         Text(dayLabel(date), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge)
                         Spacer(Modifier.width(4.dp))
@@ -125,11 +139,11 @@ internal fun AgendaMasthead(tab: Int, date: LocalDate, today: LocalDate, onDate:
                 Text(title, Modifier.weight(1f).semantics { heading() },
                     style = MaterialTheme.typography.headlineLarge, color = colors.onBackground)
                 if (!largeText) dayType?.invoke()
-                if (onExport != null && !largeText) TextButton(onClick = onExport) { Text("Export") }
+                if (onExport != null && !largeText) TextButton(onClick = onExport, colors = skyButtonColors) { Text("Export") }
             }
             if (largeText) {
                 dayType?.invoke()
-                if (onExport != null) TextButton(onClick = onExport) { Text("Export") }
+                if (onExport != null) TextButton(onClick = onExport, colors = skyButtonColors) { Text("Export") }
             }
         }
     }

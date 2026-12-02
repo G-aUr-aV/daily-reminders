@@ -146,12 +146,14 @@ open class RingingService : Service() {
         } else null
         val stop = action("Stop", "stop")
         val done = if (occurrence?.version?.kind == ItemKind.ROUTINE) action("Done", "done") else null
+        val accent = getColor(R.color.system_accent)
         val publicControls = NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_rhythm).setContentTitle("Daily Reminders alarm")
+            .setSmallIcon(R.drawable.ic_rhythm).setColor(accent).setContentTitle("Daily Reminders alarm")
             .setCategory(NotificationCompat.CATEGORY_ALARM).setSilent(true).setOngoing(true)
             .apply { done?.let { addAction(it) } }
             .addAction(snooze).addAction(stop).build()
-        val notification = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_rhythm).setContentTitle(title)
+        val notification = NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_rhythm).setColor(accent).setContentTitle(title)
             .setContentText(if (s.members.size == 1) "Alarm active" else "Alarm active · ${s.members.size - 1} more queued")
             .setContentIntent(open).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(publicControls)
             .setCategory(NotificationCompat.CATEGORY_ALARM).setOngoing(true).setOnlyAlertOnce(!newPresentation)

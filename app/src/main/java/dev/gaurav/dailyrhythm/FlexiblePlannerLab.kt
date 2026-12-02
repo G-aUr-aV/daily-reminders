@@ -311,7 +311,8 @@ internal fun DailyRhythmApp(openOccurrence: String? = null, amoledBlack: Boolean
                                     } else null)
                             }) else null)
                         if (tab != 1 && shown != localToday) {
-                            TextButton(onClick = { setDate(localToday) }) { Text("Back to today") }
+                            TextButton(onClick = { setDate(localToday) }, colors = ButtonDefaults.textButtonColors(
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer)) { Text("Back to today") }
                         }
                         if (tab == 0) WeekStrip(date, localToday) { dateString = it.toString() }
                         if (tab != 2 && alertItems.isNotEmpty()) {

@@ -160,7 +160,7 @@ internal fun WeekStrip(date: LocalDate, today: LocalDate, onDate: (LocalDate) ->
                         verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (selected || current) colors.primary else colors.onSurfaceVariant,
+                            color = if (selected || current) colors.onPrimaryContainer else colors.onSurfaceVariant,
                             textAlign = TextAlign.Center)
                         Box(Modifier.sizeIn(minWidth = 34.dp, minHeight = 34.dp)
                             .background(fill.value, CircleShape).padding(horizontal = 5.dp),
@@ -179,10 +179,10 @@ internal fun WeekStrip(date: LocalDate, today: LocalDate, onDate: (LocalDate) ->
 internal fun CategoryLabel(category: ReminderCategory, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val accent = when (category) {
-        ReminderCategory.WORK -> Color(0xFF487BE2)
-        ReminderCategory.HEALTH -> Color(0xFF388963)
-        ReminderCategory.PERSONAL -> Color(0xFF9664BE)
-        ReminderCategory.FOCUS -> Color(0xFFB87822)
+        ReminderCategory.WORK -> colors.primary
+        ReminderCategory.HEALTH -> Color(0xFF46866F)
+        ReminderCategory.PERSONAL -> colors.secondary
+        ReminderCategory.FOCUS -> Color(0xFFAB773B)
         ReminderCategory.URGENT -> colors.error
     }
     Surface(color = androidx.compose.ui.graphics.lerp(colors.surface, accent, .17f),

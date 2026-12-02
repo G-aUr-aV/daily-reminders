@@ -111,17 +111,17 @@ private data class LandscapePalette(
 )
 
 private val DaylightLandscape = LandscapePalette(
-    sky = Color(0xFFFFF1DE), horizon = Color(0xFFFAD4AA), distantHills = Color(0xFFCDD0AA),
-    middleHills = Color(0xFF9CB78F), nearHills = Color(0xFF5C8F73), meadow = Color(0xFF326B57),
-    trees = Color(0xFF215745), contour = Color(0xFFF3EDC2), arc = Color(0xFF9C6343),
-    sun = Color(0xFFF09D59), sunGlow = Color(0xFFFFBF79)
+    sky = Color(0xFFF4F0FF), horizon = Color(0xFFFFDAC5), distantHills = Color(0xFFD2C6EE),
+    middleHills = Color(0xFFA9B4EC), nearHills = Color(0xFF7988D7), meadow = Color(0xFF5C62AD),
+    trees = Color(0xFF393369), contour = Color(0xFFF1E8FF), arc = Color(0xFF7C5D91),
+    sun = Color(0xFFE5865A), sunGlow = Color(0xFFFFAE7B)
 )
 
 private val DuskLandscape = LandscapePalette(
-    sky = Color(0xFF193233), horizon = Color(0xFF4E4B3C), distantHills = Color(0xFF435D58),
-    middleHills = Color(0xFF3A6559), nearHills = Color(0xFF285547), meadow = Color(0xFF193F37),
-    trees = Color(0xFF102E29), contour = Color(0xFF9BB49B), arc = Color(0xFFDDAD82),
-    sun = Color(0xFFFFBC79), sunGlow = Color(0xFFF2A574)
+    sky = Color(0xFF202038), horizon = Color(0xFF68465F), distantHills = Color(0xFF676584),
+    middleHills = Color(0xFF535793), nearHills = Color(0xFF41467A), meadow = Color(0xFF302E60),
+    trees = Color(0xFF191634), contour = Color(0xFFB4A9E3), arc = Color(0xFFE6B5AE),
+    sun = Color(0xFFFFD099), sunGlow = Color(0xFFFFAC78)
 )
 
 private fun DrawScope.drawDayLandscape(colors: LandscapePalette, progress: Float) {

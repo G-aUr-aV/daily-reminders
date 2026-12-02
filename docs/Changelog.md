@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The app, launcher, and widget share an iris, lavender, and rose palette with an indigo night theme.
+
 - Today’s sky follows the local hour. The sun crosses the landscape as you complete reminders. Untimed reminders have their own section, and snoozed alerts return to Upcoming until their next alert.
 - The reminder library has searchable, grouped rows. The editor puts title and time first and keeps Save above the keyboard.
 - History shows planned and completed reminders for the seven days ending on the selected date.

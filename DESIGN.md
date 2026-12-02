@@ -2,7 +2,7 @@
 
 ## Direction
 
-Use pearl surfaces, evergreen ink, jade actions and serif headings alongside native Material 3 controls. The dashboard sky follows the local hour. In the selected day’s landscape, the sun travels from left to right as reminders are completed. Show the same progress in text. The launcher pairs a mint checklist with an apricot backing sheet. Appearance offers System, Light and Dark. Dark mode uses deep teal charcoal with a pure black option. Keep action targets at least 48 dp and use short transitions for navigation, disclosure and progress.
+Light mode uses pearl cards, ink text and iris actions. The dashboard sky blends periwinkle and rose, shifting towards blue at midday. Apply lavender to selected controls and use warm apricot for the sun. In the selected day’s landscape, the sun travels from left to right as reminders are completed. Show the same progress in text. The launcher carries the reminder and sunrise motif into its full-color and monochrome artwork. Appearance offers System, Light and Dark. Dark mode uses midnight indigo with a pure black option. Keep action targets at least 48 dp and use short transitions for navigation, disclosure and progress.
 
 ## Screens
 
