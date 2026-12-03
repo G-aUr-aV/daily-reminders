@@ -269,6 +269,13 @@ internal fun DailyRhythmApp(openOccurrence: String? = null, amoledBlack: Boolean
             .filter { it.state != HistoryState.NOT_SCHEDULED && !it.version.legacyUnknownSchedule }
         else emptyList()
     }
+    val refreshAfterBackupRestore = {
+        planner.refresh()
+        revision++
+        onAppearanceChange?.invoke(Appearance.read(preferences))
+        onAmoledChange?.invoke(preferences.get("theme.amoled") == "true")
+        CalendarSync.publishSoon(context)
+    }
     val dashboard: @Composable (Int, String) -> Unit = { tab, entryId ->
         val activeDashboard = currentRoute?.id == entryId
         val feedback = saveFeedback?.takeIf { activeDashboard && it.entryId == entryId }
@@ -345,6 +352,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null, amoledBlack: Boolean
                             TextButton(onClick = { setDate(localToday) }, colors = ButtonDefaults.textButtonColors(
                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer)) { Text("Back to today") }
                         }
+                        if (tab == 0) RecoveredBackup(refreshAfterBackupRestore)
                         if (tab == 0) WeekStrip(date, localToday) { dateString = it.toString() }
                         if (tab != 2 && alertItems.isNotEmpty()) {
                             when {
@@ -720,13 +728,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null, amoledBlack: Boolean
                 })
                 CalendarSettings(revision) { notice = it }
             }
-            BackupSettings {
-                planner.refresh()
-                revision++
-                onAppearanceChange?.invoke(Appearance.read(preferences))
-                onAmoledChange?.invoke(preferences.get("theme.amoled") == "true")
-                CalendarSync.publishSoon(context)
-            }
+            BackupSettings(refreshAfterBackupRestore)
         }
     }
     val editorScreen: @Composable (EditReminderRoute) -> Unit = { route ->

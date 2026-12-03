@@ -60,6 +60,6 @@ class FlexiblePlannerAndroidTest {
         assertEquals(1,reloaded.ritual(id).rounds)
         assertEquals(Entry(),reloaded.entry(id))
         assertNull(Preferences(app).get("rounds.$date"))
-        assertEquals(0,app.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_ALLOW_BACKUP)
+        assertFalse(AndroidCloudBackup.isEnabled(app))
     }
 }

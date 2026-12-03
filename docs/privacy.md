@@ -1,6 +1,6 @@
 # Privacy and permissions
 
-Daily Reminders keeps reminders, completion history, settings, and imported sounds in Android app-private storage. The app has no Internet permission, built-in account, telemetry, or server. Android system backup is disabled and the app declares exclusions for its backup domains.
+Daily Reminders keeps reminders, completion history, settings, and imported sounds in Android app-private storage. The app has no Internet permission, built-in account, telemetry, or server. Automatic backup is off by default. Android’s standard file and database backup rules exclude all domains. If you opt in, the app supplies one password-encrypted archive to Android Backup.
 
 | Android access | Use |
 | --- | --- |
@@ -18,6 +18,10 @@ The Android file picker grants access to the selected sound, backup, or export f
 
 **History → Export** creates an unencrypted iCalendar file at the location you choose. It can contain reminder titles, planned times, and outcomes. Treat it as personal data.
 
-**Settings → Data & privacy** creates a password-protected `.drbackup` using AES-GCM. It can include routines, history, settings, and imported audio. Restoring replaces reminders and history and keeps existing sound files within the library limit. Keep the backup password securely and reconnect Calendar and Android permissions after restoring on a new device.
+**Settings → Data & privacy → Export encrypted backup** creates a password-protected `.drbackup` using AES-GCM. In Android’s file picker, choose Google Drive to keep a copy in your account, or choose another location. After reinstalling, pick that file under **Restore from backup**, enter its password, then review the contents and confirm. The manual file includes reminders, repeat rules, reports, backed-up app settings and imported sounds.
+
+**Automatic encrypted backup** uses Android’s backup service on supported devices. It requires an encryption-capable cloud backup service, such as Google Backup on a supported phone with a screen lock. Android chooses when it runs and which snapshot it offers on reinstall. Restore depends on the account, backup set, and app signing identity Android recognizes. If Android delivers a snapshot, Today shows **Restore recovered backup**. Enter the password you set and confirm after reviewing the contents. Store the password somewhere accessible after a reinstall. The app uses Android Keystore to wrap the local password used to prepare future snapshots. The password and its wrapping key stay on the source device.
+
+Automatic backups cover reminders, history, and backed-up app settings. They use a built-in alarm tone in place of imported audio to fit Android’s backup quota. Use a manual file to keep imported audio. Restore replaces reminders and history after confirmation and keeps existing sound files within the library limit. Recheck Android alarm and notification permissions, device tones, and Calendar connections on the restored installation. Upcoming alarms are scheduled again based on the restored plan. In-flight alarm sessions and snoozes belong to the original installation. These backups provide recovery snapshots. Edits on one device do not update another live installation.
 
 Uninstalling or clearing storage deletes the app's local data. Files you exported and events already written to a calendar can remain outside app storage.

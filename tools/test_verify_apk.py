@@ -11,7 +11,7 @@ def manifest():
     for permission in sorted(PERMISSIONS):
         ET.SubElement(root,'uses-permission',{A+'name':permission})
     ET.SubElement(root,'permission',{A+'name':SELF_PERMISSION,A+'protectionLevel':'0x2'})
-    app = ET.SubElement(root,'application',{A+'allowBackup':'false',A+'usesCleartextTraffic':'false',A+'appComponentFactory':'androidx.core.app.CoreComponentFactory'})
+    app = ET.SubElement(root,'application',{A+'allowBackup':'true',A+'backupAgent':PACKAGE+'.ReminderBackupAgent',A+'fullBackupOnly':'true',A+'backupInForeground':'false',A+'usesCleartextTraffic':'false',A+'appComponentFactory':'androidx.core.app.CoreComponentFactory'})
     launcher = ET.SubElement(app,'activity',{A+'name':PACKAGE+'.MainActivity',A+'exported':'true'})
     filt = ET.SubElement(launcher,'intent-filter')
     ET.SubElement(filt,'action',{A+'name':'android.intent.action.MAIN'})
@@ -107,9 +107,10 @@ class ApkPolicyTest(unittest.TestCase):
         root=manifest(); ET.SubElement(root.find('application/activity/intent-filter'),'data',{A+'scheme':'https'})
         with self.assertRaises(ValueError): validate_manifest(root)
 
-    def test_backup_enabled_or_cleartext_enabled_rejected(self):
-        for attr in ['allowBackup','usesCleartextTraffic']:
-            root=manifest(); root.find('application').set(A+attr,'true')
+    def test_incorrect_backup_modes_and_cleartext_rejected(self):
+        for attr, value in [('allowBackup','false'), ('fullBackupOnly','false'),
+                            ('backupInForeground','true'), ('usesCleartextTraffic','true')]:
+            root=manifest(); root.find('application').set(A+attr,value)
             with self.assertRaises(ValueError): validate_manifest(root)
 
     def test_custom_backup_management_and_unrestricted_restore_rejected(self):
