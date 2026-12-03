@@ -4,6 +4,7 @@ import android.content.Context
 import java.io.*
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.time.LocalDate
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
@@ -19,17 +20,26 @@ internal object LocalBackup {
 
     private data class Sound(val id: String, val name: String, val file: File)
 
-    fun export(context: Context, target: OutputStream, password: CharArray) {
+    data class Summary(val reminders: Int, val reports: Int, val sounds: Int)
+
+    fun export(context: Context, target: OutputStream, password: CharArray, includeSounds: Boolean = true) {
         val (values, entries, leases) = PrivateSounds.locked {
             val prefs = Preferences(context)
             val values = prefs.portableValues().toMutableMap()
             val portable = MapStorage(values)
             // Action tokens and pending platform deliveries belong to the original installation.
             val live = requireNotNull(LiveStore(portable).read())
-            LiveStore(portable).save(live.copy(active = emptyMap(), pending = emptyMap()))
+            val configs = if (includeSounds) live.configs else live.configs.mapValues { (_, config) ->
+                if (config.sound.startsWith("private:")) {
+                    config.copy(sound = BuiltInAlarm.SOFT_PULSE.key, toneTitle = "")
+                } else config
+            }
+            LiveStore(portable).save(live.copy(configs = configs, active = emptyMap(), pending = emptyMap()))
             requireNotNull(values[FlexiblePlanner.KEY]).let(FlexCodec::decode)
-            val sounds = PrivateSounds(context)
-            val entries = SoundLibrary(context).entries().map { Sound(it.id, it.name, sounds.file(it.id)) }
+            val entries = if (includeSounds) {
+                val sounds = PrivateSounds(context)
+                SoundLibrary(context).entries().map { Sound(it.id, it.name, sounds.file(it.id)) }
+            } else emptyList()
             Triple(values, entries, entries.mapNotNull { PrivateSounds.pin("private:${it.id}") })
         }
         try {
@@ -66,7 +76,7 @@ internal object LocalBackup {
     }
 
     class Staged internal constructor(private val directory: File, private val values: Map<String, String>,
-                                     private val names: Map<String, String>) : Closeable {
+                                     private val names: Map<String, String>, val summary: Summary) : Closeable {
         /** Publish new files before their references. Old files are kept until the state commit. */
         fun restore(context: Context) = PrivateSounds.locked {
             val prefs = Preferences(context)
@@ -164,13 +174,30 @@ internal object LocalBackup {
                     require(live.configs.values.all { !it.sound.startsWith("private:") || it.sound.removePrefix("private:") in names }) {
                         "Backup is missing a referenced sound."
                     }
-                    return Staged(directory, values, names)
+                    return Staged(directory, values, names, summarize(plan, values, names.size))
                 }
             }
         } catch (error: Exception) {
             directory.deleteRecursively()
             throw error
         }
+    }
+
+    private fun summarize(plan: FlexState, values: MutableMap<String, String>, sounds: Int): Summary {
+        val legacy = RhythmStore(MapStorage(values))
+        val legacyReports = values.keys.asSequence().filter { it.startsWith("entry.") }.count { key ->
+            val item = key.substringAfterLast('.')
+            val date = runCatching { LocalDate.parse(key.removePrefix("entry.").substringBeforeLast('.')) }
+                .getOrNull()
+            date != null && item in plan.items && Routines.byId(item) != null &&
+                FlexiblePlanner.identity(item, date) !in plan.reports &&
+                legacy.entry(date, item).outcome != Outcome.UNLOGGED
+        }
+        return Summary(
+            reminders = plan.items.keys.count { it !in plan.deleted },
+            reports = plan.reports.values.count { it.entry.outcome != Outcome.UNLOGGED } + legacyReports,
+            sounds = sounds
+        )
     }
 
     private fun File.sameBytes(other: File): Boolean {

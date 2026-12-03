@@ -100,7 +100,12 @@ class ReviewMigrationBackupTest {
         storage.putAll(mapOf(FlexiblePlanner.KEY to null, LiveStore.KEY to null))
         AlarmTitlePrivacy.setShowOnLockScreen(storage, true)
         assertTrue(sound.delete())
-        LocalBackup.read(app, ByteArrayInputStream(bytes), password).use { it.restore(app) }
+        LocalBackup.read(app, ByteArrayInputStream(bytes), password).use {
+            assertEquals(LocalBackup.Summary(reminders = 1, reports = 1, sounds = 1), it.summary)
+            assertNull(storage.planSnapshot())
+            assertFalse(sound.exists())
+            it.restore(app)
+        }
         val restored = FlexiblePlanner(storage) { day }
         assertEquals(ReminderCategory.WORK, restored.state.items[id]?.at(day)?.category)
         assertEquals(Entry(Outcome.DONE, loggedAt = completion), restored.entry(record))
@@ -111,6 +116,51 @@ class ReviewMigrationBackupTest {
         assertFalse(AlarmTitlePrivacy.showOnLockScreen(storage))
         LocalBackup.read(app, ByteArrayInputStream(beforePrivacySetting.toByteArray()), password).use { it.restore(app) }
         assertFalse("Older backups must preserve the current lock-screen choice", AlarmTitlePrivacy.showOnLockScreen(storage))
+    }
+
+    @Test fun backupWithoutAudioKeepsAlarmSettingsAndCountsDistinctLegacyAndCurrentReports() {
+        val storage = Preferences(app)
+        val planner = FlexiblePlanner(storage) { day }
+        val importedAlarm = planner.create(PlanVersion(day, "Alarm with imported audio", time = LocalTime.of(8, 0)))
+        val builtInAlarm = planner.create(PlanVersion(day, "Alarm with built-in audio", time = LocalTime.of(9, 0)))
+        val deleted = planner.create(PlanVersion(day, "Deleted reminder"))
+        planner.delete(deleted)
+        planner.archive(builtInAlarm)
+        val legacy = RhythmStore(storage)
+        val previous = day.minusDays(1)
+        legacy.setEntry(previous, "pack", Entry(Outcome.DONE))
+        legacy.setEntry(day, "pack", Entry(Outcome.DONE))
+        legacy.setEntry(day, "wake", Entry(Outcome.DONE))
+        planner.report(FlexiblePlanner.identity("pack", day), Entry(Outcome.SKIPPED))
+        planner.report(FlexiblePlanner.identity("wake", day), Entry())
+
+        val soundId = UUID.randomUUID().toString()
+        val sound = File(PrivateSounds(app).directory(), "$soundId.wav")
+        app.resources.openRawResource(R.raw.alarm_fallback).use { source -> sound.outputStream().use { source.copyTo(it) } }
+        SoundLibrary(app).register(soundId, "Original tone")
+        val importedConfig = GentleConfig(true, precise = true, ringing = true, sound = "private:$soundId",
+            vibrate = true, fullScreen = false)
+        val builtInConfig = GentleConfig(false, sound = BuiltInAlarm.CHIME.key)
+        LiveStore(storage).save(LiveState(configs = mapOf(importedAlarm to importedConfig, builtInAlarm to builtInConfig)))
+        val output = ByteArrayOutputStream()
+        val password = "local test password".toCharArray()
+        LocalBackup.export(app, output, password, includeSounds = false)
+        assertEquals(importedConfig, LiveStore(storage).read()?.configs?.get(importedAlarm))
+        assertTrue(sound.isFile)
+        assertTrue(sound.delete())
+
+        LocalBackup.read(app, ByteArrayInputStream(output.toByteArray()), password).use {
+            assertEquals(LocalBackup.Summary(reminders = Routines.all.size + 3, reports = 2, sounds = 0), it.summary)
+            it.restore(app)
+        }
+        val configs = requireNotNull(LiveStore(storage).read()).configs
+        assertEquals(importedConfig.copy(sound = BuiltInAlarm.SOFT_PULSE.key), configs[importedAlarm])
+        assertEquals(builtInConfig, configs[builtInAlarm])
+        assertFalse(sound.exists())
+        val restored = FlexiblePlanner(storage) { day }
+        assertEquals(Outcome.DONE, restored.entry(FlexiblePlanner.identity("pack", previous)).outcome)
+        assertEquals(Outcome.SKIPPED, restored.entry(FlexiblePlanner.identity("pack", day)).outcome)
+        assertEquals(Outcome.UNLOGGED, restored.entry(FlexiblePlanner.identity("wake", day)).outcome)
     }
 
     private fun legacyCheckpoint(): String {

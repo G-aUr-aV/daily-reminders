@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Save an encrypted backup to Google Drive using Android’s file picker, or opt in to automatic Android backup for reminders and history. Review a snapshot before restoring it.
+
 - The app, launcher, and widget share an iris, lavender, and rose palette with an indigo night theme.
 
 - Today’s sky follows the local hour. The sun crosses the landscape as you complete reminders. Untimed reminders have their own section, and snoozed alerts return to Upcoming until their next alert.

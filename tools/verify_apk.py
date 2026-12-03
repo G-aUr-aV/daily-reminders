@@ -45,8 +45,10 @@ def validate_manifest(root):
     app = apps[0]
     for flag in ['debuggable', 'testOnly', 'persistent']:
         require(app.get(A+flag, 'false') == 'false', flag+' must be false/absent')
-    require(app.get(A+'allowBackup') == 'false', 'Backup must be explicitly disabled')
-    require(app.get(A+'backupAgent') is None and app.get(A+'manageSpaceActivity') is None, 'Custom backup/management entry point forbidden')
+    require(app.get(A+'allowBackup') == 'true' and app.get(A+'backupAgent') == PACKAGE+'.ReminderBackupAgent'
+            and app.get(A+'fullBackupOnly') == 'true' and app.get(A+'backupInForeground') == 'false',
+            'Only the encrypted full-backup agent may back up in the background')
+    require(app.get(A+'manageSpaceActivity') is None, 'Custom management entry point forbidden')
     require(app.get(A+'restoreAnyVersion', 'false') == 'false', 'Unrestricted restore forbidden')
     require(app.get(A+'usesCleartextTraffic') == 'false', 'Cleartext must be explicitly disabled')
     require(app.find('profileable') is None, 'Profileable element forbidden')
@@ -99,7 +101,7 @@ def validate_manifest(root):
             'Calendar job must be private and bound by Android JobScheduler')
     require(set(service.attrib) == {A+'name', A+'exported', A+'foregroundServiceType', A+'stopWithTask'} and not list(service), 'Unexpected service attributes/routing')
     require(service.get(A+'name') == PACKAGE+'.RingingService' and service.get(A+'exported') == 'false' and service.get(A+'foregroundServiceType') in {'mediaPlayback', '0x2', '2'} and service.get(A+'stopWithTask') == 'true', 'Private mediaPlayback only')
-    return app, {'permissions':sorted(actual), 'declaredSelfPermissionProtection':'signature', 'activities':[{'name':activity.get(A+'name'),'exported':True,'actions':['android.intent.action.MAIN'],'categories':['android.intent.category.LAUNCHER']},{'name':PACKAGE+'.AlarmActivity','exported':False}], 'receivers':[{'name':n.get(A+'name'),'exported':False,'actions':sorted(a.get(A+'name') for a in n.findall('intent-filter/action'))} for n in receivers], 'providers':[], 'services':[{'name':PACKAGE+'.RingingService','exported':False,'foregroundServiceType':'mediaPlayback','stopWithTask':True},{'name':PACKAGE+'.CalendarSyncJob','exported':False,'permission':'android.permission.BIND_JOB_SERVICE'}], 'debuggable':False, 'testOnly':False, 'profileable':False, 'allowBackup':False, 'usesCleartextTraffic':False}
+    return app, {'permissions':sorted(actual), 'declaredSelfPermissionProtection':'signature', 'activities':[{'name':activity.get(A+'name'),'exported':True,'actions':['android.intent.action.MAIN'],'categories':['android.intent.category.LAUNCHER']},{'name':PACKAGE+'.AlarmActivity','exported':False}], 'receivers':[{'name':n.get(A+'name'),'exported':False,'actions':sorted(a.get(A+'name') for a in n.findall('intent-filter/action'))} for n in receivers], 'providers':[], 'services':[{'name':PACKAGE+'.RingingService','exported':False,'foregroundServiceType':'mediaPlayback','stopWithTask':True},{'name':PACKAGE+'.CalendarSyncJob','exported':False,'permission':'android.permission.BIND_JOB_SERVICE'}], 'debuggable':False, 'testOnly':False, 'profileable':False, 'allowBackup':True, 'backupAgent':PACKAGE+'.ReminderBackupAgent', 'usesCleartextTraffic':False}
 
 
 def validate_exclusions(branch):
