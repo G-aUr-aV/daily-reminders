@@ -59,10 +59,12 @@ class OfflineHardeningTest {
         assertEquals(setOf(ReminderReceiver::class.java.name, RestoreReceiver::class.java.name, DailyRemindersWidget::class.java.name), info.receivers.orEmpty().map { it.name }.toSet())
         assertTrue(info.receivers.orEmpty().all { !it.exported })
     }
-    @Test fun backupAndCleartextFlagsAreDisabled() {
-        val flags = app.applicationInfo.flags
-        assertEquals(0, flags and ApplicationInfo.FLAG_ALLOW_BACKUP)
-        assertEquals(0, flags and ApplicationInfo.FLAG_USES_CLEARTEXT_TRAFFIC)
+    @Test fun automaticBackupUsesOnlyTheOptInAgentAndCleartextStaysDisabled() {
+        val info = app.applicationInfo
+        assertTrue(info.flags and ApplicationInfo.FLAG_ALLOW_BACKUP != 0)
+        assertEquals(ReminderBackupAgent::class.java.name, info.backupAgentName)
+        assertFalse(AndroidCloudBackup.isEnabled(app))
+        assertEquals(0, info.flags and ApplicationInfo.FLAG_USES_CLEARTEXT_TRAFFIC)
     }
     private fun exclusions(resource: Int, branch: String?): Set<String> {
         val xml = app.resources.getXml(resource)
