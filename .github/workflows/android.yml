@@ -50,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [35, 36]
+        api: [35, 36, "37.0"]
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:

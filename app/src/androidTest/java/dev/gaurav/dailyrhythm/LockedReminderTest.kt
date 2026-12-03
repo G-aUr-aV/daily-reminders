@@ -4,12 +4,14 @@ import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import android.os.PowerManager
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import java.io.File
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -63,8 +65,16 @@ class LockedReminderTest {
         assertTrue("The keyguard should be active before delivery", waitUntil(15_000) { keyguard.isDeviceLocked })
         val expectedTitle = if (showTitle) title else publicTitle
         val reminder = device.wait(Until.findObject(By.pkg(context.packageName).text(expectedTitle)), 150_000)
-        assertNotNull("Expected the app's full-screen alarm with title visibility=$showTitle. " +
-            "Recent events: ${bridge.state().events.takeLast(5)}", reminder)
+        if (reminder == null) {
+            val mode = if (showTitle) "named" else "private"
+            val window = recordAlarmWindow(context, device, "locked-$mode-title-timeout")
+            val packagesWithTitle = runCatching {
+                device.findObjects(By.text(expectedTitle)).map { it.applicationPackage }.distinct()
+            }.getOrDefault(emptyList())
+            fail("Expected the app's full-screen alarm in $mode mode. $window " +
+                "Packages exposing expected text: $packagesWithTitle. " +
+                "Recent events: ${bridge.state().events.takeLast(5)}")
+        }
         assertFalse(device.hasObject(By.pkg(context.packageName).text(if (showTitle) publicTitle else title)))
         assertFalse(device.hasObject(By.pkg(context.packageName).text(category.label)))
         assertFalse(device.hasObject(By.pkg(context.packageName).text(checklistStep)))
@@ -94,4 +104,20 @@ class LockedReminderTest {
         } while (SystemClock.elapsedRealtime() < end)
         return false
     }
+}
+
+/** Preserve the synthetic fixture's accessibility view before instrumentation closes its windows. */
+internal fun recordAlarmWindow(context: Context, device: UiDevice, label: String): String {
+    val keyguard = context.getSystemService(KeyguardManager::class.java)
+    val power = context.getSystemService(PowerManager::class.java)
+    val state = "Interactive=${power.isInteractive}, locked=${keyguard.isDeviceLocked}"
+    val currentPackage = runCatching { device.currentPackageName }.getOrNull()
+    val focus = runCatching {
+        device.executeShellCommand("dumpsys window windows").lineSequence()
+            .filter { "mCurrentFocus=" in it || "mFocusedApp=" in it }.joinToString { it.trim() }
+    }.getOrDefault("unavailable")
+    context.getExternalFilesDir(null)?.let { directory ->
+        runCatching { device.dumpWindowHierarchy(File(directory, "$label.xml")) }
+    }
+    return "$state, currentPackage=$currentPackage, focus=$focus."
 }
