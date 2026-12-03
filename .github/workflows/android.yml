@@ -86,7 +86,10 @@ jobs:
           profile: pixel_2
           ram-size: 2048M
           heap-size: 512M
-          emulator-options: -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader -camera-back none
+          # The API 37 AOSP mapper requires DMA to read task thumbnails back from the host.
+          emulator-options: >-
+            -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader -camera-back none
+            ${{ matrix.api == '37.0' && '-feature GLDirectMem,HasSharedSlotsHostMemoryAllocator' || '' }}
           disable-animations: false
           script: bash tools/test_device_journeys.sh previous/app/build/outputs/apk/hardened/app-hardened.apk "$RUNNER_TEMP/agenda-evidence"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

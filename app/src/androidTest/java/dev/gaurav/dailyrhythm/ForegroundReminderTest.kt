@@ -2,7 +2,6 @@ package dev.gaurav.dailyrhythm
 
 import android.app.KeyguardManager
 import android.app.NotificationManager
-import android.os.Build
 import android.os.SystemClock
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -34,12 +33,7 @@ class ForegroundReminderTest {
         val bridge = LiveReminders(context)
         val storage = Preferences(context)
 
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            if (Build.VERSION.SDK_INT == 37) {
-                // The API 37 AOSP emulator crashes reading real Recents thumbnails in system_server.
-                // Use a themed thumbnail when this fixture yields the screen to the ringing activity.
-                scenario.onActivity { it.setRecentsScreenshotEnabled(false) }
-            }
+        ActivityScenario.launch(MainActivity::class.java).use {
             for (fullScreen in listOf(true, false)) {
                 val due = ZonedDateTime.now().plusSeconds(30).withNano(0)
                 val date = due.toLocalDate()
