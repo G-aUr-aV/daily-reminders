@@ -62,13 +62,15 @@ class ForegroundReminderTest {
                         device.wait(Until.hasObject(checklist), 2_000))
                     assertTrue("Could not open the Android notification shade", device.openNotification())
                     val postedTitle = By.pkg("com.android.systemui").text(title)
-                    assertTrue("Expected to tap the ringing notification in Android's notification shade", waitUntil(10_000) {
-                        // SystemUI can replace the heads-up row as the shade expands.
+                    assertTrue("Expected the ringing notification to open its alarm", waitUntil(20_000) {
+                        // The row moves and may be replaced while SystemUI expands the shade.
+                        device.waitForIdle(2_000)
                         try {
-                            device.findObject(postedTitle)?.let { it.click(); true } ?: false
+                            device.findObject(postedTitle)?.click()
                         } catch (_: StaleObjectException) {
-                            device.hasObject(checklist)
+                            // Reacquire the row if the shade replaced it before the tap.
                         }
+                        device.wait(Until.hasObject(checklist), 3_000)
                     })
                 }
 
