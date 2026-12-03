@@ -98,7 +98,9 @@ jobs:
             -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader -camera-back none
             ${{ matrix.api == '37.0' && '-feature GLDirectMem,HasSharedSlotsHostMemoryAllocator' || '' }}
           disable-animations: false
-          script: bash tools/test_device_journeys.sh previous/app/build/outputs/apk/hardened/app-hardened.apk "$RUNNER_TEMP/agenda-evidence"
+          script: |
+            if [ "${{ matrix.api }}" = 36 ]; then bash tools/test_drive_backup_device.sh app/build/outputs/apk/hardened/app-hardened.apk app/build/outputs/apk/androidTest/hardened/app-hardened-androidTest.apk "$RUNNER_TEMP/agenda-evidence/drive-backup"; fi
+            bash tools/test_device_journeys.sh previous/app/build/outputs/apk/hardened/app-hardened.apk "$RUNNER_TEMP/agenda-evidence"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
