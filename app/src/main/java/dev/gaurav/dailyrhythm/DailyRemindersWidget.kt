@@ -10,16 +10,37 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.format.DateFormat
 import android.view.View
 import android.widget.RemoteViews
 import java.time.Instant
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 class DailyRemindersWidget : AppWidgetProvider() {
     companion object {
         internal const val OPEN_CREATOR = "dev.gaurav.dailyrhythm.NEW_REMINDER"
+        private const val OPEN_OCCURRENCE = "dev.gaurav.dailyrhythm.OPEN_WIDGET_OCCURRENCE"
         private const val MARK_DONE = "dev.gaurav.dailyrhythm.WIDGET_DONE"
         private const val ITEM = "item"
+
+        internal fun validatedOpen(context: Context, intent: Intent): String? {
+            if (intent.action != OPEN_OCCURRENCE) return null
+            val uri = intent.data ?: return null
+            if (uri.scheme != "dailyrhythm" || uri.authority != "widget" || uri.query != null || uri.fragment != null) return null
+            val segments = uri.pathSegments
+            if (segments.size != 2 || segments.first() != "occurrence") return null
+            val id = segments.last()
+            if (id.isBlank() || id.length > 255) return null
+            return runCatching {
+                val storage = Preferences(context)
+                if (storage.planSnapshot() == null) return@runCatching null
+                val today = LocalDate.now()
+                FlexiblePlanner(storage, persistMigration = false) { today }.occurrences(today).firstOrNull { row ->
+                    row.id == id && row.scheduled && row.state == HistoryState.UNLOGGED
+                }?.id
+            }.getOrNull()
+        }
 
         internal fun refresh(context: Context) {
             val app = context.applicationContext
@@ -58,6 +79,7 @@ class DailyRemindersWidget : AppWidgetProvider() {
             if (storage.planSnapshot() == null) emptyList()
             else FlexiblePlanner(storage) { today }.occurrences(today).filter { it.scheduled }
         }
+        val timeFormat = DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a")
         ids.forEach { widget ->
             val height = manager.getAppWidgetOptions(widget).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 150)
             val layout = RemoteViews(context.packageName, R.layout.reminder_widget)
@@ -76,8 +98,16 @@ class DailyRemindersWidget : AppWidgetProvider() {
             layout.removeAllViews(R.id.widget_rows)
             visible.forEach { row ->
                 val child = RemoteViews(context.packageName, R.layout.reminder_widget_row)
+                val time = row.time?.format(timeFormat) ?: "Anytime"
                 child.setTextViewText(R.id.widget_title, row.title)
-                child.setOnClickPendingIntent(R.id.widget_title, open)
+                child.setTextViewText(R.id.widget_time, time)
+                child.setContentDescription(R.id.widget_open_row, "${row.title}, $time")
+                val openRow = Intent(context, MainActivity::class.java).setAction(OPEN_OCCURRENCE)
+                    .setData(Uri.Builder().scheme("dailyrhythm").authority("widget")
+                        .appendPath("occurrence").appendPath(row.id).build())
+                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                child.setOnClickPendingIntent(R.id.widget_open_row,
+                    PendingIntent.getActivity(context, 0, openRow, PendingIntent.FLAG_IMMUTABLE))
                 val routine = row.version.kind == ItemKind.ROUTINE
                 child.setViewVisibility(R.id.widget_done, if (routine) View.VISIBLE else View.INVISIBLE)
                 if (routine) {

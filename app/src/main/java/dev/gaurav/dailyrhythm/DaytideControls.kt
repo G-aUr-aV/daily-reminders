@@ -1,10 +1,14 @@
 package dev.gaurav.dailyrhythm
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -17,6 +21,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
@@ -26,17 +31,35 @@ import java.time.format.TextStyle
 import java.time.temporal.WeekFields
 import java.util.Locale
 
-internal val LocalPickDay = staticCompositionLocalOf<(LocalDate, (LocalDate) -> Unit) -> Unit> {
+internal class ReminderDatePicker(private val open: (LocalDate, (LocalDate) -> Boolean, String, (LocalDate) -> Unit) -> Unit) {
+    operator fun invoke(initial: LocalDate, isSelectable: (LocalDate) -> Boolean = { true },
+                        unavailableMessage: String = "Choose an available date.", onPick: (LocalDate) -> Unit) {
+        open(initial, isSelectable, unavailableMessage, onPick)
+    }
+}
+
+private data class ReminderDateRequest(val initial: LocalDate, val isSelectable: (LocalDate) -> Boolean,
+                                       val unavailableMessage: String, val onPick: (LocalDate) -> Unit)
+
+internal val LocalPickDay = staticCompositionLocalOf<ReminderDatePicker> {
     error("Date picker host is missing.")
 }
 
 @Composable
 internal fun ReminderDateHost(content: @Composable () -> Unit) {
-    var request by remember { mutableStateOf<Pair<LocalDate, (LocalDate) -> Unit>?>(null) }
-    val pick: (LocalDate, (LocalDate) -> Unit) -> Unit = { day, result -> request = day to result }
+    var request by remember { mutableStateOf<ReminderDateRequest?>(null) }
+    val pick = remember {
+        ReminderDatePicker { initial, isSelectable, unavailableMessage, onPick ->
+            request = ReminderDateRequest(initial, isSelectable, unavailableMessage, onPick)
+        }
+    }
     CompositionLocalProvider(LocalPickDay provides pick, content = content)
-    request?.let { (day, result) ->
-        ReminderCalendar(day, onDismiss = { request = null }, onPick = { request = null; result(it) })
+    request?.let { (day, isSelectable, unavailableMessage, result) ->
+        ReminderCalendar(day, isSelectable, unavailableMessage, onDismiss = { request = null },
+            onPick = {
+                request = null
+                result(it)
+            })
     }
 }
 
@@ -54,7 +77,8 @@ internal fun ReminderDialog(title: String, onDismiss: () -> Unit,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Column(Modifier.heightIn(max = available).padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 4.dp))
+                    Text(title, style = MaterialTheme.typography.headlineSmall,
+                        modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() })
                     Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
@@ -66,11 +90,17 @@ internal fun ReminderDialog(title: String, onDismiss: () -> Unit,
 }
 
 @Composable
-private fun ReminderCalendar(initial: LocalDate, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
+private fun ReminderCalendar(initial: LocalDate, isSelectable: (LocalDate) -> Boolean, unavailableMessage: String,
+                             onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
     var selected by remember { mutableStateOf(initial) }
     var month by remember { mutableStateOf(YearMonth.from(initial)) }
     var entering by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf(initial.toString()) }
+    fun selectDay(day: LocalDate) {
+        if (!isSelectable(day)) return
+        selected = day
+        month = YearMonth.from(day)
+    }
     val locale = Locale.getDefault()
     val config = LocalConfiguration.current
     val compact = config.screenWidthDp < 360 || config.fontScale > 1.4f || config.screenHeightDp < 600
@@ -78,18 +108,21 @@ private fun ReminderCalendar(initial: LocalDate, onDismiss: () -> Unit, onPick: 
     val monthStart = month.atDay(1)
     val leading = (monthStart.dayOfWeek.value - first.value + 7) % 7
     val textDate = if (entering) runCatching { LocalDate.parse(text) }.getOrNull() else selected
+    val selectableDate = textDate?.takeIf(isSelectable)
     ReminderDialog("Date", onDismiss, footer = {
         TextButton(onClick = onDismiss) { Text("Cancel") }
-        Button(enabled = textDate != null, onClick = { textDate?.let(onPick) }) { Text("Choose date") }
+        Button(enabled = selectableDate != null, onClick = { selectableDate?.let(onPick) }) { Text("Choose date") }
     }) {
         Text(if (compact) shortDate(textDate ?: selected) else dayLabel(textDate ?: selected),
             style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 4.dp))
         if (entering) {
+            val unavailable = textDate != null && selectableDate == null
             OutlinedTextField(text, { text = it.take(10) }, singleLine = true, label = { Text("Date (YYYY-MM-DD)") },
-                modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions.Default)
+                modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions.Default, isError = unavailable,
+                supportingText = if (unavailable) ({ Text(unavailableMessage) }) else null)
             TextButton(onClick = {
-                textDate?.let { selected = it; month = YearMonth.from(it) }
+                selectableDate?.let(::selectDay)
                 entering = false
             }) { Text("Show calendar") }
         } else {
@@ -118,14 +151,20 @@ private fun ReminderCalendar(initial: LocalDate, onDismiss: () -> Unit, onPick: 
                             val day = week * 7 + column - leading + 1
                             if (day in 1..month.lengthOfMonth()) {
                                 val date = month.atDay(day)
-                                val active = date == selected
+                                val available = isSelectable(date)
+                                val active = available && date == selected
                                 val colors = MaterialTheme.colorScheme
                                 val shape = RoundedCornerShape(12.dp)
                                 Surface(Modifier.weight(1f).heightIn(min = 46.dp).padding(1.dp), shape = shape,
                                     color = if (active) colors.primary else colors.surfaceContainerHigh,
-                                    contentColor = if (active) colors.onPrimary else colors.onSurface) {
+                                    contentColor = when {
+                                        active -> colors.onPrimary
+                                        available -> colors.onSurface
+                                        else -> colors.onSurface.copy(alpha = .4f)
+                                    }) {
                                     Box(Modifier.clip(shape)
-                                        .selectable(selected = active, onClick = { selected = date }, role = Role.RadioButton)
+                                        .selectable(selected = active, enabled = available,
+                                            onClick = { selectDay(date) }, role = Role.RadioButton)
                                         .semantics { contentDescription = dayLabel(date) }, contentAlignment = Alignment.Center) {
                                         Text(day.toString(), style = MaterialTheme.typography.bodyMedium)
                                     }
@@ -136,7 +175,10 @@ private fun ReminderCalendar(initial: LocalDate, onDismiss: () -> Unit, onPick: 
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = { selected = LocalDate.now(); month = YearMonth.from(selected) }) { Text("Today") }
+                val today = LocalDate.now()
+                TextButton(enabled = isSelectable(today), onClick = { selectDay(today) }) {
+                    Text("Today")
+                }
                 TextButton(onClick = { text = selected.toString(); entering = true }) { Text("Type date") }
             }
         }
@@ -145,8 +187,9 @@ private fun ReminderCalendar(initial: LocalDate, onDismiss: () -> Unit, onPick: 
 
 @Composable
 internal fun EditorGroup(title: String, framed: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 4.dp))
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(start = 4.dp).semantics { heading() })
         if (framed) {
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Column(Modifier.fillMaxWidth().animateContentSize().padding(12.dp),
@@ -154,6 +197,45 @@ internal fun EditorGroup(title: String, framed: Boolean = true, content: @Compos
             }
         } else Column(Modifier.fillMaxWidth().animateContentSize(),
             verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
+    }
+}
+
+@Composable
+internal fun EditorPanel(content: @Composable ColumnScope.() -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = colors.surfaceContainerLowest,
+        border = BorderStroke(1.dp, colors.outlineVariant)) {
+        Column(content = content)
+    }
+}
+
+@Composable
+internal fun EditorOption(
+    label: String, value: String? = null, expanded: Boolean? = null, enabled: Boolean = true, onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 52.dp)
+        .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        .padding(horizontal = 14.dp, vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
+        val valueWidth = maxWidth * .48f
+        val stacked = maxWidth < 265.dp || LocalDensity.current.fontScale > 1.35f
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (stacked && value != null) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                    Text(value, style = MaterialTheme.typography.titleMedium)
+                }
+            } else {
+                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                value?.let {
+                    Text(it, Modifier.widthIn(max = valueWidth),
+                        style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                }
+            }
+            if (expanded == null) ReminderIcon(ReminderGlyph.NEXT)
+            else ReminderIcon(ReminderGlyph.EXPAND, Modifier.rotate(if (expanded) 180f else 0f))
+        }
     }
 }
 
@@ -209,8 +291,8 @@ internal fun <T> ChoiceSheet(title: String, selected: T, choices: List<ReminderC
 internal enum class EditorAlert(val label: String, val help: String) {
     OFF("Off", "Keep it on your list"),
     NOTIFICATION("Notification", "A regular Android alert"),
-    RINGING("Ringing notification", "Ring until you respond to the notification"),
-    FULL_SCREEN("Full-screen alarm", "Show alarm controls on the lock screen when Android permits");
+    RINGING("Ringing notification", "Rings with a notification. Tap it for alarm controls."),
+    FULL_SCREEN("Full-screen alarm", "Opens while Daily Reminders is in use. On the lock screen, Android controls full-screen access. In other apps, tap the alarm banner.");
 
     companion object {
         fun from(config: GentleConfig) = when {

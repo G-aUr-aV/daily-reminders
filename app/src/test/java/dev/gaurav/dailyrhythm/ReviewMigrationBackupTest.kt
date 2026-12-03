@@ -83,6 +83,9 @@ class ReviewMigrationBackupTest {
             events = listOf(AlertEvent(record, "DISMISSED", "Stopped manually", completion))))
         val output = ByteArrayOutputStream()
         val password = "local test password".toCharArray()
+        val beforePrivacySetting = ByteArrayOutputStream()
+        LocalBackup.export(app, beforePrivacySetting, password)
+        AlarmTitlePrivacy.setShowOnLockScreen(storage, false)
         LocalBackup.export(app, output, password)
         val bytes = output.toByteArray()
         assertFalse(bytes.toString(Charsets.ISO_8859_1).contains("My alarm sound"))
@@ -95,6 +98,7 @@ class ReviewMigrationBackupTest {
         assertEquals(Outcome.DONE, planner.entry(record).outcome)
 
         storage.putAll(mapOf(FlexiblePlanner.KEY to null, LiveStore.KEY to null))
+        AlarmTitlePrivacy.setShowOnLockScreen(storage, true)
         assertTrue(sound.delete())
         LocalBackup.read(app, ByteArrayInputStream(bytes), password).use { it.restore(app) }
         val restored = FlexiblePlanner(storage) { day }
@@ -104,6 +108,9 @@ class ReviewMigrationBackupTest {
         assertEquals(config, LiveStore(storage).read()?.configs?.get(id))
         assertEquals("My alarm sound", SoundLibrary(app).entries().single().name)
         assertTrue(PrivateSounds(app).file(soundId).isFile)
+        assertFalse(AlarmTitlePrivacy.showOnLockScreen(storage))
+        LocalBackup.read(app, ByteArrayInputStream(beforePrivacySetting.toByteArray()), password).use { it.restore(app) }
+        assertFalse("Older backups must preserve the current lock-screen choice", AlarmTitlePrivacy.showOnLockScreen(storage))
     }
 
     private fun legacyCheckpoint(): String {

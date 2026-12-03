@@ -64,7 +64,7 @@ class QuietActiveWindowTest {
             val planner=FlexiblePlanner(kv){LocalDate.now()}
             val current=planner.state.items.getValue("wake").at(LocalDate.now())!!
             planner.edit("wake",current.copy(from=LocalDate.now(),time=now.atZone(ZoneId.systemDefault()).toLocalTime().plusSeconds(5).withNano(0)))
-            supplied.configure("wake",GentleConfig(true,true,true))
+            supplied.configure("wake",GentleConfig(true,true,true,fullScreen=false))
             alert=supplied.state().pending.values.first {FlexiblePlanner.parts(it.id).first=="wake"}
             now=alert.trigger.plusSeconds(1)
             supplied.handle(AndroidLivePlatform.intent(app,alert,"fire"))
@@ -108,9 +108,12 @@ class QuietActiveWindowTest {
             }
         };compose.waitForIdle()
     }
-    private fun openControls() {compose.onAllNodesWithText("Active alarm · Open Stop / Snooze").onLast().performClick();compose.onNodeWithText("Alarm session & health").assertIsDisplayed()}
+    private fun openControls() {
+        compose.onAllNodesWithText("Open controls").onLast().performClick()
+        compose.onNodeWithText("Alarm controls").assertIsDisplayed()
+    }
     @Test fun mainActiveBannerAndStopWindow() {
-        startSession();compose.onNodeWithText("Active alarm · Open Stop / Snooze").assertIsDisplayed();shot("active-main")
+        startSession();compose.onNodeWithText("Active alarm").assertIsDisplayed();shot("active-main")
         openControls();val stop=compose.onNodeWithText("Stop alarm");stop.performScrollTo();shot("active-controls-main");touchTop(stop)
         compose.runOnIdle {assertFalse(alert.id in supplied.state().active);assertEquals(Outcome.UNLOGGED,FlexiblePlanner(Preferences(compose.activity)){LocalDate.now()}.entry(alert.id).outcome)}
         touchTop(compose.onNodeWithText("Close"))

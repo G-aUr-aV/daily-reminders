@@ -1,5 +1,8 @@
 <resources>
     <string name="app_name">Daily Reminders</string>
-    <color name="launcher_ink">#123F42</color>
-    <color name="launch_surface">#FAF7F2</color>
+    <color name="launcher_ink">#6451C8</color>
+    <color name="launch_surface">#F7F5FC</color>
+    <color name="alarm_surface">#191929</color>
+    <color name="system_accent">#4C55E0</color>
+    <bool name="launch_light_bars">true</bool>
 </resources>

@@ -1,5 +1,4 @@
 <resources>
-    <color name="widget_surface">#262125</color>
-    <color name="widget_ink">#F6EDE7</color>
-    <color name="widget_accent">#E9B4C7</color>
+    <color name="widget_surface">#232337</color>
+    <color name="widget_ink">#F1EEFF</color>
 </resources>

@@ -39,6 +39,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -110,12 +111,19 @@ internal fun DailyRhythmApp(openOccurrence: String? = null, amoledBlack: Boolean
         }
     }
     var showSamples by rememberSaveable { mutableStateOf(false) }
-    var dayTypeMenu by remember { mutableStateOf(false) }
     var officeDialog by remember { mutableStateOf(false) }
     var officePattern by remember { mutableStateOf(false) }
     var action by remember { mutableStateOf<Pair<String,String>?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
+    var saveFeedback by remember { mutableStateOf<ReminderSaveFeedback?>(null) }
+    DisposableEffect(nav) {
+        val listener = NavController.OnDestinationChangedListener { controller, _, _ ->
+            if (saveFeedback?.entryId != controller.currentBackStackEntry?.id) saveFeedback = null
+        }
+        nav.addOnDestinationChangedListener(listener)
+        onDispose { nav.removeOnDestinationChangedListener(listener) }
+    }
     val scope = rememberCoroutineScope()
     val mutate: (() -> Unit) -> Boolean = { block ->
         try {
@@ -153,7 +161,12 @@ internal fun DailyRhythmApp(openOccurrence: String? = null, amoledBlack: Boolean
     val legacyStore = remember { RhythmStore(preferences) }
     val boardOrder = remember { ReminderOrder(preferences) }
     var boardViewport by remember { mutableStateOf(Rect.Zero) }
-    val activeSession = remember(now, revision) { RingingService.snapshot() != null }
+    val ringingSession by RingingService.presentation.collectAsStateWithLifecycle()
+    val activeSession = ringingSession != null
+    val currentAlert = ringingSession?.alerts?.firstOrNull()
+    val activeAlarmTitle = remember(currentAlert, revision) {
+        currentAlert?.let { alert -> runCatching { bridge.ringing(alert)?.first?.title }.getOrNull() }
+    }
     val todayScroll = rememberScrollState()
     val planScroll = rememberScrollState()
     val historyScroll = rememberScrollState()
@@ -219,6 +232,9 @@ internal fun DailyRhythmApp(openOccurrence: String? = null, amoledBlack: Boolean
             dateString = (planner.state.changes[openOccurrence]?.lastOrNull()?.date ?: anchor).toString()
             val occurrence = planner.occurrences(LocalDate.parse(requireNotNull(dateString))).firstOrNull { it.id == openOccurrence }
             if (occurrence != null) {
+                // Preserve any editor draft underneath a notification opened from the system.
+                if (nav.currentDestination?.hasRoute<EditReminderRoute>() != true &&
+                    nav.currentDestination?.hasRoute<RitualRoute>() != true) nav.showTab(0)
                 when {
                     notificationRequest?.action == AndroidLivePlatform.OPEN_SNOOZE -> {
                         snoozeAlert = bridge.state().active[openOccurrence]
@@ -248,222 +264,212 @@ internal fun DailyRhythmApp(openOccurrence: String? = null, amoledBlack: Boolean
         }
     }
 
-    val dashboard: @Composable (Int) -> Unit = { tab ->
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            snackbarHost = { SnackbarHost(snackbar) },
-            floatingActionButton = {
-                if (tab != 2) ExtendedFloatingActionButton(onClick = { nav.editReminder(null, if (tab == 0) date.coerceAtLeast(localToday) else localToday) },
-                    containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.semantics { contentDescription = "Add reminder" },
-                    icon = { ReminderIcon(ReminderGlyph.ADD) }, text = { Text("Add") })
-            },
-            bottomBar = {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 0.dp) {
-                    listOf("Today", "Reminders", "History").forEachIndexed { i, label ->
-                        NavigationBarItem(selected = tab == i, onClick = {
-                            if (i == 0 && tab != 0) dateString = null
-                            if (i != tab) nav.showTab(i)
-                        }, icon = { ReminderIcon(listOf(ReminderGlyph.ALARM, ReminderGlyph.LIST, ReminderGlyph.HISTORY)[i]) }, label = { Text(label) })
+    val weekRows = remember(revision, selectedHistory, tab) {
+        if (tab == 2) (0L..6L).flatMap { planner.occurrences(selectedHistory.minusDays(it)) }
+            .filter { it.state != HistoryState.NOT_SCHEDULED && !it.version.legacyUnknownSchedule }
+        else emptyList()
+    }
+    val dashboard: @Composable (Int, String) -> Unit = { tab, entryId ->
+        val activeDashboard = currentRoute?.id == entryId
+        val feedback = saveFeedback?.takeIf { activeDashboard && it.entryId == entryId }
+        LaunchedEffect(feedback) {
+            if (feedback == null || snackbar.showSnackbar(feedback) != SnackbarResult.ActionPerformed) return@LaunchedEffect
+            if (nav.currentBackStackEntry?.id != entryId || saveFeedback !== feedback) return@LaunchedEffect
+            saveFeedback = null
+            val reminderId = feedback.reminderId
+            if (reminderId !in planner.state.items || reminderId in planner.state.deleted) return@LaunchedEffect
+            when (feedback.notice) {
+                ReminderSaveNotice.CREATED -> {
+                    val next = planner.nextDates(reminderId, feedback.starts, count = 1).firstOrNull()
+                    val occurrence = next?.let { day -> planner.occurrences(day).firstOrNull { it.itemId == reminderId && it.scheduled } }
+                    if (occurrence != null) {
+                        dateString = occurrence.date.toString()
+                        detail = occurrence.id
+                    } else {
+                        nav.editReminder(reminderId, feedback.starts)
                     }
                 }
+                ReminderSaveNotice.UPDATED -> nav.editReminder(reminderId, feedback.starts)
+                ReminderSaveNotice.NEEDS_SETUP, ReminderSaveNotice.CHECK_ALERTS -> Unit
             }
-        ) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(when (tab) { 0 -> "Today"; 1 -> "Reminders"; else -> "History" },
-                        Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
-                    if (tab == 2 && latestActivityDay != null) {
-                        TextButton(onClick = { exportHistory.launch("Daily Reminders history.ics") }) { Text("Export") }
+        }
+        val shown = if (tab == 2) selectedHistory else date
+        val setDate: (LocalDate) -> Unit = { next ->
+            if (tab == 2) historyDate = next.coerceAtMost(localToday).toString() else dateString = next.toString()
+        }
+        val agenda = remember(rows, revision, tab) {
+            if (tab == 0) rows.filter { row ->
+                row.scheduled || !row.version.archived &&
+                    planner.state.deleted[row.itemId]?.let { row.date >= it } != true &&
+                    row.state in setOf(HistoryState.DONE, HistoryState.LATE, HistoryState.SKIPPED)
+            } else emptyList()
+        }
+        val config = androidx.compose.ui.platform.LocalConfiguration.current
+        val inlineCreate = tab == 0 && agenda.isEmpty() && date >= localToday &&
+            config.fontScale < 1.35f && config.screenWidthDp >= 360 && config.screenHeightDp >= 600
+        val createReminder: () -> Unit = {
+            nav.editReminder(null, if (tab == 0) date.coerceAtLeast(localToday) else localToday)
+        }
+        DaylightBackdrop(now.atZone(localZone).hour) {
+            Scaffold(
+                containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onBackground,
+                snackbarHost = { if (activeDashboard) AgendaSnackbarHost(snackbar, feedback) },
+                bottomBar = {
+                    AgendaDock(tab, onCreate = if (tab != 2 && !inlineCreate) createReminder else null) { next ->
+                        if (next == 0 && tab != 0) dateString = null
+                        if (next != tab) nav.showTab(next)
                     }
-                    FilledTonalIconButton(onClick = { nav.navigate(SettingsRoute) }, modifier = Modifier.semantics { contentDescription = "Settings" }) { ReminderIcon(ReminderGlyph.SETTINGS) }
                 }
-                if (activeSession) AlertAccess { alarmOpen = true }
-                val scroll = when (tab) { 0 -> todayScroll; 1 -> planScroll; else -> historyScroll }
-                Column(Modifier.fillMaxSize().onGloballyPositioned { boardViewport = it.boundsInRoot() }
-                    .verticalScroll(scroll).padding(horizontal = 20.dp)) {
-                    if (tab != 1) {
-                        val shown = if (tab == 2) selectedHistory else date
-                        val setDate: (LocalDate) -> Unit = { next ->
-                            if (tab == 2) historyDate = next.coerceAtMost(localToday).toString() else dateString = next.toString()
-                        }
-                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            TextButton(onClick = { pickDay(shown, setDate) },
-                                modifier = Modifier.semantics { contentDescription = "Choose date · ${dayLabel(shown)}" }) {
-                                Text(shortDate(shown))
-                                Spacer(Modifier.width(4.dp))
-                                ReminderIcon(ReminderGlyph.EXPAND)
-                            }
-                            if (tab == 0) {
+            ) { padding ->
+                Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (activeSession) AlertAccess { alarmOpen = true }
+                    val scroll = when (tab) { 0 -> todayScroll; 1 -> planScroll; else -> historyScroll }
+                    Column(Modifier.widthIn(max = 680.dp).fillMaxSize().onGloballyPositioned { boardViewport = it.boundsInRoot() }
+                        .verticalScroll(scroll).padding(horizontal = 20.dp)) {
+                        AgendaMasthead(tab, shown, localToday, onDate = { pickDay(shown, onPick = setDate) },
+                            onSettings = { nav.navigate(SettingsRoute) },
+                            onExport = if (tab == 2 && latestActivityDay != null) {
+                                { exportHistory.launch("Daily Reminders history.ics") }
+                            } else null,
+                            dayType = if (tab == 0) ({
                                 val type = planner.dayType(shown)
-                                if (shown >= localToday && type != DayType.WEEKEND) {
-                                    Box {
-                                        TextButton(onClick = { dayTypeMenu = true }, modifier = Modifier.semantics {
-                                            contentDescription = "Day type · ${type.label}"
-                                        }) {
-                                            Text(type.label)
-                                            ReminderIcon(ReminderGlyph.EXPAND)
-                                        }
-                                        DropdownMenu(expanded = dayTypeMenu, onDismissRequest = { dayTypeMenu = false }) {
-                                            DayType.entries.filter { it != DayType.WEEKEND }.forEach { next ->
-                                                DropdownMenuItem(text = { Text(next.label) }, onClick = {
-                                                    dayTypeMenu = false
-                                                    if (next != type) mutate { planner.setDayType(shown, next) }
-                                                })
-                                            }
-                                            if (planner.state.officeChanges[shown].orEmpty().isNotEmpty()) {
-                                                DropdownMenuItem(text = { Text("Use usual day") }, onClick = {
-                                                    dayTypeMenu = false
-                                                    mutate { planner.undoOffice(shown) }
-                                                })
-                                            }
-                                        }
-                                    }
-                                } else Text(type.label, modifier = Modifier.padding(vertical = 16.dp),
-                                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            if (shown != localToday) TextButton(onClick = { setDate(localToday) }) { Text("Back to today") }
+                                AgendaDayType(type, shown >= localToday && type != DayType.WEEKEND,
+                                    onSelect = { next -> mutate { planner.setDayType(shown, next) } },
+                                    onReset = if (planner.state.officeChanges[shown].orEmpty().isNotEmpty()) {
+                                        { mutate { planner.undoOffice(shown) }; Unit }
+                                    } else null)
+                            }) else null)
+                        if (tab != 1 && shown != localToday) {
+                            TextButton(onClick = { setDate(localToday) }, colors = ButtonDefaults.textButtonColors(
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer)) { Text("Back to today") }
                         }
-                    }
-                    if (tab == 0) WeekStrip(date, localToday) { dateString = it.toString() }
-                    if (tab != 2 && alertItems.isNotEmpty()) {
-                        when {
-                            !legacyStore.remindersEnabled -> SetupAction("Alerts are paused", "Resume alerts") { mutate { legacyStore.remindersEnabled = true } }
-                            !notificationsAllowed -> SetupAction("Allow notifications to receive reminders", "Allow notifications", ::allowNotifications)
-                            alertItems.any { live.configs[it.first.id]?.precise == true } && !exactAllowed ->
-                                SetupAction("Alarms need permission", "Allow exact alarms") { openAlarmAccess(context) }
-                            blockedChannel != null -> SetupAction("An alert is muted in Android settings", "Open settings") {
-                                openSystem(context, notificationSettingsIntent(context, blockedChannel))
+                        if (tab == 0) WeekStrip(date, localToday) { dateString = it.toString() }
+                        if (tab != 2 && alertItems.isNotEmpty()) {
+                            when {
+                                !legacyStore.remindersEnabled -> SetupAction("Alerts are paused", "Resume alerts") { mutate { legacyStore.remindersEnabled = true } }
+                                !notificationsAllowed -> SetupAction("Allow notifications to receive reminders", "Allow notifications", ::allowNotifications)
+                                alertItems.any { live.configs[it.first.id]?.precise == true } && !exactAllowed ->
+                                    SetupAction("Alarms need permission", "Allow exact alarms") { openAlarmAccess(context) }
+                                blockedChannel != null -> SetupAction("An alert is muted in Android settings", "Open settings") {
+                                    openSystem(context, notificationSettingsIntent(context, blockedChannel))
+                                }
                             }
                         }
-                    }
 
-                    when (tab) {
-                        0 -> {
-                            val agenda = rows.filter { row ->
-                                row.scheduled || !row.version.archived &&
-                                    planner.state.deleted[row.itemId]?.let { row.date >= it } != true &&
-                                    row.state in setOf(HistoryState.DONE, HistoryState.LATE, HistoryState.SKIPPED)
+                        when (tab) {
+                            0 -> {
+                                DayOverview(agenda, past = date < localToday,
+                                    onCreate = if (inlineCreate) createReminder else null,
+                                    onSamples = { showSamples = true })
+                                if (agenda.isNotEmpty()) {
+                                    val board = "today/$date"
+                                    if (reorderToday) {
+                                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                                            TextButton(onClick = { reorderToday = false }) { Text("Finish reordering") }
+                                        }
+                                        val tiles = agenda.map { row -> ReminderTile(row.id, row.title, clockLabel(row.time), null, null, null,
+                                            onOpen = { detail = row.id }) }
+                                        ReminderBoard(tiles, board, boardOrder, scroll, boardViewport) { notice = "Couldn’t save this order." }
+                                    } else {
+                                        val byId = agenda.associateBy { it.id }
+                                        val ordered = orderTiles(agenda.map { it.id }, boardOrder.read(board)).map(byId::getValue)
+                                        TodayAgenda(ordered, now, localToday, localZone, live,
+                                            onOpen = { detail = it }, onDone = { markDone(it) },
+                                            onSnooze = { snoozeAlert = it },
+                                            onReorder = if (agenda.size > 1) ({ reorderToday = true }) else null)
+                                    }
+                                }
                             }
-                            DayOverview(agenda) { showSamples = true }
-                            if (agenda.isNotEmpty()) {
-                                val board = "today/$date"
-                                if (agenda.size > 1 || reorderToday) {
-                                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                                        TextButton(onClick = { reorderToday = !reorderToday }) {
-                                            Text(if (reorderToday) "Finish reordering" else "Reorder")
+                            1 -> {
+                                ReminderSearch(reminderQuery, { reminderQuery = it }, reminderFilter,
+                                    { reminderFilter = it }, "Search reminders")
+                                val matches = items.filter { (item, version) ->
+                                    reminderFilter.matches(version, live.configs[item.id]) &&
+                                        version.matchesSearch(version.title, reminderQuery)
+                                }
+                                if (matches.isEmpty()) {
+                                    if (items.isEmpty()) EmptyLabel("No reminders yet", "Tap + to add a reminder.")
+                                    else EmptyLabel("No matching reminders", "Try another search or filter.")
+                                }
+                                val tiles = matches.map { (item, version) ->
+                                    val alert = live.configs[item.id]?.takeIf { it.enabled }?.let(ReminderDraft::label)
+                                    val summary = if (version.archived) "Archived" else
+                                        listOfNotNull(ReminderDraft.repeat(version.rule), alert).joinToString(" · ")
+                                    ReminderTile(item.id, version.title, clockLabel(version.time), summary,
+                                        primary = if (!version.archived) TileAction("Archive") { archive = item.id } else null,
+                                        secondary = TileAction("Delete", destructive = true) { delete = item.id },
+                                        onOpen = { nav.editReminder(item.id, localToday) }, category = version.category)
+                                }
+                                if (tiles.isNotEmpty()) {
+                                    Spacer(Modifier.height(10.dp))
+                                    Text(if (matches.size == 1) "1 schedule" else "${matches.size} schedules",
+                                        Modifier.padding(top = 12.dp, bottom = 8.dp).semantics { heading() },
+                                        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    ReminderBoard(tiles, "reminders", boardOrder, scroll, boardViewport,
+                                        allowReorder = reminderQuery.isBlank() && reminderFilter == ReminderFilter.ALL) {
+                                        notice = "Couldn’t save this order."
+                                    }
+                                }
+                                TextButton(onClick = { showSamples = true }) { Text("Sample routines") }
+                            }
+                            else -> {
+                                HistoryWeekPreview(selectedHistory, weekRows) { showWeek = true }
+                                Spacer(Modifier.height(14.dp))
+                                ReminderSearch(historyQuery, { historyQuery = it }, historyFilter,
+                                    { historyFilter = it }, "Search history")
+                                if (historyQuery.isNotBlank()) {
+                                    val matches = remember(revision, historyQuery, historyFilter, localToday, localZone) {
+                                        searchHistory(planner, live, preferences.legacyReportDates(), historyQuery, historyFilter, localZone)
+                                    }
+                                    if (matches.isEmpty()) EmptyLabel("No matching history", "Try another search or filter.")
+                                    matches.forEach { match ->
+                                        AgendaRow(match.title, match.label, shortDate(match.date)) {
+                                            historyDate = match.date.toString()
+                                            historyDetail = match.id
                                         }
                                     }
-                                }
-                                if (reorderToday) {
-                                    val tiles = agenda.map { row -> ReminderTile(row.id, row.title, clockLabel(row.time), null, null, null,
-                                        onOpen = { detail = row.id }) }
-                                    ReminderBoard(tiles, board, boardOrder, scroll, boardViewport) { notice = "Couldn’t save this order." }
                                 } else {
-                                    val byId = agenda.associateBy { it.id }
-                                    val ordered = orderTiles(agenda.map { it.id }, boardOrder.read(board)).map(byId::getValue)
-                                    TodayAgenda(ordered, now, localToday, localZone, live,
-                                        onOpen = { detail = it }, onDone = { markDone(it) },
-                                        onSnooze = { snoozeAlert = it })
-                                }
-                            }
-                        }
-                        1 -> {
-                            ReminderSearch(reminderQuery, { reminderQuery = it }, reminderFilter,
-                                { reminderFilter = it }, "Search reminders")
-                            val matches = items.filter { (item, version) ->
-                                reminderFilter.matches(version, live.configs[item.id]) &&
-                                    version.matchesSearch(version.title, reminderQuery)
-                            }
-                            if (matches.isEmpty()) {
-                                if (items.isEmpty()) EmptyLabel("No reminders yet", "Tap + to add a reminder.")
-                                else EmptyLabel("No matching reminders", "Try another search or filter.")
-                            }
-                            val tiles = matches.map { (item, version) ->
-                                val alert = live.configs[item.id]?.takeIf { it.enabled }?.let(ReminderDraft::label)
-                                val summary = if (version.archived) "Archived" else
-                                    listOfNotNull(ReminderDraft.repeat(version.rule), alert).joinToString(" · ")
-                                ReminderTile(item.id, version.title, clockLabel(version.time), summary,
-                                    primary = if (!version.archived) TileAction("Archive") { archive = item.id } else null,
-                                    secondary = TileAction("Delete", destructive = true) { delete = item.id },
-                                    onOpen = { nav.editReminder(item.id, localToday) }, category = version.category)
-                            }
-                            if (tiles.isNotEmpty()) {
-                                Spacer(Modifier.height(10.dp))
-                                Text(if (matches.size == 1) "1 schedule" else "${matches.size} schedules",
-                                    Modifier.padding(top = 12.dp, bottom = 8.dp).semantics { heading() },
-                                    style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                ReminderBoard(tiles, "reminders", boardOrder, scroll, boardViewport,
-                                    allowReorder = reminderQuery.isBlank() && reminderFilter == ReminderFilter.ALL) {
-                                    notice = "Couldn’t save this order."
-                                }
-                            }
-                            TextButton(onClick = { showSamples = true }) { Text("Sample routines") }
-                        }
-                        else -> {
-                            TextButton(onClick = { showWeek = true }) {
-                                ReminderIcon(ReminderGlyph.HISTORY)
-                                Spacer(Modifier.width(8.dp))
-                                Text("7-day summary")
-                            }
-                            ReminderSearch(historyQuery, { historyQuery = it }, historyFilter,
-                                { historyFilter = it }, "Search history")
-                            if (historyQuery.isNotBlank()) {
-                                val matches = remember(revision, historyQuery, historyFilter, localToday, localZone) {
-                                    searchHistory(planner, live, preferences.legacyReportDates(), historyQuery, historyFilter, localZone)
-                                }
-                                if (matches.isEmpty()) EmptyLabel("No matching history", "Try another search or filter.")
-                                matches.forEach { match ->
-                                    AgendaRow(match.title, match.label, shortDate(match.date)) {
-                                        historyDate = match.date.toString()
-                                        historyDetail = match.id
+                                val entries = (activity.keys + historyRows.keys).sortedWith(
+                                    compareByDescending<String> { id ->
+                                        val row = historyRows[id]
+                                        row?.actual?.let { selectedHistory.atTime(it).atZone(localZone).toInstant() }
+                                            ?: planner.entry(id).loggedAt ?: activity[id]?.firstOrNull()?.first?.at ?: row?.dueAt(localZone)
                                     }
+                                ).filter { id ->
+                                    val (item, anchor) = FlexiblePlanner.parts(id)
+                                    val record = planner.state.items[item]
+                                    historyFilter == ReminderFilter.ALL || historyFilter.matches(record?.at(anchor), live.configs[item],
+                                        record?.at(localToday)?.archived == true)
                                 }
-                            } else {
-                            val entries = (activity.keys + historyRows.keys).sortedWith(
-                                compareByDescending<String> { id ->
-                                    val row = historyRows[id]
-                                    row?.actual?.let { selectedHistory.atTime(it).atZone(localZone).toInstant() }
-                                        ?: planner.entry(id).loggedAt ?: activity[id]?.firstOrNull()?.first?.at ?: row?.dueAt(localZone)
+                                if (entries.isEmpty()) EmptyLabel("No activity", "Alerts and completed routines will appear here.")
+                                entries.forEach { id ->
+                                    val logged = historyRows[id]
+                                    val event = activity[id]?.firstOrNull()
+                                    val item = runCatching { FlexiblePlanner.parts(id) }.getOrNull()
+                                    val title = logged?.title ?: item?.let { (key, day) -> planner.state.items[key]?.at(day)?.title } ?: "Reminder"
+                                    val status = if (logged != null) {
+                                        if (logged.state == HistoryState.UNLOGGED) "No record" else QuietPresentation.stateLabel(logged.state)
+                                    } else if (id in historyScheduled) {
+                                        if (selectedHistory == localToday) "Pending" else "No record"
+                                    } else event?.second
+                                    val time = logged?.actual ?: planner.entry(id).loggedAt?.atZone(localZone)?.toLocalTime()
+                                        ?: event?.first?.at?.atZone(localZone)?.toLocalTime() ?: logged?.time
+                                    AgendaRow(title, status, time?.let { clockLabel(it) }) { historyDetail = id }
                                 }
-                            ).filter { id ->
-                                val (item, anchor) = FlexiblePlanner.parts(id)
-                                val record = planner.state.items[item]
-                                historyFilter == ReminderFilter.ALL || historyFilter.matches(record?.at(anchor), live.configs[item],
-                                    record?.at(localToday)?.archived == true)
-                            }
-                            if (entries.isEmpty()) EmptyLabel("No activity", "Alerts and completed routines will appear here.")
-                            entries.forEach { id ->
-                                val logged = historyRows[id]
-                                val event = activity[id]?.firstOrNull()
-                                val item = runCatching { FlexiblePlanner.parts(id) }.getOrNull()
-                                val title = logged?.title ?: item?.let { (key, day) -> planner.state.items[key]?.at(day)?.title } ?: "Reminder"
-                                val status = if (logged != null) {
-                                    if (logged.state == HistoryState.UNLOGGED) "No record" else QuietPresentation.stateLabel(logged.state)
-                                } else if (id in historyScheduled) {
-                                    if (selectedHistory == localToday) "Pending" else "No record"
-                                } else event?.second
-                                val time = logged?.actual ?: planner.entry(id).loggedAt?.atZone(localZone)?.toLocalTime()
-                                    ?: event?.first?.at?.atZone(localZone)?.toLocalTime() ?: logged?.time
-                                AgendaRow(title, status, time?.let { clockLabel(it) }) { historyDetail = id }
-                            }
+                                }
                             }
                         }
+                        Spacer(Modifier.height(20.dp))
                     }
-                    Spacer(Modifier.height(if (tab == 2) 20.dp else 88.dp))
                 }
             }
         }
     }
     if (showWeek) {
-        val end = historyDate?.let(LocalDate::parse) ?: localToday
-        val weekRows = remember(revision, end) {
-            (0L..6L).flatMap { planner.occurrences(end.minusDays(it)) }
-                .filter { it.state != HistoryState.NOT_SCHEDULED && !it.version.legacyUnknownSchedule }
-        }
-        HabitWeekSheet(end, weekRows, now, localZone) { showWeek = false }
+        HabitWeekSheet(selectedHistory, weekRows, now, localZone) { showWeek = false }
     }
-
     if (showSamples) ModalBottomSheet(onDismissRequest = { showSamples = false }) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
             QuietHeading("Sample routines")
@@ -627,6 +633,8 @@ internal fun DailyRhythmApp(openOccurrence: String? = null, amoledBlack: Boolean
         alarmOpen = false
     })
     val settingsScreen: @Composable () -> Unit = {
+        var showDiagnostics by rememberSaveable { mutableStateOf(false) }
+        if (showDiagnostics) AlarmDiagnosticsDialog(bridge, planner, onDismiss = { showDiagnostics = false })
         QuietRoute("Settings", { nav.popBackStack() }, activeSession, { alarmOpen = true }) {
             if (onAmoledChange != null) EditorGroup("Appearance") {
                 if (onAppearanceChange != null) {
@@ -674,7 +682,20 @@ internal fun DailyRhythmApp(openOccurrence: String? = null, amoledBlack: Boolean
                     if (manager.canUseFullScreenIntent()) "Allowed" else "Setup needed", onClick = {
                         openSystem(context, alarmAccessIntent(context, Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT))
                     })
-                LabeledRow("Alarm diagnostics", onClick = { nav.popBackStack(); alarmOpen = true })
+                val showTitles = remember(storageRevision) { AlarmTitlePrivacy.showOnLockScreen(preferences) }
+                Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).toggleable(
+                    value = showTitles, role = Role.Switch,
+                    onValueChange = { enabled -> AlarmTitlePrivacy.setShowOnLockScreen(preferences, enabled) }
+                ).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Show alarm names on lock screen", style = MaterialTheme.typography.titleSmall)
+                        Text("Applies to the full-screen alarm. Notes and checklist steps stay private.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = showTitles, onCheckedChange = null)
+                }
+                LabeledRow("Alarm diagnostics", onClick = { showDiagnostics = true })
             }
             EditorGroup("Alarm reliability") {
                 val power = context.getSystemService(android.os.PowerManager::class.java)
@@ -687,10 +708,14 @@ internal fun DailyRhythmApp(openOccurrence: String? = null, amoledBlack: Boolean
             EditorGroup("Schedule") {
                 LabeledRow("Usual office days", onClick = { nav.popBackStack(); officePattern = true })
                 LabeledRow("Change day types for dates", onClick = {
-                    pickDay(localToday) { chosen ->
-                        if (chosen >= localToday && chosen.dayOfWeek.value <= 5) {
-                            dateString = chosen.toString(); nav.showTab(0); officeDialog = true
-                        } else notice = "Choose today or a future weekday."
+                    val eligible: (LocalDate) -> Boolean = { day ->
+                        day >= localToday && day.dayOfWeek.value <= DayOfWeek.FRIDAY.value
+                    }
+                    val firstWeekday = generateSequence(localToday) { it.plusDays(1) }.first(eligible)
+                    pickDay(firstWeekday, isSelectable = eligible, unavailableMessage = "Choose today or a future weekday.") { chosen ->
+                        dateString = chosen.toString()
+                        nav.showTab(0)
+                        officeDialog = true
                     }
                 })
                 CalendarSettings(revision) { notice = it }
@@ -709,7 +734,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null, amoledBlack: Boolean
         val item = itemId?.let { planner.state.items[it] }
         val newDay = LocalDate.parse(route.date).coerceAtLeast(localToday)
         val sample = route.sample?.let(ReminderSample::valueOf)
-        val initial = item?.at(localToday) ?: item?.versions?.minByOrNull { it.from }
+        val initial = item?.at(newDay) ?: item?.versions?.minByOrNull { it.from }
             ?: sample?.draft(newDay)
         val savedAlert = itemId?.let { bridge.config(it) } ?: GentleConfig(enabled = sample == null)
         ReminderEditorScreen(initial, itemId != null, newDay, savedAlert, bridge, activeSession, { alarmOpen = true },
@@ -733,11 +758,13 @@ internal fun DailyRhythmApp(openOccurrence: String? = null, amoledBlack: Boolean
                 CalendarSync.publishSoon(context)
                 val blocking = reminder.enabled && (!notificationsAllowed || reminder.precise && !exactAllowed || !legacyStore.remindersEnabled)
                 if (reminder.enabled && !notificationsAllowed && legacyStore.remindersEnabled) allowNotifications()
-                scope.launch { snackbar.showSnackbar(when {
-                    blocking -> "Saved · alert needs setup"
-                    result.warning != null -> "Saved · check alert settings"
-                    else -> "Reminder saved"
-                }) }
+                val confirmation = when {
+                    blocking -> ReminderSaveNotice.NEEDS_SETUP
+                    result.warning != null -> ReminderSaveNotice.CHECK_ALERTS
+                    itemId == null -> ReminderSaveNotice.CREATED
+                    else -> ReminderSaveNotice.UPDATED
+                }
+                nav.currentBackStackEntry?.let { saveFeedback = ReminderSaveFeedback(it.id, confirmation, result.id, version.from) }
             })
     }
 
@@ -789,17 +816,19 @@ internal fun DailyRhythmApp(openOccurrence: String? = null, amoledBlack: Boolean
     val settingsContent by rememberUpdatedState(settingsScreen)
     val editorContent by rememberUpdatedState(editorScreen)
     val ritualContent by rememberUpdatedState(ritualScreen)
-    NavHost(nav, startDestination = TodayRoute,
-        enterTransition = { fadeIn(tween(160)) + slideInVertically(tween(180)) { it / 40 } },
-        exitTransition = { fadeOut(tween(100)) },
-        popEnterTransition = { fadeIn(tween(140)) },
-        popExitTransition = { fadeOut(tween(110)) + slideOutVertically(tween(140)) { it / 40 } }) {
-        composable<TodayRoute> { dashboardContent(0) }
-        composable<RemindersRoute> { dashboardContent(1) }
-        composable<HistoryRoute> { dashboardContent(2) }
-        composable<SettingsRoute> { settingsContent() }
-        composable<EditReminderRoute> { editorContent(it.toRoute()) }
-        composable<RitualRoute> { ritualContent(it.toRoute<RitualRoute>().occurrence) }
+    CompositionLocalProvider(LocalActiveAlarmTitle provides activeAlarmTitle) {
+        NavHost(nav, startDestination = TodayRoute,
+            enterTransition = { fadeIn(tween(160)) + slideInVertically(tween(180)) { it / 40 } },
+            exitTransition = { fadeOut(tween(100)) },
+            popEnterTransition = { fadeIn(tween(140)) },
+            popExitTransition = { fadeOut(tween(110)) + slideOutVertically(tween(140)) { it / 40 } }) {
+            composable<TodayRoute> { dashboardContent(0, it.id) }
+            composable<RemindersRoute> { dashboardContent(1, it.id) }
+            composable<HistoryRoute> { dashboardContent(2, it.id) }
+            composable<SettingsRoute> { settingsContent() }
+            composable<EditReminderRoute> { editorContent(it.toRoute()) }
+            composable<RitualRoute> { ritualContent(it.toRoute<RitualRoute>().occurrence) }
+        }
     }
     notice?.let { AlertDialog(onDismissRequest={notice=null},text={Text(it)},confirmButton={TextButton(onClick={notice=null}) { Text("OK") }}) }
 }

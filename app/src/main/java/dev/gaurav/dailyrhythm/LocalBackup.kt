@@ -12,7 +12,7 @@ internal object LocalBackup {
     private const val maxStringBytes = 8_000_000
     private const val maxKeys = 100_000
     private val portableKeys = setOf(FlexiblePlanner.KEY, LiveStore.KEY, RhythmStore.REMINDERS_KEY,
-        SNOOZE_PREFERENCE, "theme.amoled", Appearance.KEY, "reminder.order.v1")
+        SNOOZE_PREFERENCE, "theme.amoled", Appearance.KEY, "reminder.order.v1", AlarmTitlePrivacy.KEY)
 
     fun portableKey(key: String): Boolean = key in portableKeys ||
         listOf("entry.", "rounds.", "schedule.").any { key.startsWith(it) && key.length <= 256 }
@@ -95,7 +95,9 @@ internal object LocalBackup {
                     added += destination
                 }
                 namesFile.write(oldNames.filterKeys { it in existing } + names)
-                prefs.putAll(prefs.portableValues().keys.associateWith { null } + values)
+                // Backups made before this privacy setting existed preserve the current device's choice.
+                val replaced = prefs.portableValues().keys - AlarmTitlePrivacy.KEY
+                prefs.putAll(replaced.associateWith { null } + values)
             } catch (error: Exception) {
                 added.forEach(File::delete)
                 runCatching { namesFile.write(oldNames) }

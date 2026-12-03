@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- The app, launcher, and widget share an iris, lavender, and rose palette with an indigo night theme.
+
+- Today’s sky follows the local hour. The sun crosses the landscape as you complete reminders. Untimed reminders have their own section, and snoozed alerts return to Upcoming until their next alert.
+- The reminder library has searchable, grouped rows. The editor puts title and time first and keeps Save above the keyboard.
+- Ringing notifications open the current alarm directly. Full-screen alarms show the reminder name on the lock screen by default, with a privacy switch in Settings.
+- Alarm diagnostics group the delivery history by occurrence. Calendar selection shows the account once when its address is also the calendar name.
+- Creating and editing reminders have distinct actions and confirmations. Switching tabs clears the save confirmation.
+- History shows planned and completed reminders for the seven days ending on the selected date.
+
 ## 0.8.1
 
 - Choose System, Light or Dark in Settings → Appearance.

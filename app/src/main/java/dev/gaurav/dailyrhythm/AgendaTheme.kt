@@ -19,44 +19,45 @@ internal enum class Appearance(val label: String) {
 }
 
 private val Paper = lightColorScheme(
-    primary = Color(0xFF006959), onPrimary = Color.White,
-    primaryContainer = Color(0xFFBAEEE1), onPrimaryContainer = Color(0xFF053F35),
-    secondary = Color(0xFF755642), onSecondary = Color.White,
-    secondaryContainer = Color(0xFFFFE1C4), onSecondaryContainer = Color(0xFF503B2D),
-    tertiary = Color(0xFF426957), onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFD7EADB), onTertiaryContainer = Color(0xFF244533),
-    background = Color(0xFFFAF7F2), onBackground = Color(0xFF30282A),
-    surface = Color(0xFFFAF7F2), onSurface = Color(0xFF30282A),
-    surfaceVariant = Color(0xFFF1E8E3), onSurfaceVariant = Color(0xFF655954),
-    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFFFCF8),
-    surfaceContainer = Color(0xFFF2ECE6), surfaceContainerHigh = Color(0xFFECE4DE),
-    surfaceContainerHighest = Color(0xFFE6DCD6), outline = Color(0xFF8A777C),
-    outlineVariant = Color(0xFFDFD3CC), inverseSurface = Color(0xFF123F42),
-    inverseOnSurface = Color(0xFFFFF4E9), inversePrimary = Color(0xFFFFD28C)
+    primary = Color(0xFF4C55E0), onPrimary = Color.White,
+    primaryContainer = Color(0xFFE5E4FF), onPrimaryContainer = Color(0xFF37347D),
+    secondary = Color(0xFF8E466E), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFFBE2EF), onSecondaryContainer = Color(0xFF57203D),
+    tertiary = Color(0xFF875038), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFFFE3CF), onTertiaryContainer = Color(0xFF59331D),
+    background = Color(0xFFF7F5FC), onBackground = Color(0xFF191C2B),
+    surface = Color(0xFFF7F5FC), onSurface = Color(0xFF191C2B),
+    surfaceVariant = Color(0xFFEBE8F5), onSurfaceVariant = Color(0xFF4E5066),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFDFCFF),
+    surfaceContainer = Color(0xFFF1EEF9), surfaceContainerHigh = Color(0xFFEAE7F5),
+    surfaceContainerHighest = Color(0xFFE3DFEF), outline = Color(0xFF79788D),
+    outlineVariant = Color(0xFFD9D5E7), inverseSurface = Color(0xFF2E2D48),
+    inverseOnSurface = Color(0xFFF7F5FF), inversePrimary = Color(0xFFBEC5FF)
 )
 
 private val Dusk = darkColorScheme(
-    primary = Color(0xFF81DCC3), onPrimary = Color(0xFF00382F),
-    primaryContainer = Color(0xFF174D43), onPrimaryContainer = Color(0xFFBBF2DE),
-    secondary = Color(0xFFE8BFA0), onSecondary = Color(0xFF402E23),
-    secondaryContainer = Color(0xFF48392F), onSecondaryContainer = Color(0xFFF6DFC9),
-    tertiary = Color(0xFFA3D1B1), onTertiary = Color(0xFF193C2A),
-    tertiaryContainer = Color(0xFF2B4536), onTertiaryContainer = Color(0xFFCBEDD1),
-    background = Color(0xFF131D20), onBackground = Color(0xFFF6EDE7),
-    surface = Color(0xFF131D20), onSurface = Color(0xFFF6EDE7),
-    surfaceVariant = Color(0xFF392F34), onSurfaceVariant = Color(0xFFD3C1C5),
-    surfaceContainerLowest = Color(0xFF141114), surfaceContainerLow = Color(0xFF19292C),
-    surfaceContainer = Color(0xFF213235), surfaceContainerHigh = Color(0xFF362D34),
-    surfaceContainerHighest = Color(0xFF40353D), outline = Color(0xFFAA989D),
-    outlineVariant = Color(0xFF51444D), inverseSurface = Color(0xFFBBE3D7),
-    inverseOnSurface = Color(0xFF103B38), inversePrimary = Color(0xFF7F461B)
+    primary = Color(0xFFB4BEFE), onPrimary = Color(0xFF24254F),
+    primaryContainer = Color(0xFF38385F), onPrimaryContainer = Color(0xFFE5E5FF),
+    secondary = Color(0xFFECB6D3), onSecondary = Color(0xFF49283F),
+    secondaryContainer = Color(0xFF51354B), onSecondaryContainer = Color(0xFFFFE1F0),
+    tertiary = Color(0xFFF5C09C), onTertiary = Color(0xFF492F20),
+    tertiaryContainer = Color(0xFF523B2E), onTertiaryContainer = Color(0xFFFFE4D3),
+    background = Color(0xFF191929), onBackground = Color(0xFFF1EEFF),
+    surface = Color(0xFF191929), onSurface = Color(0xFFF1EEFF),
+    surfaceVariant = Color(0xFF343349), onSurfaceVariant = Color(0xFFC0BFD5),
+    surfaceContainerLowest = Color(0xFF13131E), surfaceContainerLow = Color(0xFF232337),
+    surfaceContainer = Color(0xFF29293D), surfaceContainerHigh = Color(0xFF323247),
+    surfaceContainerHighest = Color(0xFF3B3B51), outline = Color(0xFF9694AA),
+    outlineVariant = Color(0xFF49495E), inverseSurface = Color(0xFFE7E5F8),
+    inverseOnSurface = Color(0xFF302F43), inversePrimary = Color(0xFF4952C8)
 )
 
 private val AgendaType = Typography(
-    headlineLarge = TextStyle(fontFamily = FontFamily.Serif, fontSize = 38.sp, lineHeight = 44.sp),
-    headlineMedium = TextStyle(fontFamily = FontFamily.Serif, fontSize = 29.sp, lineHeight = 35.sp),
+    headlineLarge = TextStyle(fontFamily = FontFamily.Serif, fontSize = 42.sp, lineHeight = 48.sp, letterSpacing = (-1.2).sp),
+    headlineMedium = TextStyle(fontFamily = FontFamily.Serif, fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-.6).sp),
     titleLarge = TextStyle(fontFamily = FontFamily.Serif, fontSize = 24.sp, lineHeight = 30.sp),
-    titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 23.sp)
+    titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp),
+    labelLarge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = .1.sp)
 )
 
 @Composable

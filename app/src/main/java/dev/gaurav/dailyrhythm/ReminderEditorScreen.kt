@@ -1,13 +1,17 @@
 package dev.gaurav.dailyrhythm
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import java.time.DayOfWeek
@@ -114,57 +118,68 @@ internal fun ReminderEditorScreen(
         }
         error = null
     }
+    val chosenTime = time.takeIf(String::isNotBlank)?.let(LocalTime::parse)
+    val date = if (repeat == RepeatKind.ONCE) LocalDate.parse(oneDate) else null
     QuietRoute(if (!editing) "New reminder" else "Edit reminder", { if (dirty) discard = true else onDismiss() },
         alarmActive, onAlarm, footer = {
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 8.dp)) }
-            Button(onClick = ::save, enabled = !importingSound, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                Text(if (importingSound) "Importing sound…" else "Save reminder")
+            error?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 8.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite })
+            }
+            val colors = MaterialTheme.colorScheme
+            Button(onClick = ::save, enabled = !importingSound, shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                colors = if (editing) ButtonDefaults.buttonColors(containerColor = colors.tertiary,
+                    contentColor = colors.onTertiary) else ButtonDefaults.buttonColors()) {
+                if (!importingSound) {
+                    ReminderIcon(if (editing) ReminderGlyph.COMPLETE else ReminderGlyph.ADD, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(when {
+                    importingSound -> "Importing sound…"
+                    editing -> "Save changes"
+                    else -> "Create reminder"
+                })
             }
         }) {
-        OutlinedTextField(title, { title = it.take(128); error = null }, label = { Text("Title") }, singleLine = true,
-            textStyle = MaterialTheme.typography.titleLarge, modifier = Modifier.fillMaxWidth())
-        val chosenTime = time.takeIf(String::isNotBlank)?.let(LocalTime::parse)
-        Surface(onClick = { closeKeyboard(); timePicker = true }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.inverseSurface, contentColor = MaterialTheme.colorScheme.inverseOnSurface) {
-            Row(Modifier.padding(horizontal = 18.dp, vertical = 12.dp).heightIn(min = 64.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text("Time", style = MaterialTheme.typography.labelLarge)
-                    Text(if (chosenTime != null) clockLabel(chosenTime) else if (reminder.enabled) "Choose time" else "Anytime",
-                        style = MaterialTheme.typography.headlineLarge)
+        val colors = MaterialTheme.colorScheme
+        OutlinedTextField(title, { title = it.take(128); error = null }, label = { Text("Title") },
+            placeholder = { Text("e.g. Take a walk", style = MaterialTheme.typography.bodyLarge) },
+            singleLine = true, shape = RoundedCornerShape(16.dp), textStyle = MaterialTheme.typography.titleLarge,
+            colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = colors.surfaceContainerLowest,
+                unfocusedContainerColor = colors.surfaceContainerLowest, unfocusedBorderColor = colors.outlineVariant),
+            modifier = Modifier.fillMaxWidth())
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            EditorTimeCard(chosenTime, date?.takeIf { chosenTime != null && it != today }, reminder.enabled) {
+                closeKeyboard()
+                timePicker = true
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!editing && date == today) {
+                    SuggestionChip(onClick = {
+                        val targetTime = java.time.ZonedDateTime.now().plusMinutes(30)
+                        oneDate = targetTime.toLocalDate().toString()
+                        time = targetTime.toLocalTime().withSecond(0).withNano(0).toString()
+                        closeKeyboard()
+                        error = null
+                    }, label = { Text("In 30 min") }, colors = SuggestionChipDefaults.suggestionChipColors(
+                        containerColor = colors.primaryContainer, labelColor = colors.onPrimaryContainer), border = null)
                 }
-                ReminderIcon(ReminderGlyph.ALARM)
+                TimePresets.forEach { (label, preset) ->
+                    FilterChip(selected = chosenTime == preset, onClick = { chooseTime(preset); closeKeyboard() },
+                        label = { Text("$label · ${clockLabel(preset)}") })
+                }
             }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (!editing && repeat == RepeatKind.ONCE && oneDate == today.toString()) {
-                SuggestionChip(onClick = {
-                    val targetTime = java.time.ZonedDateTime.now().plusMinutes(30)
-                    oneDate = targetTime.toLocalDate().toString()
-                    time = targetTime.toLocalTime().withSecond(0).withNano(0).toString()
-                    closeKeyboard()
-                    error = null
-                }, label = { Text("In 30 min") })
-            }
-            listOf("Morning" to LocalTime.of(8, 0), "Afternoon" to LocalTime.of(13, 0),
-                "Evening" to LocalTime.of(19, 0)).forEach { (label, preset) ->
-                FilterChip(selected = chosenTime == preset, onClick = { chooseTime(preset) },
-                    label = { Text("$label · ${clockLabel(preset)}") })
-            }
-        }
-        if (repeat == RepeatKind.ONCE) {
-            TextButton(onClick = { closeKeyboard(); typeSchedule = true }) { Text("Type date and time") }
-        }
-        EditorGroup("Schedule") {
-            val config = androidx.compose.ui.platform.LocalConfiguration.current
-            val stack = config.screenWidthDp < 360 || config.fontScale > 1.35f
-            val width = if (stack) Modifier.fillMaxWidth() else Modifier
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                EditorButton("Repeat", repeatLabel(repeat), width, stack) { closeKeyboard(); repeatMenu = true }
-                if (repeat == RepeatKind.ONCE) {
-                    val day = LocalDate.parse(oneDate)
-                    EditorButton("Date", shortDate(day), width, stack) { closeKeyboard(); pickDay(day) { oneDate = it.toString(); error = null } }
+        EditorGroup("Schedule", framed = false) {
+            EditorPanel {
+                EditorOption("Repeat", repeatLabel(repeat)) { closeKeyboard(); repeatMenu = true }
+                if (date != null) {
+                    HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = colors.outlineVariant)
+                    EditorOption("Date", shortDate(date)) {
+                        closeKeyboard()
+                        pickDay(date) { oneDate = it.toString(); error = null }
+                    }
                 }
             }
             if (repeat == RepeatKind.WEEKDAYS) {
@@ -198,22 +213,31 @@ internal fun ReminderEditorScreen(
             }
 
         }
-        EditorGroup("Alert") {
-            val activeMode = EditorAlert.from(reminder)
-            EditorButton("How it alerts", activeMode.label, modifier = Modifier.fillMaxWidth(), showChevron = true) { closeKeyboard(); alertMenu = true }
-            if (reminder.enabled && reminder.ringing) {
-                TextButton(onClick = { if (!importingSound) { closeKeyboard(); sound = true } }) { Text("Sound & vibration") }
+        EditorGroup("Alert", framed = false) {
+            EditorPanel {
+                EditorOption("How it alerts", EditorAlert.from(reminder).label) { closeKeyboard(); alertMenu = true }
+                if (reminder.enabled && reminder.ringing) {
+                    HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = colors.outlineVariant)
+                    EditorOption("Sound & vibration", enabled = !importingSound) { closeKeyboard(); sound = true }
+                }
             }
         }
-        if (kind == ItemKind.ROUTINE) {
-            TextButton(onClick = { checklistOpen = !checklistOpen }) { Text(if (checklistOpen) "Hide checklist" else "Checklist") }
-            if (checklistOpen) OutlinedTextField(checklist, { checklist = it.take(2420) },
-                label = { Text("Checklist steps") }, supportingText = { Text("One step per line") },
-                modifier = Modifier.fillMaxWidth(), minLines = 2)
+        EditorPanel {
+            if (kind == ItemKind.ROUTINE) {
+                EditorOption(if (checklistOpen) "Hide checklist" else "Checklist", expanded = checklistOpen) {
+                    checklistOpen = !checklistOpen
+                }
+                if (checklistOpen) OutlinedTextField(checklist, { checklist = it.take(2420) },
+                    label = { Text("Checklist steps") }, supportingText = { Text("One step per line") },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp), minLines = 2)
+                HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = colors.outlineVariant)
+            }
+            EditorOption(if (more) "Fewer options" else "More options", expanded = more) { more = !more }
         }
-        if (onRestore != null) TextButton(onClick = onRestore) { Text("Restore reminder") }
-        TextButton(onClick = { more = !more }) { Text(if (more) "Fewer options" else "More options") }
-        if (more) EditorGroup("Details") {
+        if (more) Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (date != null) EditorPanel {
+                EditorOption("Type date and time") { closeKeyboard(); typeSchedule = true }
+            }
             Text("Category", style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 (listOf(null) + ReminderCategory.entries).forEach { option ->
@@ -248,6 +272,7 @@ internal fun ReminderEditorScreen(
             }
             if (onArchive != null) TextButton(onClick = onArchive) { Text("Archive reminder") }
         }
+        if (onRestore != null) TextButton(onClick = onRestore) { Text("Restore reminder") }
         if (onDelete != null) TextButton(onClick = onDelete) { Text("Delete reminder", color = MaterialTheme.colorScheme.error) }
     }
     if (repeatMenu) {
@@ -284,7 +309,7 @@ internal fun ReminderEditorScreen(
     if (timePicker) ReminderTimePicker(
         initial = time.takeIf(String::isNotBlank)?.let(LocalTime::parse) ?: LocalTime.now().plusMinutes(5),
         onDismiss = { timePicker = false },
-        onAnytime = { reminder = reminder.copy(enabled = false); time = ""; timePicker = false },
+        onAnytime = { reminder = reminder.copy(enabled = false); time = ""; error = null; timePicker = false },
         onTime = { chosen ->
             chooseTime(chosen)
             timePicker = false
@@ -293,4 +318,33 @@ internal fun ReminderEditorScreen(
     if (discard) AlertDialog(onDismissRequest = { discard = false }, title = { Text("Discard changes?") },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Discard") } },
         dismissButton = { TextButton(onClick = { discard = false }) { Text("Keep editing") } })
+}
+
+private val TimePresets = listOf(
+    "Morning" to LocalTime.of(8, 0),
+    "Afternoon" to LocalTime.of(13, 0),
+    "Evening" to LocalTime.of(19, 0)
+)
+
+@Composable
+private fun EditorTimeCard(time: LocalTime?, date: LocalDate?, alertEnabled: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+        color = colors.surfaceContainerLow, border = BorderStroke(1.dp, colors.outlineVariant)) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp).heightIn(min = 54.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Time", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                Text(if (time != null) clockLabel(time) else if (alertEnabled) "Choose time" else "Anytime",
+                    style = MaterialTheme.typography.headlineMedium)
+                date?.let {
+                    Text("Scheduled for ${shortDate(it)}", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                }
+            }
+            Surface(Modifier.size(42.dp), shape = CircleShape, color = colors.secondaryContainer,
+                contentColor = colors.onSecondaryContainer) {
+                Box(contentAlignment = Alignment.Center) { ReminderIcon(ReminderGlyph.ALARM) }
+            }
+        }
+    }
 }

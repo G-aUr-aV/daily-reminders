@@ -178,7 +178,8 @@ class AndroidLivePlatform(private val context:Context):LivePlatform {
             }
         }
         fun notificationBody() = NotificationCompat.Builder(context, channel(item))
-            .setSmallIcon(R.drawable.ic_rhythm).setContentIntent(open).setAutoCancel(true)
+            .setSmallIcon(R.drawable.ic_rhythm).setColor(context.getColor(R.color.system_accent))
+            .setContentIntent(open).setAutoCancel(true)
             .setDeleteIntent(requireNotNull(pending(alert, "dismiss", PendingIntent.FLAG_UPDATE_CURRENT)))
             .apply { controls.forEach { addAction(it) } }
         val hidden = notificationBody().setContentTitle("Daily Reminders").setContentText("A local reminder").build()

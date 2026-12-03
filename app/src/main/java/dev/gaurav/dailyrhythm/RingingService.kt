@@ -8,6 +8,8 @@ import android.os.*
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import java.util.UUID
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** Private exact-occurrence audio only. Never boot-started or sticky; process death does not resume. */
 open class RingingService : Service() {
@@ -18,6 +20,8 @@ open class RingingService : Service() {
         const val CAP_MS = 300_000L
         private var running: RingingService? = null
         private val starting = mutableSetOf<String>()
+        private val presentationState = MutableStateFlow<RingingSnapshot?>(null)
+        internal val presentation = presentationState.asStateFlow()
         fun launch(context: Context, alert: LiveAlert) {
             starting += alert.token
             try {
@@ -30,6 +34,7 @@ open class RingingService : Service() {
         }
         internal fun usesFullScreen(alert: LiveAlert): Boolean =
             running?.reminders()?.config(FlexiblePlanner.parts(alert.id).first)?.fullScreen == true
+        internal fun presentsInApp(alert: LiveAlert): Boolean = running?.presentingInApp == alert.token
 
         internal fun snapshot():RingingSnapshot? = running?.let {s->s.session?.let {session->RingingSnapshot(session.token,session.deadline,s.playing,session.members.values.toList())}}
         fun contains(token: String) = token in starting || running?.session?.members?.values?.any { it.token == token } == true
@@ -59,6 +64,8 @@ open class RingingService : Service() {
     private var audio: AudioOutput? = null
     private val soundPins=mutableMapOf<String,java.io.Closeable>()
     private var playing: String? = null
+    private var presentingInApp: String? = null
+    private var presentingThroughAndroid: String? = null
     private var wake: PowerManager.WakeLock? = null
     private var vibrator: Vibrator? = null
     private var ending = false
@@ -117,6 +124,7 @@ open class RingingService : Service() {
             }
             bridge.audioHealth(alert.id, if(playing == null) "RING_STARTING" else "RING_QUEUED", "Shared fixed five-minute session deadline. Queued alerts do not extend it.")
             if(playing == null) playNext()
+            publishPresentation()
         } catch(e: Exception) { finishAll("RING_BLOCKED", "Foreground/audio start failed: ${e.message}") }
         return START_NOT_STICKY
     }
@@ -131,30 +139,42 @@ open class RingingService : Service() {
             val pi = PendingIntent.getBroadcast(this, 0, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             return NotificationCompat.Action.Builder(0, label, pi).build()
         }
-        val open = AndroidLivePlatform.openIntent(this, a)
+        val fullScreenMode = usesFullScreen(a)
+        val open = alarmActivityPendingIntent(this, s.token, a, automatic = false)
         val snooze = if (storage.get(SNOOZE_PREFERENCE) == ASK_SNOOZE)
             NotificationCompat.Action.Builder(0, "Snooze…", AndroidLivePlatform.openIntent(this, a, snooze = true)).build()
-        else action("Snooze ${minutes}m", "snooze$minutes")
-        val fullScreen = if (newPresentation && usesFullScreen(a) && alarmPresentationAllowed(this)) {
-            val target = Intent(this, AlarmActivity::class.java)
-                .setData(android.net.Uri.parse("dailyrhythm://ringing/${s.token}"))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
-            val options = if (Build.VERSION.SDK_INT >= 35) ActivityOptions.makeBasic()
-                .setPendingIntentCreatorBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
-                .toBundle() else null
-            PendingIntent.getActivity(this, 0, target, PendingIntent.FLAG_IMMUTABLE, options)
+        else action("Snooze $minutes min", "snooze$minutes")
+        val canPresent = newPresentation && fullScreenMode && alarmPresentationAllowed(this)
+        val showInApp = canPresent && ForegroundAlarmPresence.visible && !lockedForAlarm(this)
+        if (newPresentation) {
+            presentingInApp = a.token.takeIf { showInApp }
+            presentingThroughAndroid = a.token.takeIf { canPresent && !showInApp }
+        }
+        val fullScreen = if (presentingThroughAndroid == a.token) {
+            alarmActivityPendingIntent(this, s.token, a, automatic = true)
         } else null
         val stop = action("Stop", "stop")
         val done = if (occurrence?.version?.kind == ItemKind.ROUTINE) action("Done", "done") else null
+        val accent = getColor(R.color.system_accent)
+        val time = alarmTimeLabel(this, a.trigger)
+        val summary = buildString {
+            append(if (a.snooze) "Snoozed alarm at $time" else "Alarm at $time")
+            val queued = s.members.size - 1
+            if (queued > 0) append(" · $queued more queued")
+        }
         val publicControls = NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_rhythm).setContentTitle("Daily Reminders alarm")
+            .setSmallIcon(R.drawable.ic_agenda_sun).setColor(accent).setContentTitle("Daily Reminders alarm")
+            .setContentText("Alarm ringing").setShowWhen(false)
+            .setContentIntent(open)
             .setCategory(NotificationCompat.CATEGORY_ALARM).setSilent(true).setOngoing(true)
             .apply { done?.let { addAction(it) } }
             .addAction(snooze).addAction(stop).build()
-        val notification = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_rhythm).setContentTitle(title)
-            .setContentText(if (s.members.size == 1) "Alarm active" else "Alarm active · ${s.members.size - 1} more queued")
+        val notification = NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_agenda_sun).setColor(accent).setContentTitle(title)
+            .setContentText(summary).setStyle(NotificationCompat.BigTextStyle().bigText(summary)).setShowWhen(false)
             .setContentIntent(open).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(publicControls)
             .setCategory(NotificationCompat.CATEGORY_ALARM).setOngoing(true).setOnlyAlertOnce(!newPresentation)
+            .setSilent(presentingInApp == a.token)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setDeleteIntent(PendingIntent.getBroadcast(this,0,AndroidLivePlatform.intent(this,a,"dismiss").putExtra("ring_session",s.token),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             .apply { done?.let { addAction(it) } }
@@ -186,6 +206,9 @@ open class RingingService : Service() {
         finishAll("RING_BLOCKED","Notification controls unavailable: ${e.message}");false
     }
     private fun releaseAudio() { runCatching {audio?.close()}; audio = null; playing = null; runCatching {vibrator?.cancel()}; vibrator = null }
+    private fun publishPresentation() {
+        if (running === this) presentationState.value = snapshot()
+    }
     private fun remove(id: String) {
         val s = session ?: return
         val removed=s.members.remove(id) ?: return
@@ -196,6 +219,7 @@ open class RingingService : Service() {
             val presenting = playing == null
             if (!updateNotification(presenting)) return
             if (presenting) playNext()
+            publishPresentation()
         }
     }
     private fun finishAll(status: String, detail: String) {
@@ -207,7 +231,11 @@ open class RingingService : Service() {
     private fun shutdown() {
         releaseAudio();soundPins.values.forEach {runCatching {it.close()}};soundPins.clear(); handler.removeCallbacksAndMessages(null)
         wake?.let {runCatching { if(it.isHeld) it.release() }}; wake = null
-        session = null; if(running === this) running = null
+        session = null
+        if (running === this) {
+            running = null
+            presentationState.value = null
+        }
         runCatching {stopForeground(STOP_FOREGROUND_REMOVE)}; runCatching {stopSelf()}
     }
     override fun onTaskRemoved(rootIntent: Intent?) { finishAll("RING_STOPPED", "App task removed; no automatic restart.") }
