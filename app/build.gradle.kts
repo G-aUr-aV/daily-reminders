@@ -2,7 +2,6 @@ import java.security.MessageDigest
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
     id("com.google.devtools.ksp")
@@ -10,7 +9,7 @@ plugins {
 android {
     namespace = "dev.gaurav.dailyrhythm"
     compileSdk = 36
-    buildToolsVersion = "35.0.0"
+    buildToolsVersion = "36.0.0"
     defaultConfig {
         applicationId = "dev.gaurav.dailyrhythm"
         minSdk = 26
@@ -44,11 +43,16 @@ android {
     testBuildType = "hardened"
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
-    kotlinOptions { jvmTarget = "17" }
     testOptions { unitTests.isIncludeAndroidResources = true }
     lint { abortOnError = true; checkReleaseBuilds = true }
 }
+// AGP resolves lint separately from both the plugin and app classpaths.
+val lintToolSecurity = configurations.dependencyScope("lintToolSecurity")
+configurations.named("androidLintTool") {
+    extendsFrom(lintToolSecurity.get())
+}
 dependencies {
+    add(lintToolSecurity.name, platform("org.bouncycastle:bc-jdk18on-bom:1.85"))
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.navigation:navigation-compose:2.8.4")
@@ -56,6 +60,24 @@ dependencies {
     implementation("androidx.room:room-runtime:2.7.2")
     implementation("androidx.room:room-ktx:2.7.2")
     ksp("androidx.room:room-compiler:2.7.2")
+    // Room, Robolectric and lint each resolve Guava on a separate classpath.
+    constraints {
+        add("ksp", "com.google.guava:guava:33.7.2-jre") {
+            because("GHSA-xxph-c9ww-hj94")
+        }
+        testImplementation("com.google.guava:guava:33.7.2-jre") {
+            because("GHSA-xxph-c9ww-hj94")
+        }
+        add(lintToolSecurity.name, "com.google.guava:guava:33.7.2-jre") {
+            because("GHSA-xxph-c9ww-hj94")
+        }
+        add(lintToolSecurity.name, "org.apache.commons:commons-lang3:3.18.0") {
+            because("GHSA-j288-q9x7-2f5v")
+        }
+        testImplementation("org.bouncycastle:bcprov-jdk18on:1.85") {
+            because("GHSA-qp49-qgx5-5m26 and GHSA-9pwp-9qqc-pr26")
+        }
+    }
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.core:core-ktx:1.15.0")
@@ -71,19 +93,19 @@ dependencies {
 }
 
 // Full allowlist/component/backup checks run against the packaged APK, not only source manifests.
-val verifyHardenedApk by tasks.registering(Exec::class) {
+tasks.register<Exec>("verifyHardenedApk") {
     dependsOn("assembleHardened")
     commandLine(
         providers.gradleProperty("verifierPython").getOrElse("python3"),
         rootProject.file("tools/verify_apk.py").absolutePath,
         "--apk", layout.buildDirectory.file("outputs/apk/hardened/app-hardened.apk").get().asFile.absolutePath,
-        "--sdk", android.sdkDirectory.absolutePath,
+        "--sdk", androidComponents.sdkComponents.sdkDirectory.get().asFile.absolutePath,
         "--output-dir", layout.buildDirectory.dir("reports/offline-verification").get().asFile.absolutePath
     )
 }
-tasks.named("check") { dependsOn(verifyHardenedApk) }
+tasks.named("check") { dependsOn("verifyHardenedApk") }
 
-val writeHardenedDependencyInventory by tasks.registering {
+tasks.register("writeHardenedDependencyInventory") {
     doLast {
         val artifacts = configurations.getByName("hardenedRuntimeClasspath").resolvedConfiguration.resolvedArtifacts
         val output = layout.buildDirectory.file("reports/hardened-runtime-artifacts.tsv").get().asFile

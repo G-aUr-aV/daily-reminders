@@ -145,8 +145,8 @@ class CalendarSyncTest {
             val columns = requireNotNull(projection).map { it }.toTypedArray()
             return MatrixCursor(columns).apply {
                 if (uri == Calendars.CONTENT_URI) {
-                    addRow(arrayOf(4L, "Personal", "a@example.com", "com.google"))
-                    addRow(arrayOf(7L, "Routines", "b@example.com", "com.google"))
+                    addRow(arrayOf<Any>(4L, "Personal", "a@example.com", "com.google"))
+                    addRow(arrayOf<Any>(7L, "Routines", "b@example.com", "com.google"))
                 } else {
                     assertEquals(Events.CONTENT_URI, uri)
                     assertNotNull(selection)

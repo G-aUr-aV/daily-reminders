@@ -31,7 +31,17 @@ class DeviceToneScopeTest {
             if(u.path?.startsWith("/external")==true)return cursor
             val id=u.lastPathSegment?.toLongOrNull()
             val rows=if(id!=null)listOf(id)else listOf(1L,2L)
-            rows.filter {it in names}.forEach {n->cursor.addRow(columns.map {column->when(column){"_id"->n;"title","title_key"->names[n];"uri"->"content://media/internal/audio/media";else->null}}.toTypedArray())}
+            rows.filter { it in names }.forEach { rowId ->
+                val values = columns.map<String, Any?> { column ->
+                    when (column) {
+                        "_id" -> rowId
+                        "title", "title_key" -> names[rowId]
+                        "uri" -> "content://media/internal/audio/media"
+                        else -> null
+                    }
+                }
+                cursor.addRow(values.toTypedArray())
+            }
             return cursor
         }
         override fun getType(u:Uri)="audio/ogg"

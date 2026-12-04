@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Offline, fail-closed policy assertions on the FINAL APK. No scanner/API/upload.
-Requires Python 3, SDK cmdline-tools/latest, build-tools 35.0.0 and Java 17.
+Requires Python 3, SDK cmdline-tools/latest, build-tools 36.0.0 and Java 17.
 This is manifest/resource enforcement, not malware analysis or a safety proof.
 """
 import argparse
@@ -138,7 +138,7 @@ def run(args, output=None):
 def verify(apk, sdk, out):
     out.mkdir(parents=True, exist_ok=True)
     analyzer = sdk/'cmdline-tools/latest/bin/apkanalyzer'
-    tools = sdk/'build-tools/35.0.0'
+    tools = sdk/'build-tools/36.0.0'
     xml = run([analyzer,'manifest','print',apk], out/'manifest.xml')
     root = ET.fromstring(xml)
     app, inventory = validate_manifest(root)
