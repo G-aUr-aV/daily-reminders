@@ -86,7 +86,7 @@ jobs:
           fixture_init="$PWD/tools/upgrade_fixture.init.gradle"
           (cd previous && "$signing_dir/gradle-8.14.8/bin/gradle" --init-script "$fixture_init" --console=plain -PallowFreshDevelopmentApk=true :app:assembleHardened)
       - name: Test the upgrade and locked alarm on API ${{ matrix.api }}
-        uses: ReactiveCircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: ${{ matrix.api }}
           target: default
