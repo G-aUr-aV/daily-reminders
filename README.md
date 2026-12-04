@@ -32,15 +32,15 @@ These native Compose renders use sample reminders from the Android test suite.
 
 ## Develop and verify
 
-Install Android Studio or the Android SDK command-line tools, JDK 21, and Python 3. Select JDK 21 for Gradle, set `ANDROID_HOME` to the SDK location, and install Android SDK Platform 36 and Build Tools 35.0.0.
+Install Android Studio or the Android SDK command-line tools, JDK 21, and Python 3. Select JDK 21 for Gradle, set `ANDROID_HOME` to the SDK location, and install Android SDK Platform 36 and Build Tools 36.0.0.
 
 ```sh
-sdkmanager "platform-tools" "platforms;android-36" "build-tools;35.0.0"
+sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 python3 -m unittest discover -s tools -p 'test_*.py'
 ./gradlew --no-daemon --console=plain :app:testHardenedUnitTest :app:lintHardened
 ```
 
-If SDK Manager prompts for licenses, review them with `sdkmanager --licenses`. The checked-in Gradle Wrapper downloads Gradle 8.14.8. Initial build and test setup needs access to the Gradle distribution and dependency repositories. For the Gradle source checks on Windows, use `gradlew.bat`.
+If SDK Manager prompts for licenses, review them with `sdkmanager --licenses`. The checked-in Gradle Wrapper downloads Gradle 9.9.3. Initial build and test setup needs access to the Gradle distribution and dependency repositories. For the Gradle source checks on Windows, use `gradlew.bat`.
 
 Run the two Gradle tasks above for a source-only check. [Development and sideloading](docs/development.md) covers building a signed test APK, preparing a Play App Bundle, and updating an existing installation. [Privacy and permissions](docs/privacy.md) describes local data, Calendar sharing, and Android access.
 

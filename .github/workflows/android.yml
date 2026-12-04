@@ -29,7 +29,7 @@ jobs:
         run: sha256sum --check gradle/wrapper/gradle-wrapper.jar.sha256
       - name: Install Android SDK packages
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
       - name: Test APK policy checker
         run: python3 -m unittest discover -s tools -p 'test_*.py'
       - name: Run Android unit tests and lint
@@ -69,21 +69,22 @@ jobs:
           ref: 340c1de4b09cd6229180475a2db8cd8fd89ab0c1
           path: previous
           persist-credentials: false
-      - name: Verify the pinned 0.7.0 fixture wrapper
-        working-directory: previous
-        run: |
-          printf '%s  %s\n' 2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046 gradle/wrapper/gradle-wrapper.jar | sha256sum --check
       - name: Build the old and new apps with the same disposable signer
         run: |
           sudo setfacl -m "u:$(whoami):rw" /dev/kvm
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "platforms;android-36" "build-tools;35.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-35" "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0"
           signing_dir="$(mktemp -d "$RUNNER_TEMP/lock-test.XXXXXX")"
           trap 'rm -rf "$signing_dir"' EXIT
           python3 tools/new_development_key.py "$signing_dir/key"
           source "$signing_dir/key/signing.env"
           ./gradlew --console=plain -PallowFreshDevelopmentApk=true :app:assembleHardened :app:assembleHardenedAndroidTest
+          # Use the patched Gradle 8 line with the old Android Gradle Plugin.
+          fixture_gradle="$signing_dir/gradle-8.14.8-bin.zip"
+          curl --fail --silent --show-error --location --retry 3 --output "$fixture_gradle" https://services.gradle.org/distributions/gradle-8.14.8-bin.zip
+          printf '%s  %s\n' 94da89692fc3ca6d2d0ce6bb48548762ea0f1897ba444286f5c7f3759c7af651 "$fixture_gradle" | sha256sum --check
+          unzip -q "$fixture_gradle" -d "$signing_dir"
           fixture_init="$PWD/tools/upgrade_fixture.init.gradle"
-          (cd previous && ./gradlew --init-script "$fixture_init" --console=plain -PallowFreshDevelopmentApk=true :app:assembleHardened)
+          (cd previous && "$signing_dir/gradle-8.14.8/bin/gradle" --init-script "$fixture_init" --console=plain -PallowFreshDevelopmentApk=true :app:assembleHardened)
       - name: Test the upgrade and locked alarm on API ${{ matrix.api }}
         uses: ReactiveCircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
         with:

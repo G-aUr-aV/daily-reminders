@@ -1,10 +1,10 @@
 # Development and sideloading
 
-The project uses Gradle 8.14.8, Android Gradle Plugin 8.10.1, Kotlin, Compose, and Room. The application ID is `dev.gaurav.dailyrhythm` and version 0.8.1 has version code 21. Follow the [README](../README.md#develop-and-verify) to set up the SDK and run the source checks.
+The project uses Gradle 9.9.3, Android Gradle Plugin 9.5.3, Kotlin, Compose, and Room. The application ID is `dev.gaurav.dailyrhythm` and version 0.8.1 has version code 21. Follow the [README](../README.md#develop-and-verify) to set up the SDK and run the source checks.
 
 ## Build an APK
 
-Use a Linux or macOS shell for the APK verification commands. Install **Android SDK Command-line Tools (latest)** using SDK Manager. The verifier uses `cmdline-tools/latest/bin/apkanalyzer` and Build Tools 35.0.0 under `ANDROID_HOME`. The packaging task builds the non-debuggable `hardened` variant and requires an explicit opt-in and signing credentials.
+Use a Linux or macOS shell for the APK verification commands. Install **Android SDK Command-line Tools (latest)** using SDK Manager. The verifier uses `cmdline-tools/latest/bin/apkanalyzer` and Build Tools 36.0.0 under `ANDROID_HOME`. The packaging task builds the non-debuggable `hardened` variant and requires an explicit opt-in and signing credentials.
 
 For a clean install on a test device, create a development key in a new private directory outside the checkout. In a Bash shell:
 
@@ -29,7 +29,7 @@ The APK is at `app/build/outputs/apk/hardened/app-hardened.apk`. The verifier ch
 
 ```sh
 apk=app/build/outputs/apk/hardened/app-hardened.apk
-"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk"
+"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk"
 ```
 
 ## Update and recover
