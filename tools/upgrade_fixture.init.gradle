@@ -1,8 +1,13 @@
-// The pinned 0.7.0 source predates the current KSP resolution workaround.
+// Give the pinned 0.7.0 build the same Maven Central mirror as the current app.
 gradle.beforeSettings { settings ->
+    def centralMirror = 'https://maven-central.storage-download.googleapis.com/maven2'
+    settings.dependencyResolutionManagement.repositories {
+        google()
+        maven { url = centralMirror }
+    }
     settings.pluginManagement {
         repositories {
-            maven { url = 'https://maven-central.storage-download.googleapis.com/maven2' }
+            maven { url = centralMirror }
         }
         resolutionStrategy.eachPlugin {
             if (requested.id.id == 'com.google.devtools.ksp') {
