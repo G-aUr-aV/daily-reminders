@@ -118,7 +118,7 @@ class QuietActiveWindowTest {
         compose.runOnIdle {assertFalse(alert.id in supplied.state().active);assertEquals(Outcome.UNLOGGED,FlexiblePlanner(Preferences(compose.activity)){LocalDate.now()}.entry(alert.id).outcome)}
         touchTop(compose.onNodeWithText("Close"))
         compose.onNodeWithText("History",useUnmergedTree=true).performClick()
-        compose.onNodeWithText("Pending").assertIsDisplayed()
+        compose.onNodeWithText("No record").assertIsDisplayed()
         compose.onAllNodesWithText("Wake up").assertCountEquals(1)
         compose.onNodeWithText("Alarm triggered").assertDoesNotExist()
         shot("060-history-after-stop")

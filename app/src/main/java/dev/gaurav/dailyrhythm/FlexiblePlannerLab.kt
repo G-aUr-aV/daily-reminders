@@ -28,7 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.*
 import java.time.format.TextStyle
 import java.util.Locale
@@ -845,11 +844,13 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             dragHandle = {
                 val expanded = sheet.currentValue == SheetValue.Expanded
-                Box(Modifier.fillMaxWidth().height(48.dp)
-                    .clickable(role = Role.Button) {
-                        scope.launch { if (expanded && sheet.hasPartiallyExpandedState) sheet.partialExpand() else sheet.expand() }
+                val resize = if (sheet.hasPartiallyExpandedState) {
+                    Modifier.clickable(role = Role.Button) {
+                        scope.launch { if (expanded) sheet.partialExpand() else sheet.expand() }
                     }
-                    .semantics { contentDescription = if (expanded) "Collapse reminder details" else "Expand reminder details" },
+                    .semantics { contentDescription = if (expanded) "Collapse reminder details" else "Expand reminder details" }
+                } else Modifier
+                Box(Modifier.fillMaxWidth().height(48.dp).then(resize),
                     contentAlignment = Alignment.Center) {
                     BottomSheetDefaults.DragHandle(width = 34.dp, height = 4.dp)
                 }
@@ -1028,7 +1029,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                         SettingsRow("Android alarm permissions",
                             if (!notificationsAllowed || !exactAllowed || Build.VERSION.SDK_INT >= 34 && !manager.canUseFullScreenIntent())
                                 "Setup needed" else "Allowed") { showDelivery = true }
-                        SettingsRow("Alarm diagnostics", "Recent alarm activity") { showDiagnostics = true }
+                        SettingsRow("Alarm diagnostics", "Setup and delivery history") { showDiagnostics = true }
                     }
                     TextButton(onClick = { showDelivery = true }) { Text("Battery & delivery access") }
                     if (showSnooze) ReminderDialog("Default snooze", onDismiss = { showSnooze = false }, footer = {
