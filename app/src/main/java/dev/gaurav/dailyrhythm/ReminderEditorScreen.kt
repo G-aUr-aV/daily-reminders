@@ -1,12 +1,11 @@
 package dev.gaurav.dailyrhythm
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -28,11 +27,10 @@ internal fun ReminderEditorScreen(
     initial: PlanVersion?, editing: Boolean, newDay: LocalDate, initialReminder: GentleConfig, bridge: LiveReminders, alarmActive: Boolean,
     onAlarm: () -> Unit, onDismiss: () -> Unit, onArchive: (() -> Unit)?, onDelete: (() -> Unit)?, onRestore: (() -> Unit)?,
     onAndroidSound: (() -> Unit)?, onSave: (PlanVersion, GentleConfig, Boolean) -> Unit,
-    inlineTitle: String? = null, inlineTime: LocalTime? = null, now: () -> ZonedDateTime = ZonedDateTime::now
+    inlineTitle: String? = null, inlineTime: LocalTime? = null, now: () -> ZonedDateTime = ZonedDateTime::now,
+    previewNow: ZonedDateTime = now()
 ) {
-    val localNow = now()
-    val today = localNow.toLocalDate()
-    val fromInline = inlineTitle != null
+    val today = previewNow.toLocalDate()
     val startingTitle = inlineTitle ?: initial?.title.orEmpty()
     val startingTime = (inlineTime ?: initial?.time)?.toString().orEmpty()
     val initialRepeat = initial?.rule?.kind ?: RepeatKind.ONCE
@@ -69,6 +67,8 @@ internal fun ReminderEditorScreen(
     var durationMenu by rememberSaveable { mutableStateOf(false) }
     var duration by rememberSaveable { mutableIntStateOf(initial?.durationMinutes ?: 15) }
     var timePicker by rememberSaveable { mutableStateOf(false) }
+    var manage by rememberSaveable { mutableStateOf(false) }
+    val editorState = rememberSaveableStateHolder()
     var typeSchedule by rememberSaveable { mutableStateOf(false) }
     val pickDay = LocalPickDay.current
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
@@ -87,7 +87,7 @@ internal fun ReminderEditorScreen(
     fun save() {
         try {
             require(title.isNotBlank()) { "Give the reminder a title." }
-            val saveNow = ZonedDateTime.now()
+            val saveNow = now()
             val chosenTime = time.takeIf(String::isNotBlank)?.let(LocalTime::parse)
             val requestedDay = if (repeat == RepeatKind.ONCE) LocalDate.parse(oneDate) else null
             val saveDay = requestedDay?.let { if (editing) it else oneTimeDateFor(it, chosenTime, saveNow) }
@@ -115,85 +115,80 @@ internal fun ReminderEditorScreen(
             error = "Couldn’t save. Try again."
         }
     }
-    fun repeatLabel(kind: RepeatKind) = when (kind) {
-        RepeatKind.ONCE -> "Once"; RepeatKind.DAILY -> "Every day"; RepeatKind.WEEKDAYS -> "Selected days"
-        RepeatKind.MONTHLY -> "Monthly"
-        else -> DayType.entries.first { it.repeat == kind }.label
-    }
-
     androidx.activity.compose.BackHandler(enabled = dirty) { discard = true }
-    fun chooseTime(chosen: LocalTime) {
-        time = chosen.toString()
-        if (!editing && repeat == RepeatKind.ONCE) {
-            oneDate = oneTimeDateFor(LocalDate.parse(oneDate), chosen, ZonedDateTime.now()).toString()
-        }
-        error = null
-    }
     val chosenTime = time.takeIf(String::isNotBlank)?.let(LocalTime::parse)
     val requestedDay = if (repeat == RepeatKind.ONCE) LocalDate.parse(oneDate) else null
     val date = requestedDay?.let {
-        if (editing) it else oneTimeDateFor(it, chosenTime, localNow)
+        if (editing) it else oneTimeDateFor(it, chosenTime, previewNow)
     }
     val scheduleDay = date ?: LocalDate.parse(effective)
-    if (!fromInline || !timePicker) QuietRoute(if (!editing) "New reminder" else "Edit reminder", { if (dirty) discard = true else onDismiss() },
-        alarmActive, onAlarm, largeHeader = fromInline, footer = {
-            error?.let {
-                Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 8.dp)
-                    .semantics { liveRegion = LiveRegionMode.Polite })
-            }
+    if (!timePicker && !manage) editorState.SaveableStateProvider("editor") {
+        QuietRoute(if (!editing) "New reminder" else "Edit reminder", { if (dirty) discard = true else onDismiss() },
+            alarmActive, onAlarm, largeHeader = true, footer = {
+                error?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 8.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite })
+                }
+                Button(onClick = { closeKeyboard(); save() }, enabled = !importingSound, shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                    Text(when {
+                        importingSound -> "Importing sound…"
+                        editing -> "Save changes"
+                        else -> "Create reminder"
+                    })
+                }
+                if (onArchive != null || onRestore != null || onDelete != null) {
+                    TextButton(onClick = { closeKeyboard(); manage = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Manage reminder")
+                    }
+                }
+            }) {
             val colors = MaterialTheme.colorScheme
-            Button(onClick = { closeKeyboard(); save() }, enabled = !importingSound, shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                colors = if (editing) ButtonDefaults.buttonColors(containerColor = colors.tertiary,
-                    contentColor = colors.onTertiary) else ButtonDefaults.buttonColors()) {
-                if (!importingSound && !fromInline) {
-                    ReminderIcon(if (editing) ReminderGlyph.COMPLETE else ReminderGlyph.ADD, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text(when {
-                    importingSound -> "Importing sound…"
-                    editing -> "Save changes"
-                    else -> "Create reminder"
-                })
-            }
-        }) {
-        val colors = MaterialTheme.colorScheme
-        OutlinedTextField(title, { title = it.take(128); error = null }, label = { Text("Title") },
-            placeholder = { Text("e.g. Take a walk", style = MaterialTheme.typography.bodyLarge) },
-            singleLine = !fromInline, maxLines = if (fromInline) 4 else 1,
-            shape = RoundedCornerShape(16.dp), textStyle = MaterialTheme.typography.titleLarge,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = if (fromInline) colors.background else colors.surfaceContainerLowest,
-                unfocusedContainerColor = if (fromInline) colors.background else colors.surfaceContainerLowest,
-                unfocusedBorderColor = if (fromInline) androidx.compose.ui.graphics.Color.Transparent else colors.outlineVariant),
-            modifier = Modifier.fillMaxWidth())
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (fromInline) HorizontalDivider()
-            EditorTimeCard(chosenTime, if (fromInline) scheduleDay else date?.takeIf { chosenTime != null && it != today },
-                reminder.enabled, showDate = fromInline) {
-                closeKeyboard()
-                timePicker = true
-            }
-            if (!fromInline) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!editing && date == today) {
-                    SuggestionChip(onClick = {
-                        val targetTime = java.time.ZonedDateTime.now().plusMinutes(30)
-                        oneDate = targetTime.toLocalDate().toString()
-                        time = targetTime.toLocalTime().withSecond(0).withNano(0).toString()
-                        closeKeyboard()
-                        error = null
-                    }, label = { Text("In 30 min") }, colors = SuggestionChipDefaults.suggestionChipColors(
-                        containerColor = colors.primaryContainer, labelColor = colors.onPrimaryContainer), border = null)
-                }
-                TimePresets.forEach { (label, preset) ->
-                    FilterChip(selected = chosenTime == preset, onClick = { chooseTime(preset); closeKeyboard() },
-                        label = { Text("$label · ${clockLabel(preset)}") })
+            OutlinedTextField(title, { title = it.take(128); error = null }, label = { Text("Title") },
+                placeholder = { Text("e.g. Take a walk", style = MaterialTheme.typography.bodyLarge) },
+                maxLines = 4, shape = RoundedCornerShape(16.dp), textStyle = MaterialTheme.typography.titleLarge,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = colors.background, unfocusedContainerColor = colors.background,
+                    unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent),
+                modifier = Modifier.fillMaxWidth())
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                HorizontalDivider()
+                EditorTimeCard(chosenTime, scheduleDay, reminder.enabled) {
+                    closeKeyboard()
+                    timePicker = true
                 }
             }
-        }
-        if (fromInline) {
             Column {
                 EditorOption("Repeat", repeatLabel(repeat), horizontalPadding = 0.dp) { closeKeyboard(); repeatMenu = true }
+                if (repeat == RepeatKind.WEEKDAYS) {
+                    val chosen = weekdays.split(',').mapNotNull(String::toIntOrNull).toSet()
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DayOfWeek.entries.forEach { day ->
+                            FilterChip(selected = day.value in chosen, onClick = {
+                                weekdays = (if (day.value in chosen) chosen - day.value else chosen + day.value).sorted().joinToString(",")
+                            }, label = { Text(day.getDisplayName(TextStyle.SHORT, Locale.getDefault())) })
+                        }
+                    }
+                }
+                if (repeat == RepeatKind.MONTHLY) {
+                    val chosen = monthly.split(',').filter(String::isNotBlank).toSet()
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ((1..31).map(Int::toString) + "last").forEach { token ->
+                            FilterChip(selected = token in chosen, onClick = {
+                                monthly = (if (token in chosen) chosen - token else chosen + token).joinToString(",")
+                            }, modifier = Modifier.widthIn(min = 48.dp), label = { Text(if (token == "last") "Last day" else token) })
+                        }
+                    }
+                    if (chosen.any { (it.toIntOrNull() ?: 0) >= 29 }) {
+                        Text("For shorter months", style = MaterialTheme.typography.titleSmall)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MissingDate.entries.forEach { value ->
+                                FilterChip(selected = missing == value, onClick = { missing = value },
+                                    label = { Text(if (value == MissingDate.SKIP) "Skip" else "Use last day") })
+                            }
+                        }
+                    }
+                }
                 HorizontalDivider()
                 EditorOption("Alert", EditorAlert.from(reminder).label, horizontalPadding = 0.dp) { closeKeyboard(); alertMenu = true }
                 if (reminder.enabled && reminder.ringing) {
@@ -216,110 +211,46 @@ internal fun ReminderEditorScreen(
                 EditorOption("More settings", expanded = more, horizontalPadding = 0.dp) { more = !more }
                 HorizontalDivider()
             }
-        } else EditorGroup("Schedule", framed = false) {
-            EditorPanel {
-                EditorOption("Repeat", repeatLabel(repeat)) { closeKeyboard(); repeatMenu = true }
-                if (date != null) {
-                    HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = colors.outlineVariant)
-                    EditorOption("Date", shortDate(date)) {
-                        closeKeyboard()
-                        pickDay(date) { oneDate = it.toString(); error = null }
-                    }
+            if (more) Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (date != null) EditorPanel {
+                    EditorOption("Type date and time") { closeKeyboard(); typeSchedule = true }
                 }
-            }
-        }
-        Column {
-            if (repeat == RepeatKind.WEEKDAYS) {
-                val chosen = weekdays.split(',').mapNotNull(String::toIntOrNull).toSet()
+                Text("Category", style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DayOfWeek.entries.forEach { day ->
-                        FilterChip(selected = day.value in chosen, onClick = {
-                            weekdays = (if (day.value in chosen) chosen - day.value else chosen + day.value).sorted().joinToString(",")
-                        }, label = { Text(day.getDisplayName(TextStyle.SHORT, Locale.getDefault())) })
+                    (listOf(null) + ReminderCategory.entries).forEach { option ->
+                        FilterChip(selected = category == option, onClick = { category = option },
+                            label = { Text(option?.label ?: "None") })
                     }
                 }
-            }
-            if (repeat == RepeatKind.MONTHLY) {
-                val chosen = monthly.split(',').filter(String::isNotBlank).toSet()
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ((1..31).map(Int::toString) + "last").forEach { token ->
-                        FilterChip(selected = token in chosen, onClick = {
-                            monthly = (if (token in chosen) chosen - token else chosen + token).joinToString(",")
-                        }, modifier = Modifier.widthIn(min = 48.dp), label = { Text(if (token == "last") "Last day" else token) })
+                if (chosenTime != null) EditorButton("Calendar duration", "$duration min", Modifier.fillMaxWidth(), showChevron = true) {
+                    closeKeyboard(); durationMenu = true
+                }
+                if (repeat != RepeatKind.ONCE || editing) {
+                    val start = LocalDate.parse(effective)
+                    EditorButton("Starts", shortDate(start)) { pickDay(start) { effective = it.toString() } }
+                }
+                if (reminder.enabled && !reminder.ringing) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Exact timing", Modifier.weight(1f))
+                        Switch(reminder.precise, onCheckedChange = { reminder = reminder.copy(precise = it) },
+                            modifier = Modifier.semantics { contentDescription = "Exact timing" })
                     }
+                    onAndroidSound?.let { LabeledRow("Notification sound", onClick = it) }
                 }
-                if (chosen.any { (it.toIntOrNull() ?: 0) >= 29 }) {
-                    Text("For shorter months", style = MaterialTheme.typography.titleSmall)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MissingDate.entries.forEach { value ->
-                            FilterChip(selected = missing == value, onClick = { missing = value },
-                                label = { Text(if (value == MissingDate.SKIP) "Skip" else "Use last day") })
-                        }
-                    }
-                }
-            }
-        }
-        if (!fromInline) EditorGroup("Alert", framed = false) {
-            EditorPanel {
-                EditorOption("How it alerts", EditorAlert.from(reminder).label) { closeKeyboard(); alertMenu = true }
-                if (reminder.enabled && reminder.ringing) {
-                    HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = colors.outlineVariant)
-                    EditorOption("Sound & vibration", enabled = !importingSound) { closeKeyboard(); sound = true }
-                }
-            }
-        }
-        if (!fromInline) EditorPanel {
-            if (kind == ItemKind.ROUTINE) {
-                EditorOption(if (checklistOpen) "Hide checklist" else "Checklist", expanded = checklistOpen) {
-                    checklistOpen = !checklistOpen
-                }
-                if (checklistOpen) OutlinedTextField(checklist, { checklist = it.take(2420) },
-                    label = { Text("Checklist steps") }, supportingText = { Text("One step per line") },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp), minLines = 2)
-                HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = colors.outlineVariant)
-            }
-            EditorOption(if (more) "Fewer options" else "More options", expanded = more) { more = !more }
-        }
-        if (more) Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (date != null) EditorPanel {
-                EditorOption("Type date and time") { closeKeyboard(); typeSchedule = true }
-            }
-            Text("Category", style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                (listOf(null) + ReminderCategory.entries).forEach { option ->
-                    FilterChip(selected = category == option, onClick = { category = option },
-                        label = { Text(option?.label ?: "None") })
-                }
-            }
-            if (chosenTime != null) EditorButton("Calendar duration", "$duration min", Modifier.fillMaxWidth(), showChevron = true) {
-                closeKeyboard(); durationMenu = true
-            }
-            if (repeat != RepeatKind.ONCE || editing) {
-                val start = LocalDate.parse(effective)
-                EditorButton("Starts", shortDate(start)) { pickDay(start) { effective = it.toString() } }
-            }
-            if (reminder.enabled && !reminder.ringing) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Exact timing", Modifier.weight(1f))
-                    Switch(reminder.precise, onCheckedChange = { reminder = reminder.copy(precise = it) },
-                        modifier = Modifier.semantics { contentDescription = "Exact timing" })
+                    Text("Reading ritual", Modifier.weight(1f))
+                    Switch(kind == ItemKind.RITUAL, onCheckedChange = { kind = if (it) ItemKind.RITUAL else ItemKind.ROUTINE },
+                        modifier = Modifier.semantics { contentDescription = "Reading ritual" })
                 }
-                onAndroidSound?.let { LabeledRow("Notification sound", onClick = it) }
+                if (kind == ItemKind.RITUAL) {
+                    OutlinedTextField(content, { content = it }, label = { Text("Text or steps") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(target, { target = it }, label = { Text("Rounds") }, modifier = Modifier.fillMaxWidth())
+                }
             }
-            if (!fromInline) OutlinedTextField(note, { note = it.take(1024) }, label = { Text("Notes") }, modifier = Modifier.fillMaxWidth())
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Reading ritual", Modifier.weight(1f))
-                Switch(kind == ItemKind.RITUAL, onCheckedChange = { kind = if (it) ItemKind.RITUAL else ItemKind.ROUTINE },
-                    modifier = Modifier.semantics { contentDescription = "Reading ritual" })
-            }
-            if (kind == ItemKind.RITUAL) {
-                OutlinedTextField(content, { content = it }, label = { Text("Text or steps") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(target, { target = it }, label = { Text("Rounds") }, modifier = Modifier.fillMaxWidth())
-            }
-            if (onArchive != null) TextButton(onClick = onArchive) { Text("Archive reminder") }
         }
-        if (onRestore != null) TextButton(onClick = onRestore) { Text("Restore reminder") }
-        if (onDelete != null) TextButton(onClick = onDelete) { Text("Delete reminder", color = MaterialTheme.colorScheme.error) }
+    }
+    if (manage && initial != null) {
+        ManageReminder(initial, initialReminder, alarmActive, onAlarm, { manage = false }, onArchive, onDelete, onRestore)
     }
     if (repeatMenu) {
         val common = listOf(RepeatKind.ONCE, RepeatKind.DAILY, RepeatKind.WEEKDAYS, RepeatKind.MONTHLY)
@@ -336,7 +267,7 @@ internal fun ReminderEditorScreen(
             }
             alertMenu = false
             error = null
-            if (fromInline && reminder.enabled && chosenTime == null) timePicker = true
+            if (reminder.enabled && chosenTime == null) timePicker = true
         })
     if (sound && reminder.enabled && reminder.ringing) {
         ReminderDialog("Alarm sound", onDismiss = { if (!importingSound) sound = false }, footer = {
@@ -354,22 +285,24 @@ internal fun ReminderEditorScreen(
         typeSchedule = false
     }
     if (timePicker) ReminderTimePicker(
-        initial = time.takeIf(String::isNotBlank)?.let(LocalTime::parse) ?: LocalTime.now().plusMinutes(5),
+        initial = chosenTime ?: previewNow.toLocalTime().plusMinutes(5),
         onDismiss = { timePicker = false },
-        day = (requestedDay ?: scheduleDay).takeIf { fromInline },
-        rollElapsed = fromInline && repeat == RepeatKind.ONCE,
-        onChangeDay = if (fromInline) ({
+        day = requestedDay ?: scheduleDay,
+        rollElapsed = !editing && repeat == RepeatKind.ONCE,
+        now = now,
+        onChangeDay = {
             closeKeyboard()
             pickDay(scheduleDay, isSelectable = { it >= today }, unavailableMessage = "Choose today or a future date.") { day ->
                 if (date != null) oneDate = day.toString() else effective = day.toString()
                 error = null
             }
-        }) else null,
+        },
         alarmActive = alarmActive,
         onAlarm = onAlarm,
         onAnytime = { reminder = reminder.copy(enabled = false); time = ""; error = null; timePicker = false },
         onTime = { chosen ->
-            chooseTime(chosen)
+            time = chosen.toString()
+            error = null
             timePicker = false
         }
     )
@@ -378,36 +311,55 @@ internal fun ReminderEditorScreen(
         dismissButton = { TextButton(onClick = { discard = false }) { Text("Keep editing") } })
 }
 
-private val TimePresets = listOf(
-    "Morning" to LocalTime.of(8, 0),
-    "Afternoon" to LocalTime.of(13, 0),
-    "Evening" to LocalTime.of(19, 0)
-)
+private fun repeatLabel(kind: RepeatKind) = when (kind) {
+    RepeatKind.ONCE -> "Once"
+    RepeatKind.DAILY -> "Every day"
+    RepeatKind.WEEKDAYS -> "Selected days"
+    RepeatKind.MONTHLY -> "Monthly"
+    else -> DayType.entries.first { it.repeat == kind }.label
+}
 
 @Composable
-private fun EditorTimeCard(time: LocalTime?, date: LocalDate?, alertEnabled: Boolean, showDate: Boolean, onClick: () -> Unit) {
+private fun ManageReminder(
+    version: PlanVersion, reminder: GentleConfig, alarmActive: Boolean, onAlarm: () -> Unit,
+    onBack: () -> Unit, onArchive: (() -> Unit)?, onDelete: (() -> Unit)?, onRestore: (() -> Unit)?
+) {
+    androidx.activity.compose.BackHandler(onBack = onBack)
+    QuietRoute(if (version.archived) "Archived reminder" else "Manage reminder", onBack, alarmActive, onAlarm,
+        largeHeader = true, supporting = version.title, footer = onRestore?.let { restore ->
+            {
+                Button(onClick = restore, shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Restore reminder") }
+            }
+        }) {
+        EditorGroup(if (version.archived) "Last schedule" else "Schedule", framed = false) {
+            Text(dayLabel(version.rule.oneDate ?: version.from))
+            val rule = if (version.rule.kind == RepeatKind.ONCE) repeatLabel(RepeatKind.ONCE) else ReminderDraft.repeat(version.rule)
+            val time = if (version.time == null) "Anytime" else clockLabel(version.time)
+            Text(listOf(time, rule,
+                EditorAlert.from(reminder).label).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        HorizontalDivider()
+        if (onArchive != null) LabeledRow("Archive reminder", "Stop future appearances. Restore it later.", onArchive)
+        if (onDelete != null) LabeledRow("Delete reminder", if (version.archived) "Keep past activity in History" else
+            "Remove the reminder and upcoming alerts.", onDelete)
+    }
+}
+
+@Composable
+private fun EditorTimeCard(time: LocalTime?, date: LocalDate, alertEnabled: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-        color = if (showDate) colors.primaryContainer else colors.surfaceContainerLow,
-        contentColor = colors.onSurface, border = if (showDate) null else BorderStroke(1.dp, colors.outlineVariant)) {
+        color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp).heightIn(min = 54.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(if (showDate) "Date and time" else "Time", style = MaterialTheme.typography.labelLarge,
-                    color = if (showDate) colors.primary else colors.onSurfaceVariant)
+                Text("Date and time", style = MaterialTheme.typography.labelLarge, color = colors.primary)
                 Text(if (time != null) clockLabel(time) else if (alertEnabled) "Choose time" else "Anytime",
-                    style = if (showDate) MaterialTheme.typography.headlineMedium.copy(fontSize = 36.sp, lineHeight = 44.sp)
-                        else MaterialTheme.typography.headlineMedium)
-                date?.let {
-                    Text(if (showDate) dayLabel(it) else "Scheduled for ${shortDate(it)}", style = MaterialTheme.typography.bodyMedium,
-                        color = if (showDate) colors.primary else colors.onSurfaceVariant)
-                }
+                    style = MaterialTheme.typography.headlineMedium.copy(fontSize = 36.sp, lineHeight = 44.sp))
+                Text(dayLabel(date), style = MaterialTheme.typography.bodyMedium, color = colors.primary)
             }
-            if (showDate) ReminderIcon(ReminderGlyph.NEXT, Modifier.size(20.dp))
-            else Surface(Modifier.size(42.dp), shape = CircleShape, color = colors.secondaryContainer,
-                contentColor = colors.onSecondaryContainer) {
-                Box(contentAlignment = Alignment.Center) { ReminderIcon(ReminderGlyph.ALARM) }
-            }
+            ReminderIcon(ReminderGlyph.NEXT, Modifier.size(20.dp))
         }
     }
 }

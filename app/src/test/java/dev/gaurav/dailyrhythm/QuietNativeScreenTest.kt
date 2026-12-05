@@ -69,8 +69,16 @@ class QuietNativeScreenTest {
         compose.onNodeWithContentDescription("Add reminder").performClick()
     }
     private fun tab(label: String) = compose.onNode(hasText(label) and hasClickAction()).performClick()
+    private fun assertEditorWithoutTimePresets() {
+        compose.onNodeWithText("Date and time").assertExists()
+        compose.onNodeWithText("In 30 min").assertDoesNotExist()
+        for (preset in listOf("Morning", "Afternoon", "Evening")) {
+            compose.onNodeWithText("$preset ·", substring = true).assertDoesNotExist()
+        }
+    }
+
     private fun pickSuggestedTime() {
-        compose.onNodeWithText("Time").performClick()
+        compose.onNodeWithText("Date and time").performClick()
         compose.onNode(hasText("Set time") and hasClickAction()).performClick()
     }
 
@@ -102,9 +110,10 @@ class QuietNativeScreenTest {
         shot("032-today-empty-light")
         add()
         compose.onNodeWithText("New reminder").assertIsDisplayed()
+        assertEditorWithoutTimePresets()
         compose.onNodeWithText("Notes").assertDoesNotExist()
         compose.onNodeWithText("Title").performTextInput("Water the plants")
-        compose.onNodeWithText("Time").performClick()
+        compose.onNodeWithText("Date and time").performClick()
         shot("032-time-picker-light")
         compose.onNode(hasText("Set time") and hasClickAction()).performClick()
         shot("032-editor-light")
@@ -117,6 +126,7 @@ class QuietNativeScreenTest {
         tab("Reminders")
         compose.onNodeWithText("Water the plants").performClick()
         compose.onNodeWithText("Edit reminder").assertIsDisplayed()
+        assertEditorWithoutTimePresets()
         compose.onNodeWithText("Title").performTextReplacement("Water the plants tonight")
         compose.onNodeWithText("Save changes").performClick()
         compose.runOnIdle {
@@ -129,7 +139,7 @@ class QuietNativeScreenTest {
     @Test fun saveConfirmationBelongsToTheReturningTab() {
         add()
         compose.onNodeWithText("Title").performTextInput("Review notes")
-        compose.onNodeWithText("How it alerts").performScrollTo().performClick()
+        compose.onNodeWithText("Alert").performScrollTo().performClick()
         compose.onNodeWithText("Off").performClick()
         compose.onNodeWithText("Create reminder").performClick()
         compose.onNodeWithText("Reminder added").assertIsDisplayed()
@@ -155,7 +165,7 @@ class QuietNativeScreenTest {
     @Test fun saveConfirmationActionsOpenTheSavedReminder() {
         add()
         compose.onNodeWithText("Title").performTextInput("Review notes")
-        compose.onNodeWithText("How it alerts").performScrollTo().performClick()
+        compose.onNodeWithText("Alert").performScrollTo().performClick()
         compose.onNodeWithText("Off").performClick()
         compose.onNodeWithText("Create reminder").performClick()
 
@@ -172,20 +182,21 @@ class QuietNativeScreenTest {
         compose.onNodeWithText("Reminder updated").assertDoesNotExist()
     }
 
-    @Test fun relativeTimeCreatesAnOccurrenceAndProgressRespondsToDoneAndUndo() {
-        val before = java.time.ZonedDateTime.now().plusMinutes(30).withSecond(0).withNano(0)
+    @Test fun directTimePickerCreatesAnOccurrenceAndProgressRespondsToDoneAndUndo() {
+        val before = java.time.ZonedDateTime.now().plusMinutes(4).withSecond(0).withNano(0)
         add()
         compose.onNodeWithText("Title").performTextInput("Call the studio")
-        compose.onNodeWithText("In 30 min").performScrollTo().performClick()
+        pickSuggestedTime()
         compose.onNodeWithText("Create reminder").performClick()
-        compose.runOnIdle {
+        val scheduledDay = compose.runOnIdle {
             val plan = FlexiblePlanner(Preferences(compose.activity)) { LocalDate.now() }
             val saved = plan.state.items.values.single().versions.single()
-            val expected = saved.rule.oneDate!!.atTime(saved.time!!).atZone(before.zone)
-            assertTrue(expected in before..java.time.ZonedDateTime.now().plusMinutes(30))
+            val scheduled = saved.rule.oneDate!!.atTime(saved.time!!).atZone(before.zone)
+            assertTrue(scheduled in before..java.time.ZonedDateTime.now().plusMinutes(5))
+            scheduled.toLocalDate()
         }
         // The new reminder may roll over to tomorrow if this test runs just before midnight.
-        if (before.toLocalDate() == LocalDate.now()) {
+        if (scheduledDay == LocalDate.now()) {
             tab("Today")
             compose.onNodeWithText("0 of 1 completed").assertIsDisplayed()
             compose.onNodeWithContentDescription("Mark Call the studio done").performClick()
@@ -210,6 +221,7 @@ class QuietNativeScreenTest {
         compose.onNodeWithText("Set time").performClick()
         compose.onNodeWithText("Tomorrow,", substring = true).assertExists()
         compose.onNodeWithText("More options").performScrollTo().performClick()
+        assertEditorWithoutTimePresets()
         compose.onNodeWithText(dayLabel(tomorrow)).assertExists()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Tomorrow,", substring = true).assertExists()
@@ -251,7 +263,7 @@ class QuietNativeScreenTest {
         save.performTouchInput { click(center) }
         compose.onNodeWithText("Choose a time for a reminder, or select Off for Anytime.").assertIsDisplayed()
         applyInsets(0)
-        compose.onNodeWithText("Time").performScrollTo().performClick()
+        compose.onNodeWithText("Date and time").performScrollTo().performClick()
         compose.onNode(hasText("Set time") and hasClickAction()).assertIsDisplayed()
         if (!android.text.format.DateFormat.is24HourFormat(compose.activity)) {
             compose.onNodeWithText("AM").assertIsDisplayed()
@@ -260,11 +272,11 @@ class QuietNativeScreenTest {
         shot("060-time-dark-320-font200")
         compose.onNodeWithText("Minute").performTextReplacement("99")
         compose.onNodeWithText("Set time").assertIsNotEnabled()
-        compose.onNodeWithText("Use clock dial").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Use clock face").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithText("0–59").assertIsDisplayed()
         compose.onNodeWithText("Minute").performTextReplacement("10")
         compose.onNodeWithText("Set time").assertIsEnabled()
-        compose.onNodeWithText("Use clock dial").performScrollTo().assertIsEnabled()
+        compose.onNodeWithText("Use clock face").performScrollTo().assertIsEnabled()
     }
 
     @Test fun timeEntryKeepsValidEditsAcrossModesAndFollowsTheDeviceClockFormat() {
@@ -274,12 +286,11 @@ class QuietNativeScreenTest {
         }
         useClockFormat("12")
         add()
-        compose.onNodeWithText("Time").performClick()
-        compose.onNodeWithText("Type time").performScrollTo().performClick()
+        compose.onNodeWithText("Date and time").performClick()
         compose.onNodeWithText("Hour").performTextReplacement("12")
         compose.onNodeWithText("Minute").performTextReplacement("05")
         compose.onNodeWithText("AM").performClick()
-        compose.onNodeWithText("Use clock dial").performClick()
+        compose.onNodeWithText("Use clock face").performClick()
         compose.onNodeWithText("Type time").performScrollTo().performClick()
         compose.onNodeWithText("AM").assertIsSelected()
         compose.onNodeWithText("Set time").performClick()
@@ -287,12 +298,11 @@ class QuietNativeScreenTest {
         compose.onNodeWithText(midnight).assertIsDisplayed()
 
         useClockFormat("24")
-        compose.onNodeWithText("Time").performClick()
-        compose.onNodeWithText("Type time").performScrollTo().performClick()
+        compose.onNodeWithText("Date and time").performClick()
         compose.onNodeWithText("AM").assertDoesNotExist()
         compose.onNodeWithText("PM").assertDoesNotExist()
         compose.onNodeWithText("Hour").performTextReplacement("24")
-        compose.onNodeWithText("Use clock dial").assertIsNotEnabled()
+        compose.onNodeWithText("Use clock face").assertIsNotEnabled()
         compose.onNodeWithText("Hour").performTextReplacement("23")
         compose.onNodeWithText("Minute").performTextReplacement("47")
         compose.onNodeWithText("Set time").performClick()
@@ -349,6 +359,7 @@ class QuietNativeScreenTest {
         compose.onNodeWithText("Morning reset").performClick()
         compose.onNodeWithText("New reminder").assertIsDisplayed()
         compose.onNodeWithText("Morning reset").assertIsDisplayed()
+        assertEditorWithoutTimePresets()
         compose.onNodeWithText("Every day").assertIsDisplayed()
         compose.onNodeWithText("Off").assertIsDisplayed()
         compose.runOnIdle { assertTrue(FlexiblePlanner(Preferences(compose.activity)) { LocalDate.now() }.state.items.isEmpty()) }
@@ -372,7 +383,7 @@ class QuietNativeScreenTest {
         compose.onNodeWithText("31").performScrollTo().performClick()
         compose.onNodeWithText("Use last day").performScrollTo().performClick()
         compose.onNodeWithText("Create reminder").assertIsDisplayed()
-        compose.onNodeWithText("More options").performScrollTo().performClick()
+        compose.onNodeWithText("Checklist & notes").performScrollTo().performClick()
         compose.onNodeWithText("Notes").performScrollTo().assertIsDisplayed()
     }
 
@@ -383,7 +394,7 @@ class QuietNativeScreenTest {
         add()
         compose.onNodeWithText("Title").performTextInput("Morning alarm")
         pickSuggestedTime()
-        compose.onNodeWithText("How it alerts").performScrollTo().performClick()
+        compose.onNodeWithText("Alert").performScrollTo().performClick()
         compose.onNodeWithText("Full-screen alarm").performClick()
         compose.onNodeWithText("Create reminder").performClick()
         compose.onNodeWithText("Allow exact alarms").assertIsDisplayed()
@@ -461,9 +472,12 @@ class QuietNativeScreenTest {
         compose.onNodeWithText("Undo completion").assertIsDisplayed()
         compose.onNodeWithText("Edit reminder").performClick()
         compose.onNodeWithText("Save changes").assertIsDisplayed()
+        compose.onNodeWithText("Manage reminder").performClick()
         compose.onNodeWithText("Delete reminder").performScrollTo().performClick()
         compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Save changes").assertIsDisplayed()
+        compose.onNodeWithText("Manage reminder").performClick()
         compose.onNodeWithText("Delete reminder").performScrollTo().performClick()
         compose.onNodeWithText("Delete").performClick()
         compose.onNodeWithText("Wake up").assertDoesNotExist()
@@ -481,7 +495,7 @@ class QuietNativeScreenTest {
         add()
         compose.onNodeWithText("Title").performTextInput("Morning sound")
         pickSuggestedTime()
-        compose.onNodeWithText("How it alerts").performScrollTo().performClick()
+        compose.onNodeWithText("Alert").performScrollTo().performClick()
         compose.onNodeWithText("Ringing notification").performClick()
         compose.onNodeWithText("Sound & vibration").performScrollTo().performClick()
         compose.onNodeWithText("Chime").performClick()
@@ -502,15 +516,17 @@ class QuietNativeScreenTest {
         add()
         compose.onNodeWithText("Title").performTextInput("Read")
         pickSuggestedTime()
-        compose.onNodeWithText("More options").performScrollTo().performClick()
+        compose.onNodeWithText("More settings").performScrollTo().performClick()
         compose.onNodeWithText("Calendar duration").performScrollTo().performClick()
         compose.onNodeWithText("30").performClick()
         compose.onNodeWithText("Set duration").performClick()
         compose.onNodeWithText("30 min").assertIsDisplayed()
-        compose.onNodeWithText("Date").performScrollTo().performClick()
+        compose.onNodeWithText("Date and time").performScrollTo().performClick()
+        compose.onNodeWithText("Change date").performScrollTo().performClick()
         compose.onNodeWithText("Choose date").assertIsDisplayed()
         shot("051-calendar-picker")
         compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
         shot("050-editor")
         compose.onNodeWithText("Create reminder").performClick()
         compose.runOnIdle {
@@ -572,7 +588,9 @@ class QuietNativeScreenTest {
         compose.onNodeWithText("Archived").performScrollTo().performClick()
         tile.assertIsDisplayed()
         tile.performClick()
-        compose.onNodeWithText("Restore reminder").performScrollTo().performClick()
+        compose.onNodeWithText("Manage reminder").performClick()
+        compose.onNodeWithText("Archived reminder").assertIsDisplayed()
+        compose.onNodeWithText("Restore reminder").performClick()
         tile.assertIsDisplayed()
     }
 
@@ -581,7 +599,8 @@ class QuietNativeScreenTest {
         RuntimeEnvironment.setFontScale(2f)
         compose.activityRule.scenario.recreate()
         add()
-        compose.onNodeWithText("Date").performScrollTo().performClick()
+        compose.onNodeWithText("Date and time").performScrollTo().performClick()
+        compose.onNodeWithText("Change date").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Next month").assertIsDisplayed()
         compose.onNodeWithText("Choose date").assertIsDisplayed()
         val nextMonthDay = LocalDate.now().plusMonths(1).withDayOfMonth(28)
@@ -590,7 +609,8 @@ class QuietNativeScreenTest {
         compose.onNodeWithText("Choose date").assertIsDisplayed()
         shot("051-calendar-320-font200")
         compose.onNodeWithText("Choose date").performClick()
-        compose.onNodeWithText(shortDate(nextMonthDay)).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText(dayLabel(nextMonthDay)).performScrollTo().assertIsDisplayed()
     }
 
     @Test fun scheduleChangeCalendarAcceptsOnlyCurrentOrFutureWeekdays() {
@@ -631,7 +651,7 @@ class QuietNativeScreenTest {
         add()
         compose.onNodeWithText("Title").performTextInput("Choose tone")
         pickSuggestedTime()
-        compose.onNodeWithText("How it alerts").performScrollTo().performClick()
+        compose.onNodeWithText("Alert").performScrollTo().performClick()
         compose.onNodeWithText("Ringing notification").performClick()
         compose.onNodeWithText("Sound & vibration").performScrollTo().performClick()
         compose.onNodeWithText("Import audio file").performScrollTo().performClick()

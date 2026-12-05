@@ -871,7 +871,8 @@ internal fun DailyRhythmApp(openOccurrence: String? = null, amoledBlack: Boolean
             },
             inlineTitle = route.draftTitle,
             inlineTime = route.draftTime?.let(LocalTime::parse),
-            now = { now.atZone(localZone) })
+            now = { Instant.now().atZone(localZone) },
+            previewNow = now.atZone(localZone))
     }
 
     val destructiveId = delete ?: archive

@@ -315,6 +315,7 @@ internal fun ReminderTimePicker(
     initial: LocalTime, onDismiss: () -> Unit, onAnytime: () -> Unit,
     day: LocalDate? = null, rollElapsed: Boolean = false, onChangeDay: (() -> Unit)? = null,
     alarmActive: Boolean = false, onAlarm: () -> Unit = {},
+    now: () -> ZonedDateTime = ZonedDateTime::now,
     onTime: (LocalTime) -> Unit
 ) {
     val is24Hour = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
@@ -380,7 +381,7 @@ internal fun ReminderTimePicker(
                 HorizontalDivider()
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (selected != null) Text(clockLabel(selected), style = MaterialTheme.typography.headlineMedium)
-                    val previewDay = if (rollElapsed && selected != null) oneTimeDateFor(day, selected, ZonedDateTime.now()) else day
+                    val previewDay = if (rollElapsed && selected != null) oneTimeDateFor(day, selected, now()) else day
                     Text(dayLabel(previewDay), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
