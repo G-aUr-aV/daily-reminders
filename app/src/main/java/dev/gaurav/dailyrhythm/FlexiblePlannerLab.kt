@@ -220,12 +220,11 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
     val activity = remember(revision, selectedHistory, localZone) {
         QuietPresentation.reminderActivity(live.events, selectedHistory, localZone).groupBy { it.first.id }
     }
-    val historyRows = remember(revision, selectedHistory, localToday) {
-        planner.occurrences(selectedHistory).filter {
-            it.state in setOf(HistoryState.DONE, HistoryState.LATE, HistoryState.SKIPPED) ||
-                selectedHistory < localToday && it.scheduled && !it.version.legacyUnknownSchedule
-        }
-            .associateBy { it.id }
+    val historyRows = remember(revision, selectedHistory, localToday, activity) {
+        planner.occurrences(selectedHistory).filter { row ->
+            row.state in setOf(HistoryState.DONE, HistoryState.LATE, HistoryState.SKIPPED) ||
+                row.scheduled && (row.id in activity || selectedHistory < localToday && !row.version.legacyUnknownSchedule)
+        }.associateBy { it.id }
     }
     val manager = remember { context.getSystemService(android.app.NotificationManager::class.java) }
     val notificationsAllowed = remember(revision) { NotificationManagerCompat.from(context).areNotificationsEnabled() }

@@ -159,9 +159,12 @@ class LibraryManagementJourneyTest {
         } catch (failure: Throwable) {
             throw AssertionError("Library management failed at '$step': ${failure.message}", failure)
         } finally {
-            val cleanup = FlexiblePlanner(preferences) { today }
-            fixtures.forEach(cleanup::delete)
-            preferences.put("reminder.order.v1", originalOrder)
+            if (fixtures.isNotEmpty()) {
+                val state = FlexiblePlanner(preferences) { today }.state
+                val reportIds = fixtures.map { FlexiblePlanner.identity(it, yesterday) }
+                preferences.savePlan(state.copy(items = state.items - fixtures, reports = state.reports - reportIds))
+                preferences.put("reminder.order.v1", originalOrder)
+            }
         }
     }
 }

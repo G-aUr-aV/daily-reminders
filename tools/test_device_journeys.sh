@@ -54,6 +54,9 @@ if "$upgrade_ok"; then
     run_device_test redesign-journeys 5 -e class dev.gaurav.dailyrhythm.RedesignJourneysTest -e redesignJourneys true || journeys_ok=false
     run_device_test library-management 1 -e class dev.gaurav.dailyrhythm.LibraryManagementJourneyTest -e libraryManagement true || journeys_ok=false
 fi
+if [[ $(adb shell getprop ro.build.version.sdk | tr -d '\r') == 35 ]]; then
+    run_device_test calendar-preservation 1 -e class dev.gaurav.dailyrhythm.CalendarPreservationTest -e calendarPreservation true || journeys_ok=false
+fi
 run_device_test foreground 1 -e class dev.gaurav.dailyrhythm.ForegroundReminderTest || journeys_ok=false
 if [[ $screen_timeout == null ]]; then
     adb shell settings delete system screen_off_timeout
