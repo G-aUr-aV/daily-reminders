@@ -9,12 +9,29 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-internal enum class Appearance(val label: String) {
-    SYSTEM("System"), LIGHT("Light"), DARK("Dark");
+internal enum class Appearance(val label: String, val description: String) {
+    SYSTEM("Follow system", "Use device appearance"),
+    LIGHT("Light", "Paper and iris"),
+    DARK("Dark", "Dusk and lilac"),
+    PURE_BLACK("Pure black", "Black background");
+
+    fun save(storage: AtomicKeyValue) {
+        if (this == read(storage)) return
+        storage.putAll(mapOf(
+            KEY to (if (this == PURE_BLACK) DARK else this).name,
+            AMOLED_KEY to (this == PURE_BLACK).toString()
+        ))
+    }
 
     companion object {
         const val KEY = "theme.mode"
-        fun read(storage: KeyValue) = entries.firstOrNull { it.name == storage.get(KEY) } ?: SYSTEM
+        const val AMOLED_KEY = "theme.amoled"
+
+        fun read(storage: KeyValue): Appearance = when (storage.get(KEY)) {
+            LIGHT.name -> LIGHT
+            DARK.name -> if (storage.get(AMOLED_KEY) == "true") PURE_BLACK else DARK
+            else -> SYSTEM
+        }
     }
 }
 
@@ -36,20 +53,27 @@ private val Paper = lightColorScheme(
 )
 
 private val Dusk = darkColorScheme(
-    primary = Color(0xFFB4BEFE), onPrimary = Color(0xFF24254F),
-    primaryContainer = Color(0xFF38385F), onPrimaryContainer = Color(0xFFE5E5FF),
+    primary = Color(0xFFC6BBFF), onPrimary = Color(0xFF191634),
+    primaryContainer = Color(0xFF413568), onPrimaryContainer = Color(0xFFF1E9FF),
     secondary = Color(0xFFECB6D3), onSecondary = Color(0xFF49283F),
     secondaryContainer = Color(0xFF51354B), onSecondaryContainer = Color(0xFFFFE1F0),
     tertiary = Color(0xFFF5C09C), onTertiary = Color(0xFF492F20),
     tertiaryContainer = Color(0xFF523B2E), onTertiaryContainer = Color(0xFFFFE4D3),
-    background = Color(0xFF191929), onBackground = Color(0xFFF1EEFF),
-    surface = Color(0xFF191929), onSurface = Color(0xFFF1EEFF),
-    surfaceVariant = Color(0xFF343349), onSurfaceVariant = Color(0xFFC0BFD5),
-    surfaceContainerLowest = Color(0xFF13131E), surfaceContainerLow = Color(0xFF232337),
-    surfaceContainer = Color(0xFF29293D), surfaceContainerHigh = Color(0xFF323247),
-    surfaceContainerHighest = Color(0xFF3B3B51), outline = Color(0xFF9694AA),
-    outlineVariant = Color(0xFF49495E), inverseSurface = Color(0xFFE7E5F8),
-    inverseOnSurface = Color(0xFF302F43), inversePrimary = Color(0xFF4952C8)
+    background = Color(0xFF201E2A), onBackground = Color(0xFFF4EFF9),
+    surface = Color(0xFF201E2A), onSurface = Color(0xFFF4EFF9),
+    surfaceVariant = Color(0xFF353142), onSurfaceVariant = Color(0xFFCBC4D4),
+    surfaceContainerLowest = Color(0xFF191722), surfaceContainerLow = Color(0xFF292635),
+    surfaceContainer = Color(0xFF302C3C), surfaceContainerHigh = Color(0xFF393447),
+    surfaceContainerHighest = Color(0xFF413B4F), outline = Color(0xFF9E94AB),
+    outlineVariant = Color(0xFF4D475C), inverseSurface = Color(0xFFF4EFF9),
+    inverseOnSurface = Color(0xFF302B3F), inversePrimary = Color(0xFF5143B4)
+)
+
+private val PureBlack = Dusk.copy(
+    background = Color.Black, surface = Color.Black, surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color(0xFF101010), surfaceContainer = Color(0xFF201E2A),
+    surfaceContainerHigh = Color(0xFF302B3D), surfaceContainerHighest = Color(0xFF373142),
+    outlineVariant = Color(0xFF433E4D)
 )
 
 private val AgendaType = Typography(
@@ -63,7 +87,7 @@ private val AgendaType = Typography(
 @Composable
 internal fun AgendaTheme(dark: Boolean = isSystemInDarkTheme(), pureBlack: Boolean = false, content: @Composable () -> Unit) {
     val colors = when {
-        dark && pureBlack -> Dusk.copy(background = Color.Black, surface = Color.Black, surfaceContainerLowest = Color.Black)
+        dark && pureBlack -> PureBlack
         dark -> Dusk
         else -> Paper
     }

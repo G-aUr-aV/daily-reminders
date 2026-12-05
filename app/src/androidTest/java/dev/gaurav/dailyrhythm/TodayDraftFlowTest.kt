@@ -1,6 +1,7 @@
 package dev.gaurav.dailyrhythm
 
 import android.accessibilityservice.AccessibilityService
+import android.os.SystemClock
 import android.text.format.DateFormat
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -26,7 +27,6 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
-import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -49,14 +49,17 @@ class TodayDraftFlowTest {
         val inlineTime = LocalTime.of(17, 30)
         val is24Hour = DateFormat.is24HourFormat(context)
         val clock = DateTimeFormatter.ofPattern(if (is24Hour) "HH:mm" else "h:mm a")
-        val suffix = UUID.randomUUID().toString().take(6)
-        val editorTitle = "Return library books $suffix"
-        val inlineTitle = "Pick up the parcel $suffix"
-        val previous = "Pack a bag $suffix"
         var step = "open Today"
         fun planner() = FlexiblePlanner(Preferences(context)) { today }
+        val existingTitles = planner().occurrences(tomorrow).filter { it.scheduled }.map { it.title }.toSet()
+        fun fixtureTitle(title: String) =
+            generateSequence(1) { it + 1 }.map { if (it == 1) title else "$title ($it)" }
+                .first { it !in existingTitles }
+        val editorTitle = fixtureTitle("Return the library books")
+        val inlineTitle = fixtureTitle("Pick up the parcel")
+        val previous = fixtureTitle("Pack a bag")
         fun capture(label: String) {
-            assertTrue("Could not capture $label", device.takeScreenshot(File(directory, "$label.png")))
+            device.captureSettledScreenshot(directory, label)
         }
         val existing = LiveReminders(context).createPlanned(
             PlanVersion(tomorrow, previous, rule = RepeatRule(RepeatKind.ONCE, oneDate = tomorrow)),
@@ -146,7 +149,7 @@ class TodayDraftFlowTest {
 
                 step = "cancel draft without writing"
                 click(add)
-                replaceText("Reminder title", "Cancel draft $suffix")
+                replaceText("Reminder title", "Cancel draft")
                 click(hasText("Cancel"), scroll = true)
                 await(add)
                 assertEquals(before, planner().state.items)
@@ -175,7 +178,7 @@ class TodayDraftFlowTest {
                 step = "exercise Keep editing and Discard after changing the title"
                 click(more, scroll = true)
                 await(dateAndTime)
-                val unsavedTitle = "Uncommitted change $suffix"
+                val unsavedTitle = "Uncommitted change"
                 replaceText("Title", unsavedTitle)
                 backTo(discardDialog)
                 click(hasText("Keep editing"))
@@ -213,4 +216,11 @@ class TodayDraftFlowTest {
             }
         }
     }
+}
+
+internal fun UiDevice.captureSettledScreenshot(directory: File, name: String) {
+    // A Compose assertion can see the next destination before its transition reaches the display.
+    SystemClock.sleep(400)
+    waitForIdle(1_000)
+    assertTrue("Could not capture $name", takeScreenshot(File(directory, "$name.png")))
 }

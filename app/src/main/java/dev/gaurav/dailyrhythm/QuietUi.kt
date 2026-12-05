@@ -1,6 +1,7 @@
 package dev.gaurav.dailyrhythm
 
 import android.text.format.DateFormat
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -9,6 +10,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -119,37 +121,79 @@ internal val LocalActiveAlarmTitle = compositionLocalOf<String?> { null }
     }
 }
 
-@Composable internal fun RitualReading(content:RitualDay,date:LocalDate,onBack:()->Unit,onRound:(Int)->Boolean,
-                                      alarmActive:Boolean,onAlarm:()->Unit) {
-    var saving by remember {mutableStateOf(false)}
-    var error by remember {mutableStateOf<String?>(null)}
-    fun save(delta:Int) {
-        if(saving) return
-        saving=true
-        if(!onRound(delta)) error="Couldn't save. Your previous progress is still here." else error=null
-        saving=false
+@Composable
+internal fun RitualReading(content: RitualDay, date: LocalDate, time: LocalTime?,
+                           onBack: () -> Unit, onRound: (Int) -> Boolean,
+                           alarmActive: Boolean, onAlarm: () -> Unit) {
+    var settings by rememberSaveable { mutableStateOf(false) }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    val complete = content.rounds >= content.target
+    val colors = MaterialTheme.colorScheme
+    fun save(delta: Int) {
+        error = if (onRound(delta)) null else "Couldn't save. Your previous progress is still here."
     }
-    QuietRoute("Ritual",onBack,alarmActive,onAlarm,footer={
-        Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            error?.let {Text(it,color=MaterialTheme.colorScheme.error)}
-            if(content.rounds < content.target) Button(onClick={save(1)},enabled=!saving,modifier=Modifier.fillMaxWidth().heightIn(min=56.dp)) {
-                Text("I read this round · ${content.rounds+1} of ${content.target}")
-            } else Button(onClick=onBack,modifier=Modifier.fillMaxWidth().heightIn(min=56.dp)) {Text("Back to day")}
-            if(content.rounds>0) TextButton(onClick={save(-1)},enabled=!saving,modifier=Modifier.fillMaxWidth()) {Text("Undo one round")}
+    if (settings) {
+        val closeSettings = { settings = false }
+        BackHandler(onBack = closeSettings)
+        QuietRoute("Reading ritual", closeSettings, alarmActive, onAlarm, largeHeader = true,
+            supporting = content.title, footer = {
+                Button(onClick = closeSettings, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text("Back to reading")
+                }
+            }) {
+            ReadingSetting("Passage", content.lines.joinToString("\n\n"))
+            ReadingSetting("Rounds", content.target.toString())
         }
-    }) {
-        Text(dayLabel(date),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        QuietHeading(content.title)
-        Text(if(content.rounds>=content.target) "${content.rounds} of ${content.target} rounds recorded" else "Round ${content.rounds+1} of ${content.target}",style=MaterialTheme.typography.titleMedium)
-        LinearProgressIndicator(progress={content.rounds.toFloat()/content.target},modifier=Modifier.fillMaxWidth().semantics {contentDescription="${content.rounds} of ${content.target} rounds recorded"})
-        SelectionContainer {Column(verticalArrangement=Arrangement.spacedBy(28.dp),modifier=Modifier.padding(vertical=12.dp)) {
-            content.lines.forEachIndexed { index,line ->
-                Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text((index+1).toString().padStart(2,'0'),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
-                    Text(line,style=MaterialTheme.typography.headlineSmall)
+        return
+    }
+    QuietRoute(if (complete) "Reading complete" else "Reading ritual", onBack, alarmActive, onAlarm,
+        largeHeader = true, supporting = if (complete) null else "${clockLabel(time)} · ${dayLabel(date)}", footer = {
+            error?.let { Text(it, color = colors.error) }
+            if (content.rounds > 0) TextButton(onClick = { save(-1) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Undo one round")
+            }
+            Button(onClick = { if (complete) onBack() else save(1) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(if (complete) "Back to Today" else "I read this round")
+            }
+        }) {
+        if (complete) {
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = colors.primaryContainer) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(content.title, style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                    Text("${content.rounds} of ${content.target} rounds", style = MaterialTheme.typography.titleLarge)
+                    Text("${dayLabel(date)} · Done", color = colors.onSurfaceVariant)
                 }
             }
-        }}
+        } else {
+            HorizontalDivider(color = colors.outlineVariant)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(content.title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
+                Text("Round ${content.rounds + 1} of ${content.target}",
+                    style = MaterialTheme.typography.titleMedium, color = colors.primary)
+                LinearProgressIndicator(progress = { content.rounds.toFloat() / content.target },
+                    modifier = Modifier.fillMaxWidth().semantics {
+                        contentDescription = "${content.rounds} of ${content.target} rounds recorded"
+                    })
+            }
+            SelectionContainer {
+                Column(verticalArrangement = Arrangement.spacedBy(28.dp), modifier = Modifier.padding(vertical = 12.dp)) {
+                    content.lines.forEach { line -> Text(line, style = MaterialTheme.typography.headlineMedium) }
+                }
+            }
+            TextButton(onClick = { settings = true }) { Text("Reading settings") }
+        }
+    }
+}
+
+@Composable
+private fun ReadingSetting(label: String, value: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Text(value, Modifier.padding(14.dp), style = MaterialTheme.typography.bodyLarge)
+        }
     }
 }
 

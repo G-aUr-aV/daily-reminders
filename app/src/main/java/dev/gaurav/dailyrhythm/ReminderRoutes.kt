@@ -9,11 +9,18 @@ import kotlinx.serialization.Serializable
 @Serializable internal object RemindersRoute
 @Serializable internal object HistoryRoute
 @Serializable internal object SettingsRoute
+@Serializable internal data class SettingsCategoryRoute(val category: SettingsCategory)
+@Serializable internal enum class SettingsCategory(val title: String) {
+    APPEARANCE("Appearance"),
+    ALERTS("Alerts & sounds"),
+    SCHEDULE("Schedule & calendar"),
+    BACKUP("Data & backup")
+}
 @Serializable internal data class EditReminderRoute(
     val item: String?, val date: String, val sample: String? = null,
     val draftTitle: String? = null, val draftTime: String? = null, val draftAnytime: Boolean = false
 )
-@Serializable internal data class RitualRoute(val occurrence: String)
+@Serializable internal data class RitualRoute(val occurrence: String, val day: String? = null)
 
 internal fun NavHostController.showTab(index: Int) {
     val options: androidx.navigation.NavOptionsBuilder.() -> Unit = {

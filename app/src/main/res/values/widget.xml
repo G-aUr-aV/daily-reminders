@@ -1,7 +1,10 @@
 <resources>
-    <color name="widget_surface">#F7F5FC</color>
-    <color name="widget_ink">#191C2B</color>
-    <color name="widget_accent">@color/system_accent</color>
+    <color name="widget_surface">#FBF9F6</color>
+    <color name="widget_ink">#262338</color>
+    <color name="widget_accent">#5143B4</color>
+    <color name="widget_muted">#605E70</color>
+    <color name="widget_divider">#DAD6E0</color>
+    <string name="widget_today">Today</string>
     <string name="widget_mark_done">Mark done</string>
     <string name="widget_add_reminder">Add reminder</string>
     <string name="widget_description">Today’s reminders and routine completion</string>

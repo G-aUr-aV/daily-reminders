@@ -81,7 +81,9 @@ class DailyRemindersWidget : AppWidgetProvider() {
         }
         val timeFormat = DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a")
         ids.forEach { widget ->
-            val height = manager.getAppWidgetOptions(widget).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 150)
+            val options = manager.getAppWidgetOptions(widget)
+            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 150)
+            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 240)
             val layout = RemoteViews(context.packageName, R.layout.reminder_widget)
             val agenda = rows.getOrDefault(emptyList())
             val done = agenda.count { it.state == HistoryState.DONE || it.state == HistoryState.LATE }
@@ -92,8 +94,8 @@ class DailyRemindersWidget : AppWidgetProvider() {
                 PendingIntent.FLAG_IMMUTABLE)
             val add = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java)
                 .setAction(OPEN_CREATOR).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
-            layout.setTextViewText(R.id.widget_header, "${shortDate(today)} · $done/${agenda.size} done")
-            layout.setOnClickPendingIntent(R.id.widget_header, open)
+            layout.setTextViewText(R.id.widget_header, "${shortDate(today)} · $done of ${agenda.size} completed")
+            layout.setOnClickPendingIntent(R.id.widget_open_today, open)
             layout.setOnClickPendingIntent(R.id.widget_add, add)
             layout.removeAllViews(R.id.widget_rows)
             visible.forEach { row ->
@@ -109,12 +111,13 @@ class DailyRemindersWidget : AppWidgetProvider() {
                 child.setOnClickPendingIntent(R.id.widget_open_row,
                     PendingIntent.getActivity(context, 0, openRow, PendingIntent.FLAG_IMMUTABLE))
                 val routine = row.version.kind == ItemKind.ROUTINE
-                child.setViewVisibility(R.id.widget_done, if (routine) View.VISIBLE else View.INVISIBLE)
+                child.setViewVisibility(R.id.widget_done, if (routine) View.VISIBLE else View.GONE)
                 if (routine) {
                     val action = Intent(context, DailyRemindersWidget::class.java).setAction(MARK_DONE)
                         .setData(Uri.Builder().scheme("dailyrhythm").authority("widget").appendPath(row.id).build())
                         .putExtra(ITEM, row.id)
                     child.setContentDescription(R.id.widget_done, "Mark ${row.title} done")
+                    child.setTextViewText(R.id.widget_done, if (width >= 240) "✓  Done" else "✓")
                     child.setOnClickPendingIntent(R.id.widget_done,
                         PendingIntent.getBroadcast(context, 0, action, PendingIntent.FLAG_IMMUTABLE))
                 }

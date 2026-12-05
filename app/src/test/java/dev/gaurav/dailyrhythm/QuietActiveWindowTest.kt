@@ -138,12 +138,12 @@ class QuietActiveWindowTest {
     }
     @Test fun readingMountedBeforeSessionKeepsRoundsThroughStopAndRecreation() {
         compose.onNodeWithText("Morning ritual").performScrollTo().performClick();compose.onNodeWithText("Open ritual").performClick()
-        compose.onNodeWithText("I read this round · 1 of 3").performClick()
+        compose.onNodeWithText("I read this round").performClick()
         startSession();shot("active-ritual")
         openControls();touchTop(compose.onNodeWithText("Close"));compose.activityRule.scenario.recreate()
-        compose.onNodeWithText("I read this round · 2 of 3").assertIsDisplayed()
+        compose.onNodeWithText("Round 2 of 3").assertIsDisplayed()
         openControls();val stop=compose.onNodeWithText("Stop alarm");stop.performScrollTo();shot("active-controls-ritual");touchTop(stop)
-        touchTop(compose.onNodeWithText("Close"));compose.onNodeWithText("I read this round · 2 of 3").assertIsDisplayed()
+        touchTop(compose.onNodeWithText("Close"));compose.onNodeWithText("Round 2 of 3").assertIsDisplayed()
         compose.runOnIdle {val p=FlexiblePlanner(Preferences(compose.activity)){LocalDate.now()};assertEquals(1,p.state.rituals.getValue(FlexiblePlanner.identity(FlexiblePlanner.AFFIRMATIONS,LocalDate.now())).rounds);assertEquals(Outcome.UNLOGGED,p.entry(alert.id).outcome)}
     }
 }

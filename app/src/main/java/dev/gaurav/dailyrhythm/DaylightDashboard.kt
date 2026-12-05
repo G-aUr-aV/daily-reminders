@@ -104,9 +104,36 @@ internal fun AgendaDock(tab: Int, onCreate: (() -> Unit)?, onSelect: (Int) -> Un
 
 @Composable
 internal fun AgendaMasthead(tab: Int, date: LocalDate, today: LocalDate, onDate: () -> Unit,
-                           onSettings: () -> Unit, onExport: (() -> Unit)?, dayType: (@Composable () -> Unit)? = null) {
+                           onSettings: () -> Unit, onExport: (() -> Unit)?, onReorder: (() -> Unit)? = null,
+                           dayType: (@Composable () -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
-    val skyButtonColors = ButtonDefaults.textButtonColors(contentColor = if (tab == 0) colors.onBackground else colors.onPrimaryContainer)
+    val skyButtonColors = ButtonDefaults.textButtonColors(contentColor = colors.onBackground)
+    if (tab != 0) {
+        val stackActions = LocalDensity.current.fontScale >= 1.35f
+        val action = onReorder ?: onExport
+        val label = if (tab == 1) "Reorder" else "Export"
+        Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (tab == 1) "Schedules" else "History", Modifier.weight(1f).semantics { heading() },
+                    style = if (stackActions) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge,
+                    color = colors.onBackground)
+                if (!stackActions && action != null) TextButton(onClick = action) { Text(label) }
+                IconButton(onClick = onSettings, modifier = Modifier.semantics { contentDescription = "Settings" }) {
+                    ReminderIcon(ReminderGlyph.SETTINGS, Modifier.size(20.dp))
+                }
+            }
+            if (stackActions && action != null) TextButton(onClick = action) { Text(label) }
+            if (tab == 2) {
+                TextButton(onClick = onDate, contentPadding = PaddingValues(horizontal = 2.dp),
+                    modifier = Modifier.semantics { contentDescription = "Choose date · ${dayLabel(date)}" }) {
+                    Text(dayLabel(date), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge)
+                    Spacer(Modifier.width(4.dp))
+                    ReminderIcon(ReminderGlyph.EXPAND, Modifier.size(16.dp))
+                }
+            }
+        }
+        return
+    }
     val title = when {
         tab != 0 || date == today -> tabLabels[tab]
         date == today.plusDays(1) -> "Tomorrow"

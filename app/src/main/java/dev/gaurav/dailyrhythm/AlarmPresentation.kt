@@ -19,8 +19,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -31,7 +29,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.Dialog
@@ -128,7 +125,8 @@ internal class AlarmPanel(private val context: Context, private val session: Str
     fun Content() {
         display?.let { data ->
             key(data.token, data.canComplete) {
-                AlarmScreen(data, onAction = ::perform, onSnooze = ::snooze)
+                AlarmScreen(data, onAction = ::perform, onSnooze = ::snooze,
+                    pureBlack = Appearance.read(preferences) == Appearance.PURE_BLACK)
             }
         }
     }
@@ -202,11 +200,10 @@ internal fun ForegroundAlarmOverlay() {
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
                 dismissOnClickOutside = false, securePolicy = SecureFlagPolicy.SecureOn)) {
             val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-            val light = MaterialTheme.colorScheme.background.luminance() > .5f
             SideEffect {
                 if (window != null) WindowCompat.getInsetsController(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = light
-                    isAppearanceLightNavigationBars = light
+                    isAppearanceLightStatusBars = false
+                    isAppearanceLightNavigationBars = false
                 }
             }
             panel.Content()
@@ -243,22 +240,14 @@ class AlarmActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_SECURE)
-        val preferences = Preferences(this)
         setContent {
-            val saved = remember { Appearance.read(preferences) }
-            val dark = locked || when (saved) {
-                Appearance.DARK -> true
-                Appearance.LIGHT -> false
-                Appearance.SYSTEM -> isSystemInDarkTheme()
-            }
-            val pureBlack = remember { preferences.get("theme.amoled") == "true" }
             SideEffect {
                 WindowCompat.getInsetsController(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = !dark
-                    isAppearanceLightNavigationBars = !dark
+                    isAppearanceLightStatusBars = false
+                    isAppearanceLightNavigationBars = false
                 }
             }
-            AgendaTheme(dark = dark, pureBlack = pureBlack) { panel?.Content() }
+            panel?.Content()
         }
     }
 

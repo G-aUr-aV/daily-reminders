@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -25,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
@@ -36,6 +38,8 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
 
 internal fun shortDate(date: LocalDate) = date.format(DateTimeFormatter.ofPattern("EEE, d MMM"))
 
@@ -218,42 +222,46 @@ private fun TodayAgendaRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun HabitWeekSheet(end: LocalDate, rows: List<PlannedOccurrence>, now: Instant, zone: ZoneId, onDismiss: () -> Unit) {
-    val groups = remember(rows) {
-        rows.groupBy { it.itemId }.values.sortedBy { it.first().title.lowercase() }
-    }
-    var item by rememberSaveable { mutableStateOf<String?>(null) }
-    var choose by remember { mutableStateOf(false) }
-    val selected = groups.firstOrNull { it.first().itemId == item } ?: groups.firstOrNull()
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            QuietHeading("7-day summary", "${shortDate(end.minusDays(6))} – ${shortDate(end)}")
-            if (selected == null) {
-                Text("No reminders were planned in this period.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                if (groups.size == 1) {
-                    Text(selected.first().title, style = MaterialTheme.typography.titleMedium)
-                } else Box {
-                    EditorButton("Reminder", selected.first().title, Modifier.fillMaxWidth(), showChevron = true) { choose = true }
-                    DropdownMenu(choose, onDismissRequest = { choose = false }) {
-                        groups.forEach { group ->
-                            val first = group.first()
-                            DropdownMenuItem(text = { Text(first.title) }, onClick = { item = first.itemId; choose = false })
-                        }
+internal fun HistoryWeekDetail(
+    end: LocalDate, rows: List<PlannedOccurrence>, scopeLabel: String,
+    selected: LocalDate, now: Instant, zone: ZoneId, alarmActive: Boolean, onAlarm: () -> Unit,
+    onSelect: (LocalDate) -> Unit, onViewRecords: () -> Unit, onBack: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val byDate = remember(rows) { rows.groupBy { it.date } }
+    val summary = habitWeek(rows, now, zone)
+    val selectedDay = selected.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
+    QuietRoute("This week", onBack, alarmActive, onAlarm, largeHeader = true,
+        supporting = "${historyWeekRange(end)} · $scopeLabel", footer = {
+            Button(onClick = onViewRecords, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text("View $selectedDay’s records")
+            }
+        }) {
+        Text("${summary.done} of ${summary.planned} completed", style = MaterialTheme.typography.headlineMedium)
+        Column {
+            (6L downTo 0L).forEach { offset ->
+                val date = end.minusDays(offset)
+                val counts = habitWeek(byDate[date].orEmpty(), now, zone)
+                val color = if (date == selected) colors.primaryContainer else colors.background
+                Surface(color = color, shape = MaterialTheme.shapes.medium) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                        .selectable(selected = date == selected, onClick = { onSelect(date) }, role = Role.RadioButton)
+                        .semantics {
+                            contentDescription = "${dayLabel(date)}, ${counts.done} of ${counts.planned} completed"
+                        }.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault()), Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium)
+                        Text("${counts.done} of ${counts.planned}", style = MaterialTheme.typography.labelLarge)
                     }
                 }
-                val summary = habitWeek(selected, now, zone)
-                Text("${summary.done} of ${summary.planned} done", style = MaterialTheme.typography.headlineMedium)
-                LinearProgressIndicator(progress = { summary.done.toFloat() / summary.planned }, modifier = Modifier.fillMaxWidth())
-                Column {
-                    LabeledRow("Skipped", summary.skipped.toString())
-                    LabeledRow("No record", summary.unrecorded.toString())
-                    if (summary.pending > 0) LabeledRow("Still open", summary.pending.toString())
-                }
             }
+        }
+        Column {
+            LabeledRow("Skipped", summary.skipped.toString())
+            LabeledRow("No record", summary.unrecorded.toString())
+            if (summary.pending > 0) LabeledRow("Still open", summary.pending.toString())
         }
     }
 }

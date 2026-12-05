@@ -49,6 +49,7 @@ class QuietNativeScreenTest {
         RuntimeEnvironment.setQualifiers("w411dp-h891dp-night-mdpi")
         compose.activityRule.scenario.recreate()
         compose.onNodeWithContentDescription("Settings").performClick()
+        compose.onNodeWithText("Appearance").performClick()
         fun select(label: String) {
             compose.onNodeWithText(label).performScrollTo().performClick().assertIsSelected()
         }
@@ -59,9 +60,28 @@ class QuietNativeScreenTest {
             assertTrue(androidx.core.view.WindowCompat.getInsetsController(
                 compose.activity.window, compose.activity.window.decorView).isAppearanceLightStatusBars)
         }
-        compose.onNodeWithText("Dark").performScrollTo().performClick().assertIsSelected()
-        select("System")
+        select("Dark")
+        select("Pure black")
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Pure black").assertIsSelected()
+        compose.runOnIdle { assertEquals(Appearance.PURE_BLACK, Appearance.read(Preferences(compose.activity))) }
+        select("Follow system")
         compose.runOnIdle { assertEquals(Appearance.SYSTEM, Appearance.read(Preferences(compose.activity))) }
+    }
+
+    @Test fun legacyPureBlackFollowsTheDeviceUntilAnotherAppearanceIsSelected() {
+        val preferences = Preferences(compose.activity)
+        compose.runOnIdle {
+            preferences.putAll(mapOf(Appearance.KEY to "SYSTEM", Appearance.AMOLED_KEY to "true"))
+        }
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithContentDescription("Settings").performClick()
+        compose.onNodeWithText("Appearance").performClick()
+        val system = compose.onNodeWithText("Follow system")
+        system.assertIsSelected().performClick()
+        compose.runOnIdle { assertEquals("true", preferences.get(Appearance.AMOLED_KEY)) }
+        compose.onNodeWithText("Dark").performClick().assertIsSelected()
+        compose.runOnIdle { assertEquals("false", preferences.get(Appearance.AMOLED_KEY)) }
     }
 
     private fun add() {
@@ -328,7 +348,7 @@ class QuietNativeScreenTest {
 
         val rootNode = compose.onRoot().fetchSemanticsNode()
         val root = (rootNode.root as ViewRootForTest).view
-        val record = compose.onNodeWithText("I read this round · 1 of 2").assertIsDisplayed()
+        val record = compose.onNodeWithText("I read this round").assertIsDisplayed()
         val before = record.fetchSemanticsNode().boundsInRoot.bottom
         val gestureHeight = 40
         compose.runOnIdle {
@@ -445,9 +465,22 @@ class QuietNativeScreenTest {
         tab("History")
         compose.onNodeWithText("1 of 1 completed").assertIsDisplayed()
         shot("history-week-light")
-        compose.onNodeWithText("7-day summary").performClick()
-        compose.onNodeWithText("1 of 1 done").assertIsDisplayed()
+        compose.onNodeWithText("This week").performClick()
+        compose.onNodeWithText("1 of 1 completed").assertIsDisplayed()
         shot("060-seven-day-history")
+        val weekday = LocalDate.now().dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())
+        val viewRecords = compose.onNodeWithText("View $weekday’s records")
+        viewRecords.performClick()
+        compose.onNodeWithText("Day total").assertIsDisplayed()
+        compose.onNodeWithText("Take a walk").assertIsDisplayed()
+        compose.onNodeWithText("Back to week").performClick()
+        viewRecords.assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Export").performClick()
+        compose.onNodeWithText("Export history").assertIsDisplayed()
+        compose.onNodeWithText("Choose location").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("This week").assertIsDisplayed()
     }
     @Test fun reminderSheetExpandsAndEditingCanDeleteWithoutLosingHistory() {
         RuntimeEnvironment.setQualifiers("w411dp-h891dp-night-mdpi")
@@ -566,6 +599,14 @@ class QuietNativeScreenTest {
         compose.activityRule.scenario.recreate()
         assertTrue(ordered())
         tab("Reminders")
+        assertFalse(ordered())
+        compose.onNodeWithText("Reorder").performClick()
+        compose.onNodeWithText("Reorder reminders").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Move Bravo up").performClick()
+        assertTrue(ordered())
+        compose.onNodeWithText("Done").performClick()
+        assertTrue(ordered())
+        compose.onNodeWithContentDescription("Move Bravo up").assertDoesNotExist()
         val tile = compose.onNodeWithText("Bravo")
         tile.performTouchInput { swipeRight() }
         compose.onNodeWithText("Archive reminder?").assertDoesNotExist()
@@ -585,12 +626,17 @@ class QuietNativeScreenTest {
         compose.onNodeWithText("Archive").performClick()
         compose.onNodeWithText("Archive").performClick()
         tile.assertDoesNotExist()
-        compose.onNodeWithText("Archived").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Filter reminders").performClick()
+        compose.onNodeWithText("Archived").performClick()
+        compose.onNodeWithText("Reorder").assertDoesNotExist()
         tile.assertIsDisplayed()
         tile.performClick()
         compose.onNodeWithText("Manage reminder").performClick()
         compose.onNodeWithText("Archived reminder").assertIsDisplayed()
         compose.onNodeWithText("Restore reminder").performClick()
+        tile.assertDoesNotExist()
+        compose.onNodeWithText("No archived reminders").assertIsDisplayed()
+        compose.onNodeWithText("Clear filter").performClick()
         tile.assertIsDisplayed()
     }
 
@@ -621,7 +667,8 @@ class QuietNativeScreenTest {
         val weekendInGrid = initial.withDayOfMonth(1).with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY))
 
         compose.onNodeWithContentDescription("Settings").performClick()
-        compose.onNodeWithText("Change day types for dates").performScrollTo().performClick()
+        compose.onNodeWithText("Schedule & calendar").performClick()
+        compose.onNodeWithText("Day-type overrides").performScrollTo().performClick()
         compose.onNodeWithContentDescription(dayLabel(initial)).assertIsSelected()
         compose.onNodeWithContentDescription(dayLabel(weekendInGrid)).assertIsNotEnabled()
         compose.onNodeWithText("Type date").performClick()
@@ -634,11 +681,16 @@ class QuietNativeScreenTest {
         choose.assertIsNotEnabled()
         input.performTextReplacement(initial.toString())
         choose.assertIsEnabled().performClick()
-        compose.onNodeWithText("Change day types").assertIsDisplayed()
+        compose.onNodeWithText("Day-type override").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Schedule & calendar").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Settings").assertIsDisplayed()
     }
 
     @Test fun lockScreenAlarmNameSwitchWritesThePrivacySetting() {
         compose.onNodeWithContentDescription("Settings").performClick()
+        compose.onNodeWithText("Alerts & sounds").performClick()
         val switch = compose.onNodeWithText("Show alarm names on lock screen")
         switch.performScrollTo().assertIsOn().performClick()
         switch.assertIsOff()

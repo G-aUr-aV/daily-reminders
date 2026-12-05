@@ -47,6 +47,7 @@ screen_timeout=$(adb shell settings get system screen_off_timeout)
 adb shell settings put system screen_off_timeout 600000
 if "$upgrade_ok"; then
     run_device_test today-draft -e class dev.gaurav.dailyrhythm.TodayDraftFlowTest -e agendaScenario true || journeys_ok=false
+    run_device_test redesign-journeys -e class dev.gaurav.dailyrhythm.RedesignJourneysTest -e redesignJourneys true || journeys_ok=false
 fi
 run_device_test foreground -e class dev.gaurav.dailyrhythm.ForegroundReminderTest || journeys_ok=false
 if [[ $screen_timeout == null ]]; then
