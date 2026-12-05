@@ -127,6 +127,7 @@ class QuietActiveWindowTest {
     }
     @Test fun editorMountedBeforeSessionKeepsDraftThroughSnoozeAndRecreation() {
         compose.onNodeWithContentDescription("Add reminder").performClick()
+        compose.onNodeWithText("More options").performScrollTo().performClick()
         compose.onNodeWithText("Title").performTextInput("Draft retained during alarm")
         startSession();shot("active-editor")
         openControls();touchTop(compose.onNodeWithText("Close"))

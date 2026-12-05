@@ -19,19 +19,19 @@ internal enum class Appearance(val label: String) {
 }
 
 private val Paper = lightColorScheme(
-    primary = Color(0xFF4C55E0), onPrimary = Color.White,
-    primaryContainer = Color(0xFFE5E4FF), onPrimaryContainer = Color(0xFF37347D),
+    primary = Color(0xFF5143B4), onPrimary = Color.White,
+    primaryContainer = Color(0xFFEDE9FA), onPrimaryContainer = Color(0xFF5143B4),
     secondary = Color(0xFF8E466E), onSecondary = Color.White,
     secondaryContainer = Color(0xFFFBE2EF), onSecondaryContainer = Color(0xFF57203D),
     tertiary = Color(0xFF875038), onTertiary = Color.White,
     tertiaryContainer = Color(0xFFFFE3CF), onTertiaryContainer = Color(0xFF59331D),
-    background = Color(0xFFF7F5FC), onBackground = Color(0xFF191C2B),
-    surface = Color(0xFFF7F5FC), onSurface = Color(0xFF191C2B),
-    surfaceVariant = Color(0xFFEBE8F5), onSurfaceVariant = Color(0xFF4E5066),
-    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFDFCFF),
-    surfaceContainer = Color(0xFFF1EEF9), surfaceContainerHigh = Color(0xFFEAE7F5),
+    background = Color(0xFFFBF9F6), onBackground = Color(0xFF262338),
+    surface = Color(0xFFFBF9F6), onSurface = Color(0xFF262338),
+    surfaceVariant = Color(0xFFF4EFF9), onSurfaceVariant = Color(0xFF605E70),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFFFFFF),
+    surfaceContainer = Color(0xFFF4EFF9), surfaceContainerHigh = Color(0xFFEDE9FA),
     surfaceContainerHighest = Color(0xFFE3DFEF), outline = Color(0xFF79788D),
-    outlineVariant = Color(0xFFD9D5E7), inverseSurface = Color(0xFF2E2D48),
+    outlineVariant = Color(0xFFDAD6E0), inverseSurface = Color(0xFF2E2D48),
     inverseOnSurface = Color(0xFFF7F5FF), inversePrimary = Color(0xFFBEC5FF)
 )
 

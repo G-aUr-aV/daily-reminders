@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -59,7 +60,8 @@ internal fun ReminderIcon(glyph: ReminderGlyph, modifier: Modifier = Modifier) {
 /** A full-height route with fixed navigation and actions around the scrollable content. */
 @Composable internal fun QuietRoute(
     title: String, onBack: () -> Unit, alarmActive: Boolean, onAlarm: () -> Unit,
-    footer: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit
+    footer: (@Composable () -> Unit)? = null, largeHeader: Boolean = false,
+    supporting: String? = null, content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val safeInsets = WindowInsets.safeDrawing.union(WindowInsets.safeGestures.only(WindowInsetsSides.Bottom))
@@ -68,15 +70,25 @@ internal fun ReminderIcon(glyph: ReminderGlyph, modifier: Modifier = Modifier) {
             Row(routeWidth.heightIn(min = 56.dp).padding(start = 6.dp, end = 16.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 IconButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = "Back" }) { ReminderIcon(ReminderGlyph.BACK) }
-                Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+                if (!largeHeader) {
+                    Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+                }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            if (!largeHeader) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             if (alarmActive) AlertAccess(onAlarm)
-            Column(routeWidth.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+            val sides = if (largeHeader) 24.dp else 16.dp
+            Column(routeWidth.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = sides, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(if (largeHeader) 20.dp else 12.dp)) {
+                if (largeHeader) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(title, Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.headlineLarge.copy(fontSize = 36.sp, lineHeight = 44.sp))
+                    supporting?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+                content()
+            }
             if (footer != null) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Column(routeWidth.padding(horizontal = 16.dp, vertical = 12.dp)) { footer() }
+                if (!largeHeader) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(routeWidth.padding(horizontal = sides, vertical = 12.dp)) { footer() }
             }
         }
     }

@@ -211,12 +211,13 @@ internal fun EditorPanel(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 internal fun EditorOption(
-    label: String, value: String? = null, expanded: Boolean? = null, enabled: Boolean = true, onClick: () -> Unit
+    label: String, value: String? = null, expanded: Boolean? = null, enabled: Boolean = true, horizontalPadding: androidx.compose.ui.unit.Dp = 14.dp,
+    onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 52.dp)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-        .padding(horizontal = 14.dp, vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
+        .padding(horizontal = horizontalPadding, vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
         val valueWidth = maxWidth * .48f
         val stacked = maxWidth < 265.dp || LocalDensity.current.fontScale > 1.35f
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,

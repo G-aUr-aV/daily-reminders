@@ -64,7 +64,10 @@ class QuietNativeScreenTest {
         compose.runOnIdle { assertEquals(Appearance.SYSTEM, Appearance.read(Preferences(compose.activity))) }
     }
 
-    private fun add() = compose.onNodeWithContentDescription("Add reminder").performClick()
+    private fun add() {
+        tab("Reminders")
+        compose.onNodeWithContentDescription("Add reminder").performClick()
+    }
     private fun tab(label: String) = compose.onNode(hasText(label) and hasClickAction()).performClick()
     private fun pickSuggestedTime() {
         compose.onNodeWithText("Time").performClick()
@@ -131,6 +134,8 @@ class QuietNativeScreenTest {
         compose.onNodeWithText("Create reminder").performClick()
         compose.onNodeWithText("Reminder added").assertIsDisplayed()
 
+        tab("History")
+        compose.onNodeWithText("Reminder added").assertDoesNotExist()
         tab("Reminders")
         compose.onNodeWithText("Reminder added").assertDoesNotExist()
         compose.onNodeWithText("Review notes").performClick()
@@ -181,12 +186,42 @@ class QuietNativeScreenTest {
         }
         // The new reminder may roll over to tomorrow if this test runs just before midnight.
         if (before.toLocalDate() == LocalDate.now()) {
-            compose.onNodeWithText("1 reminder left").assertIsDisplayed()
+            tab("Today")
+            compose.onNodeWithText("0 of 1 completed").assertIsDisplayed()
             compose.onNodeWithContentDescription("Mark Call the studio done").performClick()
-            compose.onNodeWithText("All done").assertIsDisplayed()
             compose.onNodeWithText("1 of 1 completed").assertIsDisplayed()
-            compose.onNodeWithText("Undo").performClick()
-            compose.onNodeWithText("1 reminder left").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Undo completion of Call the studio").performClick()
+            compose.onNodeWithText("0 of 1 completed").assertIsDisplayed()
+        }
+    }
+
+    @Test fun elapsedInlineTimeCarriesTomorrowIntoEditorAndSavesThere() {
+        val today = LocalDate.now()
+        val tomorrow = today.plusDays(1)
+        compose.runOnIdle {
+            android.provider.Settings.System.putString(compose.activity.contentResolver,
+                android.provider.Settings.System.TIME_12_24, "24")
+        }
+        compose.onNodeWithContentDescription("Add reminder").performClick()
+        compose.onNodeWithText("Reminder title").performTextInput("Return the library books")
+        compose.onNodeWithText("Choose time", substring = true).performScrollTo().performClick()
+        compose.onNodeWithText("Hour").performTextReplacement("00")
+        compose.onNodeWithText("Minute").performTextReplacement("00")
+        compose.onNodeWithText("Set time").performClick()
+        compose.onNodeWithText("Tomorrow,", substring = true).assertExists()
+        compose.onNodeWithText("More options").performScrollTo().performClick()
+        compose.onNodeWithText(dayLabel(tomorrow)).assertExists()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Tomorrow,", substring = true).assertExists()
+        compose.onNodeWithText("More options").performScrollTo().performClick()
+        compose.onNodeWithText("Create reminder").performClick()
+        compose.runOnIdle {
+            val planner = FlexiblePlanner(Preferences(compose.activity)) { today }
+            val version = planner.state.items.values.single().versions.single()
+            assertEquals(tomorrow, version.rule.oneDate)
+            assertEquals(LocalTime.MIDNIGHT, version.time)
+            assertTrue(planner.occurrences(today).none { it.scheduled })
+            assertEquals("Return the library books", planner.occurrences(tomorrow).single { it.scheduled }.title)
         }
     }
 
@@ -372,7 +407,6 @@ class QuietNativeScreenTest {
         compose.onNodeWithContentDescription("Mark Water the plants done").assertIsDisplayed()
         compose.onNodeWithText("Not reported").assertDoesNotExist()
         shot("060-today-dark")
-        compose.onNodeWithText("Logged (1)").performClick()
         compose.onAllNodesWithText("Wake up").assertCountEquals(1)
         tab("History")
         compose.onNodeWithText("Wake up").assertIsDisplayed()
@@ -388,7 +422,7 @@ class QuietNativeScreenTest {
         }
         compose.activityRule.scenario.recreate()
         compose.onNodeWithContentDescription("Mark Take a walk done").performClick()
-        compose.onNodeWithText("Logged (1)").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Undo completion of Take a walk").assertIsDisplayed()
         compose.runOnIdle {
             val entry = FlexiblePlanner(Preferences(compose.activity)) { LocalDate.now() }.entry(id)
             assertNotNull(entry.loggedAt)
@@ -423,7 +457,6 @@ class QuietNativeScreenTest {
         shot("040-reminder-sheet-expanded")
         compose.onNodeWithText("Mark done").performClick()
         compose.onNodeWithText("Marked done").assertIsDisplayed()
-        compose.onNodeWithText("Logged (1)").performClick()
         compose.onNodeWithText("Wake up").performClick()
         compose.onNodeWithText("Undo completion").assertIsDisplayed()
         compose.onNodeWithText("Edit reminder").performClick()
@@ -493,7 +526,7 @@ class QuietNativeScreenTest {
             planner.create(PlanVersion(day, "Bravo", time = LocalTime.of(9, 0)))
         }
         compose.activityRule.scenario.recreate()
-        compose.onNodeWithText("Reorder").performClick()
+        compose.onNodeWithText("Order").performClick()
         val alpha = compose.onNodeWithText("Alpha")
         val bravo = compose.onNodeWithText("Bravo")
         fun ordered() = bravo.fetchSemanticsNode().positionInRoot.y < alpha.fetchSemanticsNode().positionInRoot.y

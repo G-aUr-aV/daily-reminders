@@ -14,9 +14,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZonedDateTime
 import java.time.format.TextStyle
 import java.util.Locale
 
@@ -25,25 +27,30 @@ import java.util.Locale
 internal fun ReminderEditorScreen(
     initial: PlanVersion?, editing: Boolean, newDay: LocalDate, initialReminder: GentleConfig, bridge: LiveReminders, alarmActive: Boolean,
     onAlarm: () -> Unit, onDismiss: () -> Unit, onArchive: (() -> Unit)?, onDelete: (() -> Unit)?, onRestore: (() -> Unit)?,
-    onAndroidSound: (() -> Unit)?, onSave: (PlanVersion, GentleConfig) -> Unit
+    onAndroidSound: (() -> Unit)?, onSave: (PlanVersion, GentleConfig, Boolean) -> Unit,
+    inlineTitle: String? = null, inlineTime: LocalTime? = null, now: () -> ZonedDateTime = ZonedDateTime::now
 ) {
-    val today = LocalDate.now()
+    val localNow = now()
+    val today = localNow.toLocalDate()
+    val fromInline = inlineTitle != null
+    val startingTitle = inlineTitle ?: initial?.title.orEmpty()
+    val startingTime = (inlineTime ?: initial?.time)?.toString().orEmpty()
     val initialRepeat = initial?.rule?.kind ?: RepeatKind.ONCE
-    val initialDate = (initial?.from?.coerceAtLeast(today) ?: newDay).toString()
-    val initialOnce = (initial?.rule?.oneDate ?: newDay).toString()
+    val initialDate = rememberSaveable { (initial?.from?.coerceAtLeast(today) ?: newDay).toString() }
+    val initialOnce = rememberSaveable { (initial?.rule?.oneDate ?: newDay).toString() }
     val initialWeekdays = initial?.rule?.weekdays?.sortedBy { it.value }?.joinToString(",") { it.value.toString() }.orEmpty()
     val initialMonths = (initial?.rule?.monthDays?.sorted()?.map(Int::toString).orEmpty() +
         if (initial?.rule?.lastDay == true) listOf("last") else emptyList()).joinToString(",")
     val initialContent = initial?.content?.joinToString("\n").orEmpty()
     val initialTarget = (initial?.target ?: 1).toString()
-    var title by rememberSaveable { mutableStateOf(initial?.title.orEmpty()) }
+    var title by rememberSaveable { mutableStateOf(startingTitle) }
     var note by rememberSaveable { mutableStateOf(initial?.note.orEmpty()) }
     var category by rememberSaveable { mutableStateOf(initial?.category) }
     var checklist by rememberSaveable { mutableStateOf(initial?.checklist.orEmpty().joinToString("\n")) }
     var checklistOpen by rememberSaveable { mutableStateOf(initial?.checklist?.isNotEmpty() == true) }
     var kind by rememberSaveable { mutableStateOf(initial?.kind ?: ItemKind.ROUTINE) }
     var repeat by rememberSaveable { mutableStateOf(initialRepeat) }
-    var time by rememberSaveable { mutableStateOf(initial?.time?.toString().orEmpty()) }
+    var time by rememberSaveable { mutableStateOf(startingTime) }
     var effective by rememberSaveable { mutableStateOf(initialDate) }
     var oneDate by rememberSaveable { mutableStateOf(initialOnce) }
     var weekdays by rememberSaveable { mutableStateOf(initialWeekdays) }
@@ -70,9 +77,9 @@ internal fun ReminderEditorScreen(
         focus.clearFocus()
         keyboard?.hide()
     }
-    val dirty = title != initial?.title.orEmpty() || note != initial?.note.orEmpty() ||
+    val dirty = title != startingTitle || note != initial?.note.orEmpty() ||
         kind != (initial?.kind ?: ItemKind.ROUTINE) || repeat != initialRepeat ||
-        time != initial?.time?.toString().orEmpty() || effective != initialDate || oneDate != initialOnce ||
+        time != startingTime || effective != initialDate || oneDate != initialOnce ||
         weekdays != initialWeekdays || monthly != initialMonths || missing != initial?.rule?.missing ||
         category != initial?.category || checklist != initial?.checklist.orEmpty().joinToString("\n") ||
         content != initialContent || target != initialTarget || reminder != initialReminder || duration != (initial?.durationMinutes ?: 15)
@@ -80,24 +87,28 @@ internal fun ReminderEditorScreen(
     fun save() {
         try {
             require(title.isNotBlank()) { "Give the reminder a title." }
+            val saveNow = ZonedDateTime.now()
+            val chosenTime = time.takeIf(String::isNotBlank)?.let(LocalTime::parse)
+            val requestedDay = if (repeat == RepeatKind.ONCE) LocalDate.parse(oneDate) else null
+            val saveDay = requestedDay?.let { if (editing) it else oneTimeDateFor(it, chosenTime, saveNow) }
             val days = weekdays.split(',').mapNotNull(String::toIntOrNull).map(DayOfWeek::of).toSet()
             val dates = monthly.split(',').filter(String::isNotBlank)
             val rule = when (repeat) {
                 RepeatKind.WEEKDAYS -> RepeatRule(repeat, weekdays = days)
                 RepeatKind.MONTHLY -> RepeatRule(repeat, monthDays = dates.mapNotNull(String::toIntOrNull).toSet(), lastDay = "last" in dates, missing = missing)
-                RepeatKind.ONCE -> RepeatRule(repeat, oneDate = LocalDate.parse(oneDate))
+                RepeatKind.ONCE -> RepeatRule(repeat, oneDate = saveDay)
                 else -> RepeatRule(repeat)
             }
-            val from = if (!editing && rule.kind == RepeatKind.ONCE) requireNotNull(rule.oneDate) else LocalDate.parse(effective)
-            require(from >= LocalDate.now()) { "Choose today or a future start date." }
-            val version = PlanVersion(from, title.trim(), note.trim(), kind, time.takeIf(String::isNotBlank)?.let(LocalTime::parse), rule,
+            val from = if (!editing && saveDay != null) saveDay else LocalDate.parse(effective)
+            require(from >= saveNow.toLocalDate()) { "Choose today or a future start date." }
+            val version = PlanVersion(from, title.trim(), note.trim(), kind, chosenTime, rule,
                 archived = initial?.archived ?: false, content = if (kind == ItemKind.RITUAL) content.lines().filter(String::isNotBlank) else emptyList(),
                 target = if (kind == ItemKind.RITUAL) target.toIntOrNull()?.takeIf { it in 1..10 }
                     ?: throw IllegalArgumentException("Choose 1 to 10 rounds.") else 1,
                 gentleEnabled = initial?.gentleEnabled ?: false, durationMinutes = duration, category = category,
                 checklist = if (kind == ItemKind.ROUTINE) checklist.lines().map(String::trim).filter(String::isNotEmpty) else emptyList())
             ReminderDraft.validate(version, reminder)
-            onSave(version, reminder)
+            onSave(version, reminder, saveDay != requestedDay)
         } catch (e: IllegalArgumentException) {
             error = e.message ?: "Check the reminder details."
         } catch (_: Exception) {
@@ -113,25 +124,29 @@ internal fun ReminderEditorScreen(
     androidx.activity.compose.BackHandler(enabled = dirty) { discard = true }
     fun chooseTime(chosen: LocalTime) {
         time = chosen.toString()
-        if (!editing && repeat == RepeatKind.ONCE && LocalDate.parse(oneDate) == today && chosen <= LocalTime.now()) {
-            oneDate = today.plusDays(1).toString()
+        if (!editing && repeat == RepeatKind.ONCE) {
+            oneDate = oneTimeDateFor(LocalDate.parse(oneDate), chosen, ZonedDateTime.now()).toString()
         }
         error = null
     }
     val chosenTime = time.takeIf(String::isNotBlank)?.let(LocalTime::parse)
-    val date = if (repeat == RepeatKind.ONCE) LocalDate.parse(oneDate) else null
-    QuietRoute(if (!editing) "New reminder" else "Edit reminder", { if (dirty) discard = true else onDismiss() },
-        alarmActive, onAlarm, footer = {
+    val requestedDay = if (repeat == RepeatKind.ONCE) LocalDate.parse(oneDate) else null
+    val date = requestedDay?.let {
+        if (editing) it else oneTimeDateFor(it, chosenTime, localNow)
+    }
+    val scheduleDay = date ?: LocalDate.parse(effective)
+    if (!fromInline || !timePicker) QuietRoute(if (!editing) "New reminder" else "Edit reminder", { if (dirty) discard = true else onDismiss() },
+        alarmActive, onAlarm, largeHeader = fromInline, footer = {
             error?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 8.dp)
                     .semantics { liveRegion = LiveRegionMode.Polite })
             }
             val colors = MaterialTheme.colorScheme
-            Button(onClick = ::save, enabled = !importingSound, shape = RoundedCornerShape(16.dp),
+            Button(onClick = { closeKeyboard(); save() }, enabled = !importingSound, shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 colors = if (editing) ButtonDefaults.buttonColors(containerColor = colors.tertiary,
                     contentColor = colors.onTertiary) else ButtonDefaults.buttonColors()) {
-                if (!importingSound) {
+                if (!importingSound && !fromInline) {
                     ReminderIcon(if (editing) ReminderGlyph.COMPLETE else ReminderGlyph.ADD, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                 }
@@ -145,16 +160,21 @@ internal fun ReminderEditorScreen(
         val colors = MaterialTheme.colorScheme
         OutlinedTextField(title, { title = it.take(128); error = null }, label = { Text("Title") },
             placeholder = { Text("e.g. Take a walk", style = MaterialTheme.typography.bodyLarge) },
-            singleLine = true, shape = RoundedCornerShape(16.dp), textStyle = MaterialTheme.typography.titleLarge,
-            colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = colors.surfaceContainerLowest,
-                unfocusedContainerColor = colors.surfaceContainerLowest, unfocusedBorderColor = colors.outlineVariant),
+            singleLine = !fromInline, maxLines = if (fromInline) 4 else 1,
+            shape = RoundedCornerShape(16.dp), textStyle = MaterialTheme.typography.titleLarge,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = if (fromInline) colors.background else colors.surfaceContainerLowest,
+                unfocusedContainerColor = if (fromInline) colors.background else colors.surfaceContainerLowest,
+                unfocusedBorderColor = if (fromInline) androidx.compose.ui.graphics.Color.Transparent else colors.outlineVariant),
             modifier = Modifier.fillMaxWidth())
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            EditorTimeCard(chosenTime, date?.takeIf { chosenTime != null && it != today }, reminder.enabled) {
+            if (fromInline) HorizontalDivider()
+            EditorTimeCard(chosenTime, if (fromInline) scheduleDay else date?.takeIf { chosenTime != null && it != today },
+                reminder.enabled, showDate = fromInline) {
                 closeKeyboard()
                 timePicker = true
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!fromInline) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!editing && date == today) {
                     SuggestionChip(onClick = {
                         val targetTime = java.time.ZonedDateTime.now().plusMinutes(30)
@@ -171,7 +191,32 @@ internal fun ReminderEditorScreen(
                 }
             }
         }
-        EditorGroup("Schedule", framed = false) {
+        if (fromInline) {
+            Column {
+                EditorOption("Repeat", repeatLabel(repeat), horizontalPadding = 0.dp) { closeKeyboard(); repeatMenu = true }
+                HorizontalDivider()
+                EditorOption("Alert", EditorAlert.from(reminder).label, horizontalPadding = 0.dp) { closeKeyboard(); alertMenu = true }
+                if (reminder.enabled && reminder.ringing) {
+                    HorizontalDivider()
+                    EditorOption("Sound & vibration", enabled = !importingSound, horizontalPadding = 0.dp) {
+                        closeKeyboard(); sound = true
+                    }
+                }
+                HorizontalDivider()
+                EditorOption("Checklist & notes", expanded = checklistOpen, horizontalPadding = 0.dp) {
+                    checklistOpen = !checklistOpen
+                }
+                if (checklistOpen) {
+                    if (kind == ItemKind.ROUTINE) OutlinedTextField(checklist, { checklist = it.take(2420) },
+                        label = { Text("Checklist steps") }, supportingText = { Text("One step per line") },
+                        modifier = Modifier.fillMaxWidth(), minLines = 2)
+                    OutlinedTextField(note, { note = it.take(1024) }, label = { Text("Notes") }, modifier = Modifier.fillMaxWidth())
+                }
+                HorizontalDivider()
+                EditorOption("More settings", expanded = more, horizontalPadding = 0.dp) { more = !more }
+                HorizontalDivider()
+            }
+        } else EditorGroup("Schedule", framed = false) {
             EditorPanel {
                 EditorOption("Repeat", repeatLabel(repeat)) { closeKeyboard(); repeatMenu = true }
                 if (date != null) {
@@ -182,6 +227,8 @@ internal fun ReminderEditorScreen(
                     }
                 }
             }
+        }
+        Column {
             if (repeat == RepeatKind.WEEKDAYS) {
                 val chosen = weekdays.split(',').mapNotNull(String::toIntOrNull).toSet()
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -211,9 +258,8 @@ internal fun ReminderEditorScreen(
                     }
                 }
             }
-
         }
-        EditorGroup("Alert", framed = false) {
+        if (!fromInline) EditorGroup("Alert", framed = false) {
             EditorPanel {
                 EditorOption("How it alerts", EditorAlert.from(reminder).label) { closeKeyboard(); alertMenu = true }
                 if (reminder.enabled && reminder.ringing) {
@@ -222,7 +268,7 @@ internal fun ReminderEditorScreen(
                 }
             }
         }
-        EditorPanel {
+        if (!fromInline) EditorPanel {
             if (kind == ItemKind.ROUTINE) {
                 EditorOption(if (checklistOpen) "Hide checklist" else "Checklist", expanded = checklistOpen) {
                     checklistOpen = !checklistOpen
@@ -260,7 +306,7 @@ internal fun ReminderEditorScreen(
                 }
                 onAndroidSound?.let { LabeledRow("Notification sound", onClick = it) }
             }
-            OutlinedTextField(note, { note = it.take(1024) }, label = { Text("Notes") }, modifier = Modifier.fillMaxWidth())
+            if (!fromInline) OutlinedTextField(note, { note = it.take(1024) }, label = { Text("Notes") }, modifier = Modifier.fillMaxWidth())
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Reading ritual", Modifier.weight(1f))
                 Switch(kind == ItemKind.RITUAL, onCheckedChange = { kind = if (it) ItemKind.RITUAL else ItemKind.ROUTINE },
@@ -290,6 +336,7 @@ internal fun ReminderEditorScreen(
             }
             alertMenu = false
             error = null
+            if (fromInline && reminder.enabled && chosenTime == null) timePicker = true
         })
     if (sound && reminder.enabled && reminder.ringing) {
         ReminderDialog("Alarm sound", onDismiss = { if (!importingSound) sound = false }, footer = {
@@ -309,6 +356,17 @@ internal fun ReminderEditorScreen(
     if (timePicker) ReminderTimePicker(
         initial = time.takeIf(String::isNotBlank)?.let(LocalTime::parse) ?: LocalTime.now().plusMinutes(5),
         onDismiss = { timePicker = false },
+        day = (requestedDay ?: scheduleDay).takeIf { fromInline },
+        rollElapsed = fromInline && repeat == RepeatKind.ONCE,
+        onChangeDay = if (fromInline) ({
+            closeKeyboard()
+            pickDay(scheduleDay, isSelectable = { it >= today }, unavailableMessage = "Choose today or a future date.") { day ->
+                if (date != null) oneDate = day.toString() else effective = day.toString()
+                error = null
+            }
+        }) else null,
+        alarmActive = alarmActive,
+        onAlarm = onAlarm,
         onAnytime = { reminder = reminder.copy(enabled = false); time = ""; error = null; timePicker = false },
         onTime = { chosen ->
             chooseTime(chosen)
@@ -327,21 +385,26 @@ private val TimePresets = listOf(
 )
 
 @Composable
-private fun EditorTimeCard(time: LocalTime?, date: LocalDate?, alertEnabled: Boolean, onClick: () -> Unit) {
+private fun EditorTimeCard(time: LocalTime?, date: LocalDate?, alertEnabled: Boolean, showDate: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-        color = colors.surfaceContainerLow, border = BorderStroke(1.dp, colors.outlineVariant)) {
+        color = if (showDate) colors.primaryContainer else colors.surfaceContainerLow,
+        contentColor = colors.onSurface, border = if (showDate) null else BorderStroke(1.dp, colors.outlineVariant)) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp).heightIn(min = 54.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Time", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                Text(if (showDate) "Date and time" else "Time", style = MaterialTheme.typography.labelLarge,
+                    color = if (showDate) colors.primary else colors.onSurfaceVariant)
                 Text(if (time != null) clockLabel(time) else if (alertEnabled) "Choose time" else "Anytime",
-                    style = MaterialTheme.typography.headlineMedium)
+                    style = if (showDate) MaterialTheme.typography.headlineMedium.copy(fontSize = 36.sp, lineHeight = 44.sp)
+                        else MaterialTheme.typography.headlineMedium)
                 date?.let {
-                    Text("Scheduled for ${shortDate(it)}", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    Text(if (showDate) dayLabel(it) else "Scheduled for ${shortDate(it)}", style = MaterialTheme.typography.bodyMedium,
+                        color = if (showDate) colors.primary else colors.onSurfaceVariant)
                 }
             }
-            Surface(Modifier.size(42.dp), shape = CircleShape, color = colors.secondaryContainer,
+            if (showDate) ReminderIcon(ReminderGlyph.NEXT, Modifier.size(20.dp))
+            else Surface(Modifier.size(42.dp), shape = CircleShape, color = colors.secondaryContainer,
                 contentColor = colors.onSecondaryContainer) {
                 Box(contentAlignment = Alignment.Center) { ReminderIcon(ReminderGlyph.ALARM) }
             }

@@ -11,7 +11,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -24,11 +23,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 
 /** The top of the page follows the local day. The AMOLED canvas stays black. */
 @Composable
-internal fun DaylightBackdrop(hour: Int, content: @Composable () -> Unit) {
+internal fun DaylightBackdrop(hour: Int, panorama: Boolean = false, content: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val paper = colors.background
     val dark = paper.luminance() < .3f
@@ -48,7 +48,7 @@ internal fun DaylightBackdrop(hour: Int, content: @Composable () -> Unit) {
         val lavender = skyGlow(west, 0f, .72f)
         val rose = skyGlow(east, 1.04f, .52f)
         onDrawBehind {
-            if (paper != Color.Black) {
+            if (!panorama && paper != Color.Black) {
                 drawRect(lavender)
                 drawRect(rose)
             }
@@ -57,41 +57,42 @@ internal fun DaylightBackdrop(hour: Int, content: @Composable () -> Unit) {
 }
 
 private val tabLabels = listOf("Today", "Reminders", "History")
-private val tabIcons = listOf(R.drawable.ic_agenda_sun, R.drawable.ic_reminder_list, R.drawable.ic_reminder_history)
+private val tabIcons = listOf(R.drawable.ic_reminder_alarm, R.drawable.ic_reminder_list, R.drawable.ic_reminder_history)
 
 @Composable
 internal fun AgendaDock(tab: Int, onCreate: (() -> Unit)?, onSelect: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val largeText = LocalDensity.current.fontScale >= 1.35f
-    val sideMargin = if (largeText) 4.dp else 12.dp
-    Column(Modifier.fillMaxWidth().windowInsetsPadding(
-        WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
-    ).padding(start = sideMargin, end = sideMargin, bottom = 6.dp, top = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    if (keyboardVisible && tab == 0) return
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         if (onCreate != null) {
-            Button(onClick = onCreate, modifier = Modifier.widthIn(max = 490.dp).fillMaxWidth()
-                .padding(horizontal = 4.dp).heightIn(min = 48.dp)
+            Button(onClick = onCreate, shape = RoundedCornerShape(16.dp), modifier = Modifier.widthIn(max = 490.dp)
+                .fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 20.dp).heightIn(min = 50.dp)
                 .semantics { contentDescription = "Add reminder" }) {
-                ReminderIcon(ReminderGlyph.ADD)
+                ReminderIcon(ReminderGlyph.ADD, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("Add reminder")
             }
         }
-        Surface(shape = RoundedCornerShape(26.dp), color = colors.surfaceContainerLow,
-            border = BorderStroke(1.dp, colors.outlineVariant), shadowElevation = 2.dp) {
-            Row(Modifier.widthIn(max = 500.dp).fillMaxWidth().selectableGroup().padding(5.dp),
+        HorizontalDivider(color = colors.outlineVariant)
+        Surface(color = colors.surfaceContainerLow) {
+            Row(Modifier.widthIn(max = 680.dp).fillMaxWidth().selectableGroup()
+                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
                 horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 tabLabels.forEachIndexed { index, label ->
                     val selected = index == tab
-                    // Give the longest label enough room when Android scales text to 200%.
                     val weight = if (largeText) when (index) { 0 -> .76f; 1 -> 1.31f; else -> .93f } else 1f
-                    Column(Modifier.weight(weight).clip(RoundedCornerShape(21.dp))
-                        .background(if (selected) colors.primaryContainer else Color.Transparent)
+                    Column(Modifier.weight(weight)
                         .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(index) })
-                        .heightIn(min = 52.dp).padding(horizontal = 2.dp, vertical = 5.dp),
+                        .heightIn(min = 60.dp).padding(horizontal = 2.dp, vertical = 5.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        val ink = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
-                        Icon(painterResource(tabIcons[index]), null, Modifier.size(20.dp), tint = ink)
+                        val ink = if (selected) colors.primary else colors.onSurfaceVariant
+                        Box(Modifier.width(48.dp).height(24.dp)
+                            .background(if (selected) colors.primaryContainer else Color.Transparent, CircleShape),
+                            contentAlignment = Alignment.Center) {
+                            Icon(painterResource(tabIcons[index]), null, Modifier.size(17.dp), tint = ink)
+                        }
                         Text(label, style = MaterialTheme.typography.labelMedium, color = ink,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
@@ -105,7 +106,7 @@ internal fun AgendaDock(tab: Int, onCreate: (() -> Unit)?, onSelect: (Int) -> Un
 internal fun AgendaMasthead(tab: Int, date: LocalDate, today: LocalDate, onDate: () -> Unit,
                            onSettings: () -> Unit, onExport: (() -> Unit)?, dayType: (@Composable () -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
-    val skyButtonColors = ButtonDefaults.textButtonColors(contentColor = colors.onPrimaryContainer)
+    val skyButtonColors = ButtonDefaults.textButtonColors(contentColor = if (tab == 0) colors.onBackground else colors.onPrimaryContainer)
     val title = when {
         tab != 0 || date == today -> tabLabels[tab]
         date == today.plusDays(1) -> "Tomorrow"
@@ -113,7 +114,15 @@ internal fun AgendaMasthead(tab: Int, date: LocalDate, today: LocalDate, onDate:
         else -> "Day plan"
     }
     val largeText = LocalDensity.current.fontScale >= 1.35f
-    Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp)) {
+    val modifier = if (tab == 0) {
+        val sky = when {
+            colors.background == Color.Black -> Color.Black
+            colors.background.luminance() < .35f -> Color(0xFF202038)
+            else -> Color(0xFFF4F0FF)
+        }
+        Modifier.background(sky).padding(horizontal = 24.dp)
+    } else Modifier
+    Column(Modifier.fillMaxWidth().then(modifier).padding(top = 6.dp, bottom = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (tab == 1) {
                 Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
@@ -127,7 +136,11 @@ internal fun AgendaMasthead(tab: Int, date: LocalDate, today: LocalDate, onDate:
                     }
                 }
             }
-            Surface(onClick = onSettings, shape = CircleShape, color = colors.surfaceContainerLow,
+            if (tab == 0) {
+                IconButton(onClick = onSettings, modifier = Modifier.semantics { contentDescription = "Settings" }) {
+                    ReminderIcon(ReminderGlyph.SETTINGS, Modifier.size(20.dp))
+                }
+            } else Surface(onClick = onSettings, shape = CircleShape, color = colors.surfaceContainerLow,
                 border = BorderStroke(1.dp, colors.outlineVariant),
                 modifier = Modifier.size(48.dp).semantics { contentDescription = "Settings" }) {
                 Box(contentAlignment = Alignment.Center) { ReminderIcon(ReminderGlyph.SETTINGS) }
@@ -137,7 +150,8 @@ internal fun AgendaMasthead(tab: Int, date: LocalDate, today: LocalDate, onDate:
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(title, Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.headlineLarge, color = colors.onBackground)
+                    style = if (tab == 0 && !largeText) MaterialTheme.typography.headlineLarge.copy(fontSize = 51.sp, lineHeight = 58.sp)
+                    else MaterialTheme.typography.headlineLarge, color = colors.onBackground)
                 if (!largeText) dayType?.invoke()
                 if (onExport != null && !largeText) TextButton(onClick = onExport, colors = skyButtonColors) { Text("Export") }
             }

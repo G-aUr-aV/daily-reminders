@@ -1,7 +1,14 @@
 package dev.gaurav.dailyrhythm
 
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
+import java.time.ZonedDateTime
+
+internal fun oneTimeDateFor(date: LocalDate, time: LocalTime?, now: ZonedDateTime): LocalDate {
+    val earliest = date.coerceAtLeast(now.toLocalDate())
+    return if (time != null && !earliest.atTime(time).atZone(now.zone).isAfter(now)) earliest.plusDays(1) else earliest
+}
 
 internal object ReminderDraft {
     fun validate(version:PlanVersion,config:GentleConfig) {

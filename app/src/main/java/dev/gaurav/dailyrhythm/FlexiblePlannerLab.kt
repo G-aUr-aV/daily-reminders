@@ -10,6 +10,7 @@ import android.provider.Settings
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -143,6 +144,26 @@ internal fun DailyRhythmApp(openOccurrence: String? = null, amoledBlack: Boolean
     var historyFilter by rememberSaveable { mutableStateOf(ReminderFilter.ALL) }
     var reorderToday by rememberSaveable(date) { mutableStateOf(false) }
     var showWeek by rememberSaveable { mutableStateOf(false) }
+    var inlineDay by rememberSaveable { mutableStateOf<String?>(null) }
+    var inlineScheduleDay by rememberSaveable { mutableStateOf<String?>(null) }
+    var inlineTitle by rememberSaveable { mutableStateOf("") }
+    var inlineTime by rememberSaveable { mutableStateOf<String?>(null) }
+    var inlineAnytime by rememberSaveable { mutableStateOf(false) }
+    var inlinePicker by rememberSaveable { mutableStateOf(false) }
+    var inlineError by rememberSaveable { mutableStateOf<String?>(null) }
+    var addedItem by rememberSaveable { mutableStateOf<String?>(null) }
+    var addedDay by rememberSaveable { mutableStateOf<String?>(null) }
+
+    fun clearInline() {
+        inlineDay = null
+        inlineScheduleDay = null
+        inlineTitle = ""
+        inlineTime = null
+        inlineAnytime = false
+        inlinePicker = false
+        inlineError = null
+    }
+
     fun markDone(id: String): Boolean {
         val logged = Entry(Outcome.DONE, loggedAt = Instant.now())
         if (!mutate { planner.report(id, logged) }) return false
@@ -276,6 +297,37 @@ internal fun DailyRhythmApp(openOccurrence: String? = null, amoledBlack: Boolean
         onAmoledChange?.invoke(preferences.get("theme.amoled") == "true")
         CalendarSync.publishSoon(context)
     }
+    fun saveReminder(version: PlanVersion, reminder: GentleConfig, itemId: String?, fromInline: Boolean,
+                     dateChanged: Boolean, close: () -> Unit) {
+        val result = bridge.savePlanned(version, reminder, itemId, enableFirstAlert = true)
+        if (fromInline) clearInline()
+        close()
+        revision++
+        val refreshed = runCatching { planner.refresh() }.isSuccess
+        val calendarPublished = runCatching { CalendarSync.publishSoon(context) }.isSuccess
+        if (!calendarPublished) notice = "Saved. Calendar sync needs attention; review Settings."
+        val blocking = reminder.enabled && (!notificationsAllowed || reminder.precise && !exactAllowed || !legacyStore.remindersEnabled)
+        if (reminder.enabled && !notificationsAllowed && legacyStore.remindersEnabled) allowNotifications()
+        val confirmation = when {
+            blocking -> ReminderSaveNotice.NEEDS_SETUP
+            result.warning != null -> ReminderSaveNotice.CHECK_ALERTS
+            itemId == null -> ReminderSaveNotice.CREATED
+            else -> ReminderSaveNotice.UPDATED
+        }
+        val next = if (fromInline && refreshed) {
+            planner.nextDates(result.id, version.from, count = 1).firstOrNull()
+        } else null
+        if (next != null) {
+            dateString = next.takeUnless { it == LocalDate.now() }?.toString()
+            addedItem = result.id
+            addedDay = next.toString()
+        }
+        if (next == null || confirmation != ReminderSaveNotice.CREATED || dateChanged) {
+            nav.currentBackStackEntry?.let {
+                saveFeedback = ReminderSaveFeedback(it.id, confirmation, result.id, version.from, dateChanged)
+            }
+        }
+    }
     val dashboard: @Composable (Int, String) -> Unit = { tab, entryId ->
         val activeDashboard = currentRoute?.id == entryId
         val feedback = saveFeedback?.takeIf { activeDashboard && it.entryId == entryId }
@@ -290,7 +342,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null, amoledBlack: Boolean
                     val next = planner.nextDates(reminderId, feedback.starts, count = 1).firstOrNull()
                     val occurrence = next?.let { day -> planner.occurrences(day).firstOrNull { it.itemId == reminderId && it.scheduled } }
                     if (occurrence != null) {
-                        dateString = occurrence.date.toString()
+                        dateString = occurrence.date.takeUnless { it == localToday }?.toString()
                         detail = occurrence.id
                     } else {
                         nav.editReminder(reminderId, feedback.starts)
@@ -302,7 +354,11 @@ internal fun DailyRhythmApp(openOccurrence: String? = null, amoledBlack: Boolean
         }
         val shown = if (tab == 2) selectedHistory else date
         val setDate: (LocalDate) -> Unit = { next ->
-            if (tab == 2) historyDate = next.coerceAtMost(localToday).toString() else dateString = next.toString()
+            if (tab == 2) historyDate = next.coerceAtMost(localToday).toString()
+            else {
+                if (next != shown) addedItem = null
+                dateString = next.takeUnless { it == localToday }?.toString()
+            }
         }
         val agenda = remember(rows, revision, tab) {
             if (tab == 0) rows.filter { row ->
@@ -311,13 +367,62 @@ internal fun DailyRhythmApp(openOccurrence: String? = null, amoledBlack: Boolean
                     row.state in setOf(HistoryState.DONE, HistoryState.LATE, HistoryState.SKIPPED)
             } else emptyList()
         }
-        val config = androidx.compose.ui.platform.LocalConfiguration.current
-        val inlineCreate = tab == 0 && agenda.isEmpty() && date >= localToday &&
-            config.fontScale < 1.35f && config.screenWidthDp >= 360 && config.screenHeightDp >= 600
+        val draftDay = inlineDay?.let(LocalDate::parse)
+        val inlineCreate = tab == 0 && draftDay != null && (draftDay == shown || dateString == null && draftDay < shown)
+        val selectedTime = inlineTime?.let(LocalTime::parse)
+        val scheduledDay = inlineScheduleDay?.let(LocalDate::parse) ?: draftDay ?: shown
+        val previewDay = if (inlineCreate) oneTimeDateFor(scheduledDay, selectedTime, now.atZone(localZone)) else scheduledDay
         val createReminder: () -> Unit = {
-            nav.editReminder(null, if (tab == 0) date.coerceAtLeast(localToday) else localToday)
+            if (tab == 0 && date >= localToday) {
+                clearInline()
+                inlineDay = date.toString()
+                addedItem = null
+                reorderToday = false
+            } else nav.editReminder(null, if (tab == 0) date.coerceAtLeast(localToday) else localToday)
         }
-        DaylightBackdrop(now.atZone(localZone).hour) {
+        val inlineDraft: (@Composable () -> Unit)? = if (inlineCreate) ({
+            InlineReminderDraft(previewDay, localToday, inlineTitle, selectedTime, inlineAnytime, inlineError,
+                onTitle = { inlineTitle = it; inlineError = null },
+                onTime = { inlinePicker = true },
+                onMore = { nav.editInlineReminder(scheduledDay, inlineTitle, selectedTime, inlineAnytime) },
+                onCancel = ::clearInline,
+                onAnytime = { inlineAnytime = true; inlineScheduleDay = null; inlineTime = null; inlineError = null },
+                onSave = {
+                    try {
+                        require(inlineTitle.isNotBlank()) { "Give the reminder a title." }
+                        val saveDay = oneTimeDateFor(scheduledDay, selectedTime, ZonedDateTime.now())
+                        val version = PlanVersion(saveDay, inlineTitle.trim(), time = selectedTime,
+                            rule = RepeatRule(RepeatKind.ONCE, oneDate = saveDay))
+                        saveReminder(version, GentleConfig(enabled = selectedTime != null), null,
+                            fromInline = true, dateChanged = saveDay != scheduledDay) {}
+                    } catch (e: IllegalArgumentException) {
+                        inlineError = e.message ?: "Check the reminder details."
+                    } catch (_: Exception) {
+                        inlineError = "Couldn’t save. Try again."
+                    }
+                })
+        }) else null
+        BackHandler(enabled = activeDashboard && inlineCreate && !inlinePicker, onBack = ::clearInline)
+        if (activeDashboard && inlineCreate && inlinePicker) {
+            val localNow = now.atZone(localZone).toLocalTime().withSecond(0).withNano(0)
+            val suggestedTime = if (shown == localToday && localNow.hour < 23) localNow.plusHours(1).withMinute(0)
+                else LocalTime.of(9, 0)
+            ReminderTimePicker(selectedTime ?: suggestedTime, onDismiss = { inlinePicker = false },
+                onAnytime = {
+                    inlineTime = null
+                    inlineScheduleDay = null
+                    inlineAnytime = true
+                    inlineError = null
+                    inlinePicker = false
+                },
+                onTime = { time ->
+                    inlineScheduleDay = oneTimeDateFor(shown, time, Instant.now().atZone(localZone)).toString()
+                    inlineTime = time.toString()
+                    inlineAnytime = false
+                    inlineError = null
+                    inlinePicker = false
+                }, day = shown, rollElapsed = true, alarmActive = activeSession, onAlarm = { alarmOpen = true })
+        } else DaylightBackdrop(now.atZone(localZone).hour, panorama = tab == 0) {
             Scaffold(
                 containerColor = androidx.compose.ui.graphics.Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.onBackground,
@@ -325,16 +430,19 @@ internal fun DailyRhythmApp(openOccurrence: String? = null, amoledBlack: Boolean
                 bottomBar = {
                     AgendaDock(tab, onCreate = if (tab != 2 && !inlineCreate) createReminder else null) { next ->
                         if (next == 0 && tab != 0) dateString = null
-                        if (next != tab) nav.showTab(next)
+                        if (next != tab) {
+                            addedItem = null
+                            nav.showTab(next)
+                        }
                     }
                 }
             ) { padding ->
-                Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
+                Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     if (activeSession) AlertAccess { alarmOpen = true }
                     val scroll = when (tab) { 0 -> todayScroll; 1 -> planScroll; else -> historyScroll }
                     Column(Modifier.widthIn(max = 680.dp).fillMaxSize().onGloballyPositioned { boardViewport = it.boundsInRoot() }
-                        .verticalScroll(scroll).padding(horizontal = 20.dp)) {
+                        .verticalScroll(scroll).padding(horizontal = if (tab == 0) 0.dp else 20.dp)) {
                         AgendaMasthead(tab, shown, localToday, onDate = { pickDay(shown, onPick = setDate) },
                             onSettings = { nav.navigate(SettingsRoute) },
                             onExport = if (tab == 2 && latestActivityDay != null) {
@@ -353,7 +461,6 @@ internal fun DailyRhythmApp(openOccurrence: String? = null, amoledBlack: Boolean
                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer)) { Text("Back to today") }
                         }
                         if (tab == 0) RecoveredBackup(refreshAfterBackupRestore)
-                        if (tab == 0) WeekStrip(date, localToday) { dateString = it.toString() }
                         if (tab != 2 && alertItems.isNotEmpty()) {
                             when {
                                 !legacyStore.remindersEnabled -> SetupAction("Alerts are paused", "Resume alerts") { mutate { legacyStore.remindersEnabled = true } }
@@ -368,25 +475,31 @@ internal fun DailyRhythmApp(openOccurrence: String? = null, amoledBlack: Boolean
 
                         when (tab) {
                             0 -> {
-                                DayOverview(agenda, past = date < localToday,
-                                    onCreate = if (inlineCreate) createReminder else null,
-                                    onSamples = { showSamples = true })
-                                if (agenda.isNotEmpty()) {
+                                DayOverview(agenda, past = date < localToday)
+                                Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
                                     val board = "today/$date"
+                                    val byId = agenda.associateBy { it.id }
+                                    val ordered = orderTiles(agenda.map { it.id }, boardOrder.read(board)).map(byId::getValue)
                                     if (reorderToday) {
                                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                                             TextButton(onClick = { reorderToday = false }) { Text("Finish reordering") }
                                         }
-                                        val tiles = agenda.map { row -> ReminderTile(row.id, row.title, clockLabel(row.time), null, null, null,
+                                        val tiles = ordered.map { row -> ReminderTile(row.id, row.title, clockLabel(row.time), null, null, null,
                                             onOpen = { detail = row.id }) }
                                         ReminderBoard(tiles, board, boardOrder, scroll, boardViewport) { notice = "Couldn’t save this order." }
                                     } else {
-                                        val byId = agenda.associateBy { it.id }
-                                        val ordered = orderTiles(agenda.map { it.id }, boardOrder.read(board)).map(byId::getValue)
-                                        TodayAgenda(ordered, now, localToday, localZone, live,
+                                        TodayAgenda(ordered, localToday, localZone, live,
                                             onOpen = { detail = it }, onDone = { markDone(it) },
+                                            onUndo = { id -> mutate {
+                                                if (planner.entry(id).outcome in setOf(Outcome.DONE, Outcome.LATE)) planner.report(id, Entry())
+                                            } },
                                             onSnooze = { snoozeAlert = it },
-                                            onReorder = if (agenda.size > 1) ({ reorderToday = true }) else null)
+                                            onReorder = if (agenda.size > 1 && !inlineCreate) ({ reorderToday = true }) else null,
+                                            added = addedItem.takeIf { addedDay == date.toString() },
+                                            draftTime = selectedTime.takeIf { inlineCreate }, draft = inlineDraft)
+                                    }
+                                    if (agenda.isEmpty() && date >= localToday && !inlineCreate) {
+                                        TextButton(onClick = { showSamples = true }) { Text("Sample routines") }
                                     }
                                 }
                             }
@@ -736,9 +849,10 @@ internal fun DailyRhythmApp(openOccurrence: String? = null, amoledBlack: Boolean
         val item = itemId?.let { planner.state.items[it] }
         val newDay = LocalDate.parse(route.date).coerceAtLeast(localToday)
         val sample = route.sample?.let(ReminderSample::valueOf)
-        val initial = item?.at(newDay) ?: item?.versions?.minByOrNull { it.from }
-            ?: sample?.draft(newDay)
-        val savedAlert = itemId?.let { bridge.config(it) } ?: GentleConfig(enabled = sample == null)
+        val initial = item?.at(newDay) ?: item?.versions?.minByOrNull { it.from } ?: sample?.draft(newDay)
+        val fromInline = route.draftTitle != null
+        val savedAlert = itemId?.let { bridge.config(it) }
+            ?: GentleConfig(enabled = sample == null && !route.draftAnytime)
         ReminderEditorScreen(initial, itemId != null, newDay, savedAlert, bridge, activeSession, { alarmOpen = true },
             onDismiss = { nav.popBackStack() },
             onArchive = itemId?.takeIf { initial?.archived == false }?.let { id -> { archive = id } },
@@ -752,22 +866,12 @@ internal fun DailyRhythmApp(openOccurrence: String? = null, amoledBlack: Boolean
                 }
             },
             onAndroidSound = itemId?.let { id -> { openSystem(context, notificationSettingsIntent(context, AndroidLivePlatform.channel(id))) } },
-            onSave = { version, reminder ->
-                val result = bridge.savePlanned(version, reminder, itemId, enableFirstAlert = true)
-                nav.popBackStack()
-                revision++
-                planner.refresh()
-                CalendarSync.publishSoon(context)
-                val blocking = reminder.enabled && (!notificationsAllowed || reminder.precise && !exactAllowed || !legacyStore.remindersEnabled)
-                if (reminder.enabled && !notificationsAllowed && legacyStore.remindersEnabled) allowNotifications()
-                val confirmation = when {
-                    blocking -> ReminderSaveNotice.NEEDS_SETUP
-                    result.warning != null -> ReminderSaveNotice.CHECK_ALERTS
-                    itemId == null -> ReminderSaveNotice.CREATED
-                    else -> ReminderSaveNotice.UPDATED
-                }
-                nav.currentBackStackEntry?.let { saveFeedback = ReminderSaveFeedback(it.id, confirmation, result.id, version.from) }
-            })
+            onSave = { version, reminder, dateChanged ->
+                saveReminder(version, reminder, itemId, fromInline, dateChanged) { nav.popBackStack() }
+            },
+            inlineTitle = route.draftTitle,
+            inlineTime = route.draftTime?.let(LocalTime::parse),
+            now = { now.atZone(localZone) })
     }
 
     val destructiveId = delete ?: archive

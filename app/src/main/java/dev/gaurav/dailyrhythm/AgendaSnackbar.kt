@@ -17,8 +17,13 @@ internal enum class ReminderSaveNotice(val message: String, val actionLabel: Str
 }
 
 internal class ReminderSaveFeedback(val entryId: String, val notice: ReminderSaveNotice, val reminderId: String,
-                                    val starts: LocalDate) : SnackbarVisuals {
-    override val message = notice.message
+                                    val starts: LocalDate, dateChanged: Boolean = false) : SnackbarVisuals {
+    override val message = if (!dateChanged) notice.message else when (notice) {
+        ReminderSaveNotice.CREATED -> "Reminder added for ${shortDate(starts)}"
+        ReminderSaveNotice.NEEDS_SETUP -> "Saved for ${shortDate(starts)} · alert needs setup"
+        ReminderSaveNotice.CHECK_ALERTS -> "Saved for ${shortDate(starts)} · check alert settings"
+        ReminderSaveNotice.UPDATED -> notice.message
+    }
     override val actionLabel = notice.actionLabel
     override val withDismissAction = false
     override val duration = SnackbarDuration.Short

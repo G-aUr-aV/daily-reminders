@@ -27,6 +27,15 @@ adb install -g "$previous_apk"
 adb install app/build/outputs/apk/androidTest/hardened/app-hardened-androidTest.apk
 upgrade_ok=true
 run_device_test seed -e class dev.gaurav.dailyrhythm.AgendaUpgradeTest -e upgradeStage seed || upgrade_ok=false
+if "$upgrade_ok"; then
+    adb shell am start -W -n dev.gaurav.dailyrhythm/.MainActivity
+    for attempt in {1..5}; do
+        if adb exec-out uiautomator dump /dev/tty | grep -F 'Morning reset' >/dev/null; then
+            adb exec-out screencap -p > "$evidence/today-baseline-0.7.0.png"
+            break
+        fi
+    done
+fi
 adb install -r -g app/build/outputs/apk/hardened/app-hardened.apk
 if "$upgrade_ok"; then
     run_device_test upgrade -e class dev.gaurav.dailyrhythm.AgendaUpgradeTest -e upgradeStage verify || upgrade_ok=false
@@ -36,6 +45,9 @@ adb shell appops set dev.gaurav.dailyrhythm USE_FULL_SCREEN_INTENT allow
 journeys_ok=$upgrade_ok
 screen_timeout=$(adb shell settings get system screen_off_timeout)
 adb shell settings put system screen_off_timeout 600000
+if "$upgrade_ok"; then
+    run_device_test today-draft -e class dev.gaurav.dailyrhythm.TodayDraftFlowTest -e agendaScenario true || journeys_ok=false
+fi
 run_device_test foreground -e class dev.gaurav.dailyrhythm.ForegroundReminderTest || journeys_ok=false
 if [[ $screen_timeout == null ]]; then
     adb shell settings delete system screen_off_timeout
