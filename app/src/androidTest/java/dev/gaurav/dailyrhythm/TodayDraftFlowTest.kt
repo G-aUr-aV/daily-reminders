@@ -1,21 +1,26 @@
 package dev.gaurav.dailyrhythm
 
 import android.accessibilityservice.AccessibilityService
-import android.os.SystemClock
 import android.text.format.DateFormat
-import android.widget.EditText
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.runAndroidComposeUiTest
+import androidx.compose.ui.text.AnnotatedString
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.ViewCompat
-import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.uiautomator.By
-import androidx.test.uiautomator.BySelector
-import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
-import androidx.test.uiautomator.UiObject2
-import androidx.test.uiautomator.Until
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
@@ -23,13 +28,13 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /** Run with `-e agendaScenario true` on a disposable, unlocked emulator. */
+@OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class TodayDraftFlowTest {
     @Test fun timedDraftSurvivesEditorBackAndSavesOneOccurrence() {
@@ -50,24 +55,9 @@ class TodayDraftFlowTest {
         val previous = "Pack a bag $suffix"
         var step = "open Today"
         fun planner() = FlexiblePlanner(Preferences(context)) { today }
-        fun text(value: String) = By.pkg(context.packageName).text(value)
-        fun contains(value: String) = By.pkg(context.packageName).textContains(value)
-        fun description(value: String) = By.pkg(context.packageName).desc(value)
-        fun await(selector: BySelector): UiObject2 = requireNotNull(device.wait(Until.findObject(selector), 10_000)) {
-            "Expected a visible app control matching $selector"
-        }
         fun capture(label: String) {
             assertTrue("Could not capture $label", device.takeScreenshot(File(directory, "$label.png")))
         }
-        val input = By.pkg(context.packageName).clazz(EditText::class.java)
-        val create = text("Create reminder")
-        val more = text("More options")
-        val add = description("Add reminder")
-        fun backTo(destination: BySelector) {
-            instrumentation.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
-            await(destination)
-        }
-
         val existing = LiveReminders(context).createPlanned(
             PlanVersion(tomorrow, previous, rule = RepeatRule(RepeatKind.ONCE, oneDate = tomorrow)),
             GentleConfig(false)
@@ -94,138 +84,126 @@ class TodayDraftFlowTest {
             assertTrue(persisted.occurrences(tomorrow).any { it.itemId == existing.id && it.scheduled })
         }
 
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            fun hideKeyboard() {
+        runAndroidComposeUiTest<MainActivity> {
+            val add = hasContentDescription("Add reminder")
+            val more = hasText("More options")
+            val create = hasText("Create reminder")
+            val dateAndTime = hasText("Date and time")
+            val discardDialog = hasText("Discard changes?")
+            fun await(matcher: SemanticsMatcher) {
+                waitUntil("one node matching $matcher", 10_000) {
+                    onAllNodes(matcher).fetchSemanticsNodes().size == 1
+                }
+            }
+            fun click(matcher: SemanticsMatcher, scroll: Boolean = false) {
+                val clickable = matcher and hasClickAction()
+                await(clickable)
+                val control = onNode(clickable)
+                if (scroll) control.performScrollTo()
+                control.assertIsDisplayed().performClick()
+            }
+            fun backTo(destination: SemanticsMatcher) {
+                val window = requireNotNull(activity).window
                 val ime = WindowInsetsCompat.Type.ime()
-                scenario.onActivity { activity ->
-                    WindowCompat.getInsetsController(activity.window, activity.window.decorView)
-                        .hide(ime)
+                runOnIdle { WindowCompat.getInsetsController(window, window.decorView).hide(ime) }
+                waitUntil("keyboard hidden", 5_000) {
+                    runOnUiThread { ViewCompat.getRootWindowInsets(window.decorView)?.isVisible(ime) != true }
                 }
-                repeat(30) {
-                    var visible = false
-                    scenario.onActivity { activity ->
-                        visible = ViewCompat.getRootWindowInsets(activity.window.decorView)?.isVisible(ime) == true
-                    }
-                    if (!visible) return
-                    SystemClock.sleep(100)
-                }
-                error("Keyboard remained visible")
+                instrumentation.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+                await(destination)
             }
+            fun editableText(value: String) =
+                SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(value))
 
-            fun enterTitle(title: String) {
-                await(input).text = title
-                assertEquals(title, await(input).text)
-                hideKeyboard()
+            fun replaceText(label: String, value: String) {
+                val field = hasSetTextAction() and hasText(label)
+                await(field)
+                onNode(field).performScrollTo().performTextReplacement(value)
+                await(field and editableText(value))
             }
-
-            fun clickOnAgenda(selector: BySelector) {
-                val shown = device.wait(Until.findObject(selector), 2_000)
-                if (shown != null) {
-                    shown.click()
-                    return
-                }
-                val scrollable = await(By.pkg(context.packageName).scrollable(true))
-                scrollable.scroll(Direction.DOWN, 0.75f)
-                await(selector).click()
-            }
-
             fun enterTime(time: LocalTime) {
-                val chooseTime = contains("Choose time")
-                val setTime = text("Set time")
-                clickOnAgenda(chooseTime)
-                // A pending IME resize can move the draft control during the first tap.
-                if (!device.wait(Until.hasObject(setTime), 3_000) && device.hasObject(chooseTime)) {
-                    clickOnAgenda(chooseTime)
-                }
-                await(setTime)
-                val timeInputs = device.findObjects(input).sortedBy { it.visibleBounds.left }
-                assertEquals("Expected hour and minute inputs", 2, timeInputs.size)
+                click(hasText("Choose time", substring = true), scroll = true)
                 val hour = if (is24Hour) time.hour else (time.hour + 11) % 12 + 1
-                timeInputs[0].text = hour.toString()
-                timeInputs[1].text = time.minute.toString().padStart(2, '0')
-                hideKeyboard()
-                if (!is24Hour) await(text("PM")).click()
-                await(setTime).click()
-                val dateLabel = "Tomorrow, " + tomorrow.format(DateTimeFormatter.ofPattern("d MMM"))
-                val scheduledTime = time.format(clock)
-                await(By.pkg(context.packageName).text(java.util.regex.Pattern.compile(
-                    "${java.util.regex.Pattern.quote(dateLabel)}\\s+·\\s+${java.util.regex.Pattern.quote(scheduledTime)}.*"
-                )))
+                replaceText("Hour", hour.toString())
+                replaceText("Minute", time.minute.toString().padStart(2, '0'))
+                if (!is24Hour) click(hasText("PM"), scroll = true)
+                click(hasText("Set time"))
+                await(hasText("Tomorrow,", substring = true) and hasText(time.format(clock), substring = true))
             }
 
             try {
                 await(add)
-                val datePicker = description("Choose date · ${dayLabel(today)}")
+                val datePicker = hasContentDescription("Choose date · ${dayLabel(today)}")
                 await(datePicker)
                 capture("today-01-agenda")
 
                 step = "select tomorrow"
-                await(datePicker).click()
-                if (YearMonth.from(today) != YearMonth.from(tomorrow)) await(description("Next month")).click()
-                await(description(dayLabel(tomorrow))).click()
-                await(text("Choose date")).click()
-                await(contains(previous))
+                click(datePicker)
+                if (YearMonth.from(today) != YearMonth.from(tomorrow)) click(hasContentDescription("Next month"))
+                click(hasContentDescription(dayLabel(tomorrow)), scroll = true)
+                click(hasText("Choose date"))
+                await(hasText(previous))
 
                 step = "cancel draft without writing"
-                await(add).click()
-                enterTitle("Cancel draft $suffix")
-                clickOnAgenda(text("Cancel"))
+                click(add)
+                replaceText("Reminder title", "Cancel draft $suffix")
+                click(hasText("Cancel"), scroll = true)
                 await(add)
                 assertEquals(before, planner().state.items)
 
                 step = "enter time for the editor draft"
-                await(add).click()
-                enterTitle(editorTitle)
+                click(add)
+                replaceText("Reminder title", editorTitle)
                 enterTime(editorTime)
+                onNode(more).performScrollTo().assertIsDisplayed()
                 capture("today-02-inline-draft")
 
                 step = "open editor with the same draft"
-                clickOnAgenda(more)
-                val dateAndTime = contains("Date and time")
+                click(more, scroll = true)
                 await(dateAndTime)
-                await(contains(dayLabel(tomorrow)))
-                await(contains(editorTime.format(clock)))
-                assertEquals(editorTitle, await(input).text)
+                await(hasText(dayLabel(tomorrow)))
+                await(hasText(editorTime.format(clock)))
+                await(editableText(editorTitle))
                 capture("today-03-full-editor")
 
                 step = "Android Back returns to the unchanged draft"
                 backTo(more)
-                assertEquals(editorTitle, await(input).text)
-                await(contains(editorTime.format(clock)))
+                await(editableText(editorTitle))
+                await(hasText("Tomorrow,", substring = true) and hasText(editorTime.format(clock), substring = true))
                 assertEquals(before, planner().state.items)
 
                 step = "exercise Keep editing and Discard after changing the title"
-                clickOnAgenda(more)
+                click(more, scroll = true)
                 await(dateAndTime)
-                enterTitle("Uncommitted change $suffix")
-                val discardDialog = text("Discard changes?")
+                val unsavedTitle = "Uncommitted change $suffix"
+                replaceText("Title", unsavedTitle)
                 backTo(discardDialog)
-                await(text("Keep editing")).click()
-                assertEquals("Uncommitted change $suffix", await(input).text)
+                click(hasText("Keep editing"))
+                await(editableText(unsavedTitle))
                 backTo(discardDialog)
-                await(text("Discard")).click()
+                click(hasText("Discard"))
                 await(more)
-                assertEquals(editorTitle, await(input).text)
+                await(editableText(editorTitle))
                 assertEquals(before, planner().state.items)
 
                 step = "save from the full editor"
-                clickOnAgenda(more)
+                click(more, scroll = true)
                 await(dateAndTime)
-                await(create).click()
+                click(create)
                 await(add)
-                await(contains(editorTitle))
-                assertFalse(device.hasObject(text("New reminder")))
+                await(hasText(editorTitle))
+                onNode(hasText("New reminder")).assertDoesNotExist()
                 capture("today-04-reminder-added")
                 verifySave(editorTitle, editorTime, before)
                 val afterEditorSave = planner().state.items
 
                 step = "save directly from the inline draft"
-                await(add).click()
-                enterTitle(inlineTitle)
+                click(add)
+                replaceText("Reminder title", inlineTitle)
                 enterTime(inlineTime)
-                clickOnAgenda(create)
+                click(create, scroll = true)
                 await(add)
-                await(contains(inlineTitle))
+                await(hasText(inlineTitle))
                 verifySave(inlineTitle, inlineTime, afterEditorSave)
                 capture("today-05-inline-reminder-added")
             } catch (failure: Throwable) {
