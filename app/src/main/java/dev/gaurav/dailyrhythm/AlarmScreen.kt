@@ -1,5 +1,6 @@
 package dev.gaurav.dailyrhythm
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.focusable
@@ -13,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -30,46 +32,77 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.time.Instant
 import kotlin.math.roundToInt
 
 @Composable
-internal fun AlarmScreen(display: AlarmDisplay, onAction: (String) -> Unit, onSnooze: (Instant) -> Unit) {
-    var showSnoozes by remember(display.token) { mutableStateOf(false) }
+internal fun AlarmScreen(display: AlarmDisplay, onAction: (String) -> Unit, onSnooze: (Instant) -> Unit,
+                         pureBlack: Boolean = false) {
+    AgendaTheme(dark = true, pureBlack = pureBlack) {
+        RingingAlarmContent(display, onAction, onSnooze, pureBlack)
+    }
+}
+
+@Composable
+private fun RingingAlarmContent(display: AlarmDisplay, onAction: (String) -> Unit, onSnooze: (Instant) -> Unit,
+                               pureBlack: Boolean) {
+    var showSnoozes by rememberSaveable(display.token) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
+    if (showSnoozes) {
+        val backToAlarm = { showSnoozes = false }
+        BackHandler(onBack = backToAlarm)
+        QuietRoute("Snooze alarm", backToAlarm, alarmActive = false, onAlarm = {}, largeHeader = true,
+            supporting = display.time, footer = {
+                OutlinedButton(onClick = backToAlarm, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text("Back to alarm")
+                }
+            }) {
+            SnoozeOptions(onSnooze)
+        }
+        return
+    }
     val safeInsets = WindowInsets.safeDrawing.union(WindowInsets.safeGestures.only(WindowInsetsSides.Bottom))
     CompositionLocalProvider(LocalContentColor provides colors.onBackground) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(
-            0f to colors.primaryContainer, .42f to colors.secondaryContainer, .82f to colors.background
-        )).windowInsetsPadding(safeInsets), contentAlignment = Alignment.TopCenter) {
+        val background = Brush.verticalGradient(
+            0f to if (pureBlack) colors.background else colors.primaryContainer,
+            .62f to colors.background
+        )
+        BoxWithConstraints(Modifier.fillMaxSize().background(background)
+            .windowInsetsPadding(safeInsets), contentAlignment = Alignment.TopCenter) {
             val viewportHeight = maxHeight
             val compactText = LocalDensity.current.fontScale > 1.35f && (maxWidth < 360.dp || maxHeight < 600.dp)
             Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().verticalScroll(rememberScrollState())
                 .heightIn(min = viewportHeight).padding(horizontal = 20.dp, vertical = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!compactText) Surface(Modifier.size(60.dp), shape = CircleShape, color = colors.tertiaryContainer,
-                        contentColor = colors.onTertiaryContainer) {
-                        Box(contentAlignment = Alignment.Center) { ReminderIcon(ReminderGlyph.ALARM, Modifier.size(28.dp)) }
+                    if (!compactText) {
+                        Surface(Modifier.size(48.dp), shape = CircleShape, color = colors.secondaryContainer,
+                            contentColor = colors.onSecondaryContainer) {
+                            Box(contentAlignment = Alignment.Center) { ReminderIcon(ReminderGlyph.ALARM, Modifier.size(24.dp)) }
+                        }
+                        Text("Ringing alarm", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
                     }
                     Text(display.time, textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"))
+                        style = MaterialTheme.typography.displayLarge.copy(
+                            fontSize = if (compactText) 40.sp else 60.sp, fontFeatureSettings = "tnum"))
                     Text(display.title, textAlign = TextAlign.Center, style = MaterialTheme.typography.headlineMedium,
                         modifier = Modifier.semantics { heading() })
                     if (!compactText) AlarmDetails(display)
                 }
-                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = colors.surfaceContainerLow,
-                    border = BorderStroke(1.dp, colors.outlineVariant)) {
-                    Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (display.canComplete) AlarmDoneButton { onAction("done") }
-                        QuickAlarmSnoozes(onAction = onAction)
-                        SlideToStop { onAction("stop") }
-                        TextButton(onClick = { showSnoozes = !showSnoozes }) {
-                            Text(if (showSnoozes) "Hide snooze options" else "More snooze options")
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (display.canComplete) AlarmDoneButton { onAction("done") }
+                    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+                        color = colors.surfaceContainerLow, border = BorderStroke(1.dp, colors.outlineVariant)) {
+                        Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (!compactText) Text("Snooze", style = MaterialTheme.typography.titleMedium)
+                            QuickAlarmSnoozes(onAction = onAction)
+                            TextButton(onClick = { showSnoozes = true }) { Text("More snooze options") }
                         }
-                        if (showSnoozes) Column(Modifier.fillMaxWidth()) { SnoozeOptions(onSnooze) }
                     }
+                    SlideToStop { onAction("stop") }
                 }
                 if (compactText) AlarmDetails(display)
             }

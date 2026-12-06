@@ -2,14 +2,25 @@ package dev.gaurav.dailyrhythm
 
 import androidx.navigation.NavHostController
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlinx.serialization.Serializable
 
 @Serializable internal object TodayRoute
 @Serializable internal object RemindersRoute
 @Serializable internal object HistoryRoute
 @Serializable internal object SettingsRoute
-@Serializable internal data class EditReminderRoute(val item: String?, val date: String, val sample: String? = null)
-@Serializable internal data class RitualRoute(val occurrence: String)
+@Serializable internal data class SettingsCategoryRoute(val category: SettingsCategory)
+@Serializable internal enum class SettingsCategory(val title: String) {
+    APPEARANCE("Appearance"),
+    ALERTS("Alerts & sounds"),
+    SCHEDULE("Schedule & calendar"),
+    BACKUP("Data & backup")
+}
+@Serializable internal data class EditReminderRoute(
+    val item: String?, val date: String, val sample: String? = null,
+    val draftTitle: String? = null, val draftTime: String? = null, val draftAnytime: Boolean = false
+)
+@Serializable internal data class RitualRoute(val occurrence: String, val day: String? = null)
 
 internal fun NavHostController.showTab(index: Int) {
     val options: androidx.navigation.NavOptionsBuilder.() -> Unit = {
@@ -25,4 +36,10 @@ internal fun NavHostController.showTab(index: Int) {
 
 internal fun NavHostController.editReminder(id: String?, date: LocalDate, sample: ReminderSample? = null) {
     navigate(EditReminderRoute(id, date.toString(), sample?.name)) { launchSingleTop = true }
+}
+
+internal fun NavHostController.editInlineReminder(date: LocalDate, title: String, time: LocalTime?, anytime: Boolean) {
+    navigate(EditReminderRoute(null, date.toString(), draftTitle = title, draftTime = time?.toString(), draftAnytime = anytime)) {
+        launchSingleTop = true
+    }
 }

@@ -155,24 +155,27 @@ internal fun BackupSettings(onRestored: () -> Unit) {
         }
     }
 
-    EditorGroup("Data & privacy", framed = false) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         AutomaticBackupSettings()
-        EditorGroup("Manual backup") {
-            Text("To save to Google Drive, open the Android file picker’s location menu and choose Drive. You can also choose a local folder.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column {
             val locked = busy || pendingExport.choosingLocation
-            LabeledRow("Export encrypted backup", onClick = if (locked) null else ({
+            SettingsRow("Export encrypted file", "Include imported sounds", enabled = !locked) {
                 status = null
                 showExportPrompt = true
-            }))
-            LabeledRow("Restore from backup", onClick = if (locked) null else ({
-                openDocument.launch(arrayOf("application/octet-stream", "application/gzip", "*/*"))
-            }))
+            }
+            SettingsRow("Restore from file", "Unlock and review before replacing local data", enabled = !locked) {
+                try {
+                    openDocument.launch(arrayOf("application/octet-stream", "application/gzip", "*/*"))
+                } catch (_: android.content.ActivityNotFoundException) {
+                    status = "Couldn’t open Android’s file picker."
+                }
+            }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             status?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
         }
+        RecoveredBackup(onRestored = onRestored, inSettings = true)
     }
 
     val document = restoreDocument
@@ -197,6 +200,7 @@ internal fun BackupSettings(onRestored: () -> Unit) {
             }) {
             Text(if (exporting) "Use at least 8 characters. You’ll need this password to restore your reminders, history, and imported sounds."
                 else "Enter the password you used when saving this encrypted backup.")
+            if (exporting) Text("Choose a local folder or Drive from Android’s file picker.", style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(passphrase, { passphrase = it.take(128); readError = null }, label = { Text("Backup password") },
                 visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false,

@@ -1,10 +1,11 @@
 package dev.gaurav.dailyrhythm
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -16,94 +17,108 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
 
 internal fun shortDate(date: LocalDate) = date.format(DateTimeFormatter.ofPattern("EEE, d MMM"))
 
 @Composable
-internal fun TodayAgenda(rows: List<PlannedOccurrence>, now: Instant, today: LocalDate, zone: ZoneId,
-                         live: LiveState, onOpen: (String) -> Unit, onDone: (String) -> Unit, onSnooze: (LiveAlert) -> Unit,
-                         onReorder: (() -> Unit)? = null) {
-    var showLogged by rememberSaveable(rows.firstOrNull()?.date?.toString()) { mutableStateOf(false) }
-    val (pending, logged) = rows.partition { it.state == HistoryState.UNLOGGED }
-    val (timed, anytime) = pending.partition { it.time != null }
-    val (due, upcoming) = timed.partition { row ->
-        val nextAlert = live.pending[row.id]?.takeIf { it.snooze }?.trigger ?: row.dueAt(zone)
-        row.id in live.active || nextAlert <= now
-    }
-    val groups = listOf("Needs attention" to due, "Upcoming" to upcoming, "Anytime" to anytime)
-        .filter { it.second.isNotEmpty() }
-    groups.forEachIndexed { index, (label, group) ->
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1f).padding(start = 2.dp, top = 12.dp, bottom = 8.dp).semantics { heading() },
-                style = MaterialTheme.typography.titleMedium)
-            if (index == 0 && onReorder != null) TextButton(onClick = onReorder) { Text("Reorder") }
+internal fun TodayAgenda(
+    rows: List<PlannedOccurrence>, today: LocalDate, zone: ZoneId, live: LiveState,
+    onOpen: (String) -> Unit, onDone: (String) -> Unit, onUndo: (String) -> Unit, onSnooze: (LiveAlert) -> Unit,
+    onReorder: (() -> Unit)? = null, added: String? = null, draftTime: LocalTime? = null,
+    draft: (@Composable () -> Unit)? = null
+) {
+    val (timed, anytime) = rows.partition { it.time != null }
+    val colors = MaterialTheme.colorScheme
+    if (draftTime == null) draft?.invoke()
+    if (rows.isNotEmpty()) {
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Day schedule", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            if (onReorder != null) TextButton(onClick = onReorder) { Text("Order") }
         }
-        AgendaGroup(group) { row ->
-            val snooze = live.pending[row.id]?.takeIf { it.snooze }
-            val status = when {
-                row.id in live.active -> "Alert active"
-                snooze != null -> "Snoozed until ${clockLabel(snooze.trigger.atZone(zone).toLocalTime())}"
-                row.date < today -> "No record"
-                else -> null
-            }
-            val done = if (row.date == today && row.version.kind == ItemKind.ROUTINE) ({ onDone(row.id) }) else null
-            val snoozeAction = live.active[row.id]?.let { alert -> { onSnooze(alert) } }
-            AgendaSwipe(done, snoozeAction) { onComplete ->
-                TodayAgendaRow(row, status, { onOpen(row.id) }, onComplete)
+    }
+    val draftIndex = draftTime?.let { time -> timed.indexOfFirst { requireNotNull(it.time) > time } }
+        ?.takeIf { it >= 0 } ?: timed.size
+    for (index in 0..timed.size) {
+        if (draft != null && draftTime != null && index == draftIndex) {
+            Text(clockLabel(draftTime), Modifier.padding(top = 14.dp, bottom = 8.dp),
+                style = MaterialTheme.typography.labelLarge, color = colors.primary)
+            draft()
+        }
+        timed.getOrNull(index)?.let { row ->
+            key(row.id) {
+                TimelineOccurrence(row, today, zone, live, added == row.itemId, index > 0 && index != draftIndex,
+                    index < timed.lastIndex && index + 1 != draftIndex, onOpen, onDone, onUndo, onSnooze)
             }
         }
     }
-    if (logged.isNotEmpty()) {
-        if (groups.isEmpty() && onReorder != null) TextButton(onClick = onReorder) { Text("Reorder") }
-        TextButton(onClick = { showLogged = !showLogged }, modifier = Modifier.padding(top = 8.dp)) {
-            Text(if (showLogged) "Hide logged" else "Logged (${logged.size})")
-            Spacer(Modifier.width(4.dp))
-            val rotation by animateFloatAsState(if (showLogged) 180f else 0f, tween(160), label = "Logged disclosure")
-            Box(Modifier.graphicsLayer { rotationZ = rotation }) { ReminderIcon(ReminderGlyph.EXPAND) }
-        }
-        AnimatedVisibility(visible = showLogged) {
-            AgendaGroup(logged) { row ->
-                TodayAgendaRow(row, QuietPresentation.stateLabel(row.state), { onOpen(row.id) }, null)
+    if (anytime.isNotEmpty()) {
+        if (timed.isNotEmpty() || draftTime != null) HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 4.dp))
+        anytime.forEachIndexed { index, row ->
+            key(row.id) {
+                TimelineOccurrence(row, today, zone, live, added == row.itemId, false, false,
+                    onOpen, onDone, onUndo, onSnooze, showTime = index == 0)
             }
         }
     }
 }
 
 @Composable
-private fun AgendaGroup(rows: List<PlannedOccurrence>, content: @Composable (PlannedOccurrence) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = colors.surfaceContainerLow,
-        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .72f))
-    ) {
-        Column {
-            rows.forEachIndexed { index, row ->
-                key(row.id) {
-                    if (index > 0) {
-                        HorizontalDivider(Modifier.padding(start = 58.dp, end = 16.dp),
-                            color = colors.outlineVariant.copy(alpha = .8f))
-                    }
-                    content(row)
-                }
-            }
-        }
+private fun TimelineOccurrence(
+    row: PlannedOccurrence, today: LocalDate, zone: ZoneId, live: LiveState, added: Boolean,
+    connectBefore: Boolean, connectAfter: Boolean,
+    onOpen: (String) -> Unit, onDone: (String) -> Unit, onUndo: (String) -> Unit, onSnooze: (LiveAlert) -> Unit,
+    showTime: Boolean = true
+) {
+    val snooze = live.pending[row.id]?.takeIf { it.snooze }
+    val config = live.configs[row.itemId]?.takeIf { it.enabled }
+    val status = when {
+        row.state != HistoryState.UNLOGGED -> QuietPresentation.stateLabel(row.state)
+        row.id in live.active -> "Alert active"
+        snooze != null -> "Snoozed until ${clockLabel(snooze.trigger.atZone(zone).toLocalTime())}"
+        added && row.date >= today -> "Added  ·  View ›"
+        row.date < today -> "No record"
+        row.version.kind == ItemKind.RITUAL -> "Reading ritual"
+        else -> listOfNotNull(
+            when (row.version.rule.kind) {
+                RepeatKind.ONCE -> "Once"
+                RepeatKind.DAILY -> "Daily"
+                else -> ReminderDraft.repeat(row.version.rule)
+            }, config?.let(ReminderDraft::label)
+        ).joinToString(" · ")
+    }
+    val routine = row.version.kind == ItemKind.ROUTINE
+    val complete = if (row.date == today && routine && row.state == HistoryState.UNLOGGED) {
+        { onDone(row.id) }
+    } else null
+    val completed = row.state == HistoryState.DONE || row.state == HistoryState.LATE
+    val undo = if (row.date <= today && routine && completed) { { onUndo(row.id) } } else null
+    val snoozeAction = live.active[row.id]?.let { alert -> { onSnooze(alert) } }
+    AgendaSwipe(complete, snoozeAction) { directComplete ->
+        TodayAgendaRow(row, status, added && row.state == HistoryState.UNLOGGED, completed,
+            connectBefore, connectAfter, showTime, { onOpen(row.id) }, directComplete ?: undo)
     }
 }
 
@@ -145,94 +160,108 @@ private fun AgendaSwipe(done: (() -> Unit)?, snooze: (() -> Unit)?, content: @Co
                     }
                 }
             }
-        }) { Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) { content(complete) } }
+        }) { Surface(color = MaterialTheme.colorScheme.background) { content(complete) } }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TodayAgendaRow(row: PlannedOccurrence, status: String?, onOpen: () -> Unit, onDone: (() -> Unit)?) {
+private fun TodayAgendaRow(
+    row: PlannedOccurrence, status: String?, added: Boolean, completed: Boolean,
+    connectBefore: Boolean, connectAfter: Boolean, showTime: Boolean, onOpen: () -> Unit, onToggle: (() -> Unit)?
+) {
     val colors = MaterialTheme.colorScheme
-    val time = row.time?.let { clockLabel(it) }
-    val timeStyle = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum")
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val stackTime = maxWidth < 300.dp || LocalDensity.current.fontScale >= 1.5f
-        Row(Modifier.fillMaxWidth().padding(start = 5.dp).heightIn(min = 62.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onDone != null) {
-                IconButton(onClick = onDone,
-                    modifier = Modifier.size(48.dp).semantics { contentDescription = "Mark ${row.title} done" },
-                    colors = IconButtonDefaults.iconButtonColors(contentColor = colors.primary)) {
-                    ReminderIcon(ReminderGlyph.PENDING)
-                }
-            } else {
-                Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) {
-                    when {
-                        row.state == HistoryState.DONE || row.state == HistoryState.LATE -> {
-                            Surface(shape = CircleShape, color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
-                                Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
-                                    ReminderIcon(ReminderGlyph.COMPLETE)
-                                }
-                            }
-                        }
-                        row.version.kind == ItemKind.RITUAL && row.state == HistoryState.UNLOGGED -> {
-                            CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant) {
-                                ReminderIcon(ReminderGlyph.LIST)
-                            }
+    val time = clockLabel(row.time)
+    val sage = if (colors.background.luminance() > .35f) Color(0xFF376750) else Color(0xFFA7DAB9)
+    val onSage = if (colors.background.luminance() > .35f) Color.White else Color(0xFF173B29)
+    val stacked = LocalDensity.current.fontScale >= 1.5f
+    val bringIntoView = remember { BringIntoViewRequester() }
+    LaunchedEffect(added) { if (added) bringIntoView.bringIntoView() }
+    Row(Modifier.fillMaxWidth().heightIn(min = 66.dp).height(IntrinsicSize.Min).bringIntoViewRequester(bringIntoView),
+        verticalAlignment = Alignment.CenterVertically) {
+        if (!stacked) Box(Modifier.width(52.dp)) {
+            if (showTime) Text(time, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+        }
+        Box(Modifier.width(48.dp).fillMaxHeight().drawBehind {
+            val x = size.width / 2f
+            val middle = size.height / 2f
+            val gap = 12.dp.toPx()
+            if (connectBefore) drawLine(colors.outlineVariant, Offset(x, 0f), Offset(x, middle - gap), 1.5.dp.toPx())
+            if (connectAfter) drawLine(colors.outlineVariant, Offset(x, middle + gap), Offset(x, size.height), 1.5.dp.toPx())
+        }, contentAlignment = Alignment.Center) {
+            val badge: @Composable () -> Unit = {
+                if (completed) {
+                    Box(Modifier.size(20.dp).background(sage, CircleShape), contentAlignment = Alignment.Center) {
+                        CompositionLocalProvider(LocalContentColor provides onSage) {
+                            ReminderIcon(ReminderGlyph.COMPLETE, Modifier.size(15.dp))
                         }
                     }
+                } else if (row.version.kind == ItemKind.ROUTINE && row.state == HistoryState.UNLOGGED) {
+                    ReminderIcon(ReminderGlyph.PENDING, Modifier.size(22.dp))
                 }
             }
-            Row(Modifier.weight(1f).clickable(onClick = onOpen).heightIn(min = 62.dp)
-                .padding(start = 5.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (onToggle != null) {
+                val label = if (completed) "Undo completion of ${row.title}" else "Mark ${row.title} done"
+                IconButton(onClick = onToggle, modifier = Modifier.size(48.dp).semantics { contentDescription = label },
+                    colors = IconButtonDefaults.iconButtonColors(contentColor = colors.primary), content = badge)
+            } else badge()
+        }
+        Surface(onClick = onOpen, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp),
+            color = if (added) colors.primaryContainer else Color.Transparent) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 4.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(row.title, style = MaterialTheme.typography.titleMedium)
-                    if (stackTime && time != null) Text(time, style = timeStyle, color = colors.onSurfaceVariant)
+                    if (stacked && showTime) Text(time, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                     row.version.category?.let { CategoryLabel(it) }
-                    status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
+                    if (!status.isNullOrBlank()) Text(status, style = MaterialTheme.typography.bodyMedium,
+                        color = if (completed) sage else colors.onSurfaceVariant)
                 }
-                if (!stackTime && time != null) {
-                    Text(time, Modifier.widthIn(max = 92.dp), style = timeStyle, color = colors.onSurfaceVariant)
-                }
+                if (row.version.kind == ItemKind.RITUAL) ReminderIcon(ReminderGlyph.NEXT, Modifier.size(16.dp))
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun HabitWeekSheet(end: LocalDate, rows: List<PlannedOccurrence>, now: Instant, zone: ZoneId, onDismiss: () -> Unit) {
-    val groups = remember(rows) {
-        rows.groupBy { it.itemId }.values.sortedBy { it.first().title.lowercase() }
-    }
-    var item by rememberSaveable { mutableStateOf<String?>(null) }
-    var choose by remember { mutableStateOf(false) }
-    val selected = groups.firstOrNull { it.first().itemId == item } ?: groups.firstOrNull()
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            QuietHeading("7-day summary", "${shortDate(end.minusDays(6))} – ${shortDate(end)}")
-            if (selected == null) {
-                Text("No reminders were planned in this period.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                if (groups.size == 1) {
-                    Text(selected.first().title, style = MaterialTheme.typography.titleMedium)
-                } else Box {
-                    EditorButton("Reminder", selected.first().title, Modifier.fillMaxWidth(), showChevron = true) { choose = true }
-                    DropdownMenu(choose, onDismissRequest = { choose = false }) {
-                        groups.forEach { group ->
-                            val first = group.first()
-                            DropdownMenuItem(text = { Text(first.title) }, onClick = { item = first.itemId; choose = false })
-                        }
+internal fun HistoryWeekDetail(
+    end: LocalDate, rows: List<PlannedOccurrence>, scopeLabel: String,
+    selected: LocalDate, now: Instant, zone: ZoneId, alarmActive: Boolean, onAlarm: () -> Unit,
+    onSelect: (LocalDate) -> Unit, onViewRecords: () -> Unit, onBack: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val byDate = remember(rows) { rows.groupBy { it.date } }
+    val summary = habitWeek(rows, now, zone)
+    val selectedDay = selected.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
+    QuietRoute("This week", onBack, alarmActive, onAlarm, largeHeader = true,
+        supporting = "${historyWeekRange(end)} · $scopeLabel", footer = {
+            Button(onClick = onViewRecords, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text("View $selectedDay’s records")
+            }
+        }) {
+        Text("${summary.done} of ${summary.planned} completed", style = MaterialTheme.typography.headlineMedium)
+        Column {
+            (6L downTo 0L).forEach { offset ->
+                val date = end.minusDays(offset)
+                val counts = habitWeek(byDate[date].orEmpty(), now, zone)
+                val color = if (date == selected) colors.primaryContainer else colors.background
+                Surface(color = color, shape = MaterialTheme.shapes.medium) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                        .selectable(selected = date == selected, onClick = { onSelect(date) }, role = Role.RadioButton)
+                        .semantics {
+                            contentDescription = "${dayLabel(date)}, ${counts.done} of ${counts.planned} completed"
+                        }.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault()), Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium)
+                        Text("${counts.done} of ${counts.planned}", style = MaterialTheme.typography.labelLarge)
                     }
                 }
-                val summary = habitWeek(selected, now, zone)
-                Text("${summary.done} of ${summary.planned} done", style = MaterialTheme.typography.headlineMedium)
-                LinearProgressIndicator(progress = { summary.done.toFloat() / summary.planned }, modifier = Modifier.fillMaxWidth())
-                Column {
-                    LabeledRow("Skipped", summary.skipped.toString())
-                    LabeledRow("No record", summary.unrecorded.toString())
-                    if (summary.pending > 0) LabeledRow("Still open", summary.pending.toString())
-                }
             }
+        }
+        Column {
+            LabeledRow("Skipped", summary.skipped.toString())
+            LabeledRow("No record", summary.unrecorded.toString())
+            if (summary.pending > 0) LabeledRow("Still open", summary.pending.toString())
         }
     }
 }
@@ -290,12 +319,19 @@ internal fun SetupAction(message: String, action: String, onClick: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ReminderTimePicker(initial: LocalTime, onDismiss: () -> Unit, onAnytime: () -> Unit, onTime: (LocalTime) -> Unit) {
+internal fun ReminderTimePicker(
+    initial: LocalTime, onDismiss: () -> Unit, onAnytime: () -> Unit,
+    day: LocalDate? = null, rollElapsed: Boolean = false, onChangeDay: (() -> Unit)? = null,
+    alarmActive: Boolean = false, onAlarm: () -> Unit = {},
+    now: () -> ZonedDateTime = ZonedDateTime::now,
+    onTime: (LocalTime) -> Unit
+) {
     val is24Hour = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
     val state = rememberTimePickerState(initial.hour, initial.minute, is24Hour)
     val config = androidx.compose.ui.platform.LocalConfiguration.current
     val compact = config.screenWidthDp < 360 || config.fontScale > 1.4f || config.screenHeightDp < 520
-    var type by rememberSaveable { mutableStateOf(compact) }
+    val fullScreen = day != null
+    var type by rememberSaveable { mutableStateOf(compact || fullScreen) }
     fun formattedHour(hour: Int) = if (is24Hour) hour.toString().padStart(2, '0') else ((hour + 11) % 12 + 1).toString()
     var hourText by rememberSaveable { mutableStateOf(formattedHour(state.hour)) }
     var minuteText by rememberSaveable { mutableStateOf(state.minute.toString().padStart(2, '0')) }
@@ -316,25 +352,25 @@ internal fun ReminderTimePicker(initial: LocalTime, onDismiss: () -> Unit, onAny
         timeSelectorSelectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
         timeSelectorUnselectedContainerColor = MaterialTheme.colorScheme.surfaceContainer
     )
-    ReminderDialog(if (type) "Enter time" else "Choose time", onDismiss, footer = {
-        TextButton(onClick = onAnytime) { Text("Anytime") }
-        Button(onClick = { selected?.let(onTime) }, enabled = selected != null) { Text("Set time") }
-    }) {
+    val pickerContent: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (type) {
                 val keyboard = KeyboardOptions(keyboardType = KeyboardType.Number)
                 val invalidHour = hourText.isNotEmpty() && !validHour
                 val invalidMinute = minuteText.isNotEmpty() && !validMinute
+                val textStyle = if (fullScreen && !compact)
+                    MaterialTheme.typography.headlineMedium.copy(fontSize = 45.sp, lineHeight = 52.sp)
+                else MaterialTheme.typography.headlineSmall
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(hourText, { hourText = it.filter(Char::isDigit).take(2) },
                         Modifier.weight(1f), label = { Text("Hour") }, singleLine = true,
-                        textStyle = MaterialTheme.typography.headlineSmall, keyboardOptions = keyboard,
+                        textStyle = textStyle, keyboardOptions = keyboard,
                         isError = invalidHour,
                         supportingText = if (invalidHour) ({ Text("${hourRange.first}–${hourRange.last}") }) else null)
                     OutlinedTextField(minuteText, { minuteText = it.filter(Char::isDigit).take(2) },
                         Modifier.weight(1f), label = { Text("Minute") }, singleLine = true,
-                        textStyle = MaterialTheme.typography.headlineSmall, keyboardOptions = keyboard,
+                        textStyle = textStyle, keyboardOptions = keyboard,
                         isError = invalidMinute,
                         supportingText = if (invalidMinute) ({ Text("0–59") }) else null)
                 }
@@ -349,6 +385,14 @@ internal fun ReminderTimePicker(initial: LocalTime, onDismiss: () -> Unit, onAny
             } else {
                 TimePicker(state, colors = colors, layoutType = TimePickerLayoutType.Vertical)
             }
+            if (day != null && type) {
+                HorizontalDivider()
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (selected != null) Text(clockLabel(selected), style = MaterialTheme.typography.headlineMedium)
+                    val previewDay = if (rollElapsed && selected != null) oneTimeDateFor(day, selected, now()) else day
+                    Text(dayLabel(previewDay), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             TextButton(enabled = selected != null, onClick = {
                 if (type) {
                     val entered = selected ?: return@TextButton
@@ -360,7 +404,34 @@ internal fun ReminderTimePicker(initial: LocalTime, onDismiss: () -> Unit, onAny
                     afternoon = state.hour >= 12
                 }
                 type = !type
-            }) { Text(if (type) "Use clock dial" else "Type time") }
+            }) { Text(if (type) if (fullScreen) "Use clock face" else "Use clock dial" else "Type time") }
+            if (onChangeDay != null) TextButton(onClick = onChangeDay) { Text("Change date") }
+        }
+    }
+    if (day == null) {
+        ReminderDialog(if (type) "Enter time" else "Choose time", onDismiss, footer = {
+            TextButton(onClick = onAnytime) { Text("Anytime") }
+            Button(onClick = { selected?.let(onTime) }, enabled = selected != null) { Text("Set time") }
+        }) { pickerContent() }
+    } else {
+        androidx.activity.compose.BackHandler(onBack = onDismiss)
+        val focus = androidx.compose.ui.platform.LocalFocusManager.current
+        val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+        QuietRoute("Set a time", onDismiss, alarmActive, onAlarm, largeHeader = true, supporting = dayLabel(day), footer = {
+            if (onChangeDay != null) TextButton(onClick = onAnytime, modifier = Modifier.fillMaxWidth()) { Text("Anytime") }
+            Button(onClick = {
+                focus.clearFocus()
+                keyboard?.hide()
+                selected?.let(onTime)
+            }, enabled = selected != null,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(16.dp)) {
+                Text("Set time")
+            }
+        }) {
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onSurface) {
+                Box(Modifier.padding(horizontal = 18.dp, vertical = 18.dp)) { pickerContent() }
+            }
         }
     }
 }

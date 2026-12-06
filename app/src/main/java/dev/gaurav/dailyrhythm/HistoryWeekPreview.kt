@@ -1,6 +1,5 @@
 package dev.gaurav.dailyrhythm
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,7 +35,8 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 @Composable
-internal fun HistoryWeekPreview(end: LocalDate, rows: List<PlannedOccurrence>, onOpen: () -> Unit) {
+internal fun HistoryWeekPreview(end: LocalDate, rows: List<PlannedOccurrence>, scopeLabel: String,
+                                onOpen: () -> Unit) {
     val days = remember(end, rows) {
         val byDate = rows.groupBy { it.date }
         // This preview uses the planned and completed counts, which do not depend on the reference time.
@@ -48,42 +48,42 @@ internal fun HistoryWeekPreview(end: LocalDate, rows: List<PlannedOccurrence>, o
     }
     val planned = days.sumOf { it.second.planned }
     val completed = days.sumOf { it.second.done }
-    val total = if (planned == 0) "0 completed · 0 planned" else "$completed of $planned completed"
+    val total = "$completed of $planned completed"
     val peak = days.maxOf { it.second.planned }.coerceAtLeast(1)
     val locale = Locale.getDefault()
-    val range = "${shortDate(days.first().first)} – ${shortDate(end)}"
-    val description = remember(days, locale, total) {
+    val range = historyWeekRange(end)
+    val description = remember(days, locale, total, scopeLabel) {
         val fullDay = DateTimeFormatter.ofPattern("EEEE, d MMMM", locale)
         val breakdown = days.joinToString(". ") { (date, counts) ->
             val summary = if (counts.planned == 0) "none planned" else "${counts.done} of ${counts.planned} completed"
             "${date.format(fullDay)}, $summary"
         }
-        "7-day summary. $total. $breakdown."
+        "This week. $scopeLabel. $total. $breakdown."
     }
     val colors = MaterialTheme.colorScheme
 
     Surface(
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp),
         shape = RoundedCornerShape(22.dp),
-        color = colors.surfaceContainerLow,
-        border = BorderStroke(1.dp, colors.outlineVariant)
+        color = colors.primaryContainer,
+        contentColor = colors.onPrimaryContainer
     ) {
         Column(
             modifier = Modifier.fillMaxWidth()
-                .clickable(role = Role.Button, onClickLabel = "Open 7-day summary", onClick = onOpen)
+                .clickable(role = Role.Button, onClickLabel = "Open week detail", onClick = onOpen)
                 .semantics { contentDescription = description }
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("7-day summary", style = MaterialTheme.typography.titleMedium)
-                    Text(range, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    Text("This week", style = MaterialTheme.typography.titleMedium)
+                    Text("$range · $scopeLabel", style = MaterialTheme.typography.bodySmall, color = colors.onPrimaryContainer)
                 }
                 ReminderIcon(ReminderGlyph.NEXT, Modifier.width(20.dp))
             }
 
-            Text(total, style = MaterialTheme.typography.titleLarge, color = colors.primary)
+            Text(total, style = MaterialTheme.typography.headlineMedium, color = colors.onPrimaryContainer)
 
             BoxWithConstraints(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
                 val narrow = LocalDensity.current.fontScale >= 1.5f || maxWidth < 245.dp
@@ -126,3 +126,5 @@ internal fun HistoryWeekPreview(end: LocalDate, rows: List<PlannedOccurrence>, o
         }
     }
 }
+
+internal fun historyWeekRange(end: LocalDate) = "${shortDate(end.minusDays(6))} – ${shortDate(end)}"

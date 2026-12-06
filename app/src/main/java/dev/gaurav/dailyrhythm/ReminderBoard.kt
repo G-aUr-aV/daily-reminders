@@ -30,10 +30,14 @@ import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.roundToInt
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
 import org.json.JSONArray
@@ -69,11 +73,13 @@ internal data class ReminderTile(
 
 @Composable
 internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: ReminderOrder,
-                           scroll: ScrollState, viewport: Rect, allowReorder: Boolean = true, onError: () -> Unit) {
+                           scroll: ScrollState, viewport: Rect, allowReorder: Boolean = true,
+                           library: Boolean = false, onError: () -> Unit) {
+    val explicitReorder = library && allowReorder
     var saved by remember(board) { mutableStateOf(store.read(board)) }
     var preview by remember(board) { mutableStateOf<List<String>?>(null) }
     var dragging by remember(board) { mutableStateOf<String?>(null) }
-    var revealed by remember(board) { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var revealed by remember(board, explicitReorder) { mutableStateOf<Pair<String, Boolean>?>(null) }
     var top by remember(board) { mutableFloatStateOf(0f) }
     val bounds = remember(board) { mutableStateMapOf<String, Rect>() }
     val byId = tiles.associateBy(ReminderTile::id)
@@ -83,7 +89,8 @@ internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: Remi
     val haptic = LocalHapticFeedback.current
 
     fun save(order: List<String>) {
-        runCatching { store.save(board, order) }.onSuccess { saved = order }.onFailure { onError() }
+        val persisted = order + saved.filterNot(order.toHashSet()::contains)
+        runCatching { store.save(board, persisted) }.onSuccess { saved = persisted }.onFailure { onError() }
     }
     fun move(id: String, index: Int): List<String> =
         visible.toMutableList().apply { remove(id); add(index.coerceIn(0, size), id) }
@@ -116,20 +123,24 @@ internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: Remi
     }
 
     val colors = MaterialTheme.colorScheme
-    val listShape = RoundedCornerShape(20.dp)
+    val listShape = if (library) RectangleShape else RoundedCornerShape(20.dp)
+    val listColor = if (library) colors.background else colors.surfaceContainerLow
+    val titleStyle = if (library) MaterialTheme.typography.titleMedium.copy(
+        fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium
+    ) else MaterialTheme.typography.titleMedium
     val largeText = LocalDensity.current.fontScale >= 1.35f
     val actionWidth = if (largeText) 132.dp else 112.dp
-    Column(Modifier.fillMaxWidth().clip(listShape).background(colors.surfaceContainerLow)) {
+    Column(Modifier.fillMaxWidth().clip(listShape).background(listColor)) {
         ids.forEachIndexed { index, id -> key(id) {
             val tile = byId.getValue(id)
-            val first = tile.primary
-            val second = tile.secondary
+            val first = tile.primary.takeUnless { explicitReorder }
+            val second = tile.secondary.takeUnless { explicitReorder }
             val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
             val direction = if (rtl) -1f else 1f
             val density = LocalDensity.current
             val travel = with(density) { actionWidth.toPx() }
             val threshold = with(density) { 28.dp.toPx() }
-            val side = revealed?.takeIf { it.first == id }?.second
+            val side = revealed?.takeIf { it.first == id && !explicitReorder }?.second
             val settled = when (side) { true -> travel; false -> -travel; null -> 0f }
             var tracking by remember { mutableStateOf<Float?>(null) }
             val animated by animateFloatAsState(settled, label = "Swipe actions")
@@ -179,8 +190,13 @@ internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: Remi
                 }
                 Surface(modifier = Modifier.absoluteOffset { IntOffset((offset * direction).roundToInt(), 0) },
                     shape = if (dragging == id) MaterialTheme.shapes.medium else RectangleShape,
-                    color = if (dragging == id) colors.surfaceContainerHighest else colors.surfaceContainerLow) {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 68.dp)
+                    color = if (dragging == id) colors.surfaceContainerHighest else listColor) {
+                    val open = if (explicitReorder) Modifier else Modifier.clickable(
+                        onClickLabel = if (revealed?.first == id) "Hide actions" else "Open reminder"
+                    ) {
+                        if (revealed?.first == id) revealed = null else { revealed = null; tile.onOpen() }
+                    }
+                    Row(Modifier.fillMaxWidth().heightIn(min = if (library) 72.dp else 68.dp)
                         .pointerInput(id, board, allowReorder) {
                             if (!allowReorder) return@pointerInput
                             detectDragGesturesAfterLongPress(
@@ -209,44 +225,60 @@ internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: Remi
                                 onDragCancel = { dragging = null; preview = null }
                             )
                         }
-                        .clickable(onClickLabel = if (revealed?.first == id) "Hide actions" else "Open reminder") {
-                            if (revealed?.first == id) revealed = null else { revealed = null; tile.onOpen() }
-                        }
+                        .then(open)
                         .semantics {
                             customActions = buildList {
-                                if (allowReorder && index > 0) add(CustomAccessibilityAction("Move up") { save(move(id, index - 1)); true })
-                                if (allowReorder && index < ids.lastIndex) add(CustomAccessibilityAction("Move down") { save(move(id, index + 1)); true })
+                                if (allowReorder && !explicitReorder && index > 0) {
+                                    add(CustomAccessibilityAction("Move up") { save(move(id, index - 1)); true })
+                                }
+                                if (allowReorder && !explicitReorder && index < ids.lastIndex) {
+                                    add(CustomAccessibilityAction("Move down") { save(move(id, index + 1)); true })
+                                }
                                 first?.let { add(CustomAccessibilityAction(it.label) { it.run(); true }) }
                                 second?.let { add(CustomAccessibilityAction(it.label) { it.run(); true }) }
                             }
                         }
-                        .padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 12.dp),
+                        .padding(start = if (library) 0.dp else 16.dp, top = 12.dp, bottom = 12.dp,
+                            end = if (library) 0.dp else 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        if (explicitReorder && !largeText) {
+                            Text((index + 1).toString(), style = MaterialTheme.typography.labelLarge,
+                                color = colors.onSurfaceVariant)
+                        }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(tile.title, style = MaterialTheme.typography.titleMedium)
+                            Text(tile.title, style = titleStyle)
                             val context = listOfNotNull(
-                                tile.time.takeIf { largeText },
-                                tile.caption?.takeIf { it.isNotBlank() },
-                                tile.category?.label
+                                tile.time.takeIf { !explicitReorder && (largeText || library) },
+                                tile.caption?.takeIf { !explicitReorder && it.isNotBlank() },
+                                tile.category?.label?.takeUnless { explicitReorder }
                             ).joinToString(" · ")
                             if (context.isNotEmpty()) {
                                 Text(context, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                             }
                         }
-                        if (!largeText) tile.time?.let {
+                        if (!largeText && !library) tile.time?.let {
                             Text(it, Modifier.widthIn(max = 84.dp), style = MaterialTheme.typography.labelLarge,
                                 color = colors.onSurfaceVariant, textAlign = TextAlign.End)
                         }
                         CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant) {
-                            ReminderIcon(if (allowReorder && ids.size > 1) ReminderGlyph.DRAG else ReminderGlyph.NEXT)
+                            if (explicitReorder) {
+                                IconButton(onClick = { save(move(id, index - 1)) }, enabled = index > 0,
+                                    modifier = Modifier.semantics { contentDescription = "Move ${tile.title} up" }) {
+                                    ReminderIcon(ReminderGlyph.EXPAND, Modifier.size(20.dp).rotate(180f))
+                                }
+                                IconButton(onClick = { save(move(id, index + 1)) }, enabled = index < ids.lastIndex,
+                                    modifier = Modifier.semantics { contentDescription = "Move ${tile.title} down" }) {
+                                    ReminderIcon(ReminderGlyph.EXPAND, Modifier.size(20.dp))
+                                }
+                            } else ReminderIcon(if (allowReorder && ids.size > 1) ReminderGlyph.DRAG else ReminderGlyph.NEXT)
                         }
                     }
                 }
             }
-            if (index < ids.lastIndex) {
-                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
+            if (library || index < ids.lastIndex) {
+                HorizontalDivider(Modifier.padding(horizontal = if (library) 0.dp else 16.dp), color = colors.outlineVariant)
             }
         } }
     }

@@ -48,7 +48,7 @@ class DailyRemindersWidgetTest {
         val completed = refresh()
         assertEquals(0, completed.findViewById<ViewGroup>(R.id.widget_rows).childCount)
         assertEquals("All caught up", completed.findViewById<TextView>(R.id.widget_footer).text)
-        assertTrue(completed.findViewById<TextView>(R.id.widget_header).text.endsWith("1/1 done"))
+        assertTrue(completed.findViewById<TextView>(R.id.widget_header).text.endsWith("1 of 1 completed"))
     }
 
     @Test fun tappingTheWidgetRowOpensItsPendingOccurrenceAndShowsItsTime() {

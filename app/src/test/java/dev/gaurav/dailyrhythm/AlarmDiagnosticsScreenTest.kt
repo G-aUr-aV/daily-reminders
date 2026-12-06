@@ -78,12 +78,14 @@ class AlarmDiagnosticsScreenTest {
         compose.onNodeWithText("Close").assertIsDisplayed()
         capture("alarm-diagnostics-320dp-200pct")
         compose.onNodeWithText("Review alert settings").performScrollTo().performClick()
-        compose.onNodeWithText("Settings").assertIsDisplayed()
-        compose.onNodeWithText("Alarm diagnostics").assertExists()
+        compose.onNodeWithText("Recent alarm activity").assertDoesNotExist()
+        compose.onNodeWithText("Alarm diagnostics").assertIsDisplayed()
+        compose.onNodeWithText("Alerts & sounds").performScrollTo().assertIsDisplayed()
     }
 
     private fun open() {
         compose.onNodeWithContentDescription("Settings").performClick()
+        compose.onNodeWithText("Alerts & sounds").performClick()
         compose.onNodeWithText("Alarm diagnostics").performScrollTo().performClick()
         compose.onNodeWithText("Recent alarm activity").assertExists()
     }

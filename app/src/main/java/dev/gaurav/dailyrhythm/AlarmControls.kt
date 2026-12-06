@@ -16,6 +16,16 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun AlarmControls(bridge: LiveReminders, onDismiss: () -> Unit, onNotice: (String) -> Unit,
                            onChange: () -> Unit, onOpen: (LiveAlert) -> Unit) {
+    val context = LocalContext.current
+    val pureBlack = remember(context) { Appearance.read(Preferences(context)) == Appearance.PURE_BLACK }
+    AgendaTheme(dark = true, pureBlack = pureBlack) {
+        AlarmControlsContent(bridge, onDismiss, onNotice, onChange, onOpen)
+    }
+}
+
+@Composable
+private fun AlarmControlsContent(bridge: LiveReminders, onDismiss: () -> Unit, onNotice: (String) -> Unit,
+                                 onChange: () -> Unit, onOpen: (LiveAlert) -> Unit) {
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         while (true) {

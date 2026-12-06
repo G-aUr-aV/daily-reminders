@@ -2,13 +2,14 @@ package dev.gaurav.dailyrhythm
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -19,78 +20,41 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlin.math.sin
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun DayOverview(rows: List<PlannedOccurrence>, past: Boolean, onCreate: (() -> Unit)?, onSamples: () -> Unit) {
+internal fun DayOverview(rows: List<PlannedOccurrence>, past: Boolean) {
     val done = rows.count { it.state == HistoryState.DONE || it.state == HistoryState.LATE }
-    val open = rows.count { it.state == HistoryState.UNLOGGED }
     val skipped = rows.count { it.state == HistoryState.SKIPPED }
-    val empty = rows.isEmpty()
-    val progress = animateFloatAsState(if (empty) 0f else done.toFloat() / rows.size, tween(320), label = "Day completion")
-    val title = when {
-        empty -> "Nothing scheduled"
-        open == 0 && skipped == 0 -> "All done"
-        open == 0 -> "Day recorded"
-        open == 1 -> "1 reminder left"
-        else -> "$open reminders left"
-    }
-    val summary = if (empty && past) "No reminders were planned for this day."
-    else if (empty) "Add a reminder for this day." else buildString {
-        append("$done of ${rows.size} completed")
-        if (skipped > 0) append(" · $skipped skipped")
-    }
+    val fraction = if (rows.isEmpty()) 0f else done.toFloat() / rows.size
+    val progress = animateFloatAsState(fraction, tween(320), label = "Day completion")
     val compact = LocalDensity.current.fontScale >= 1.5f
     val colors = MaterialTheme.colorScheme
     val dark = colors.background.luminance() < .35f
     val landscape = if (dark) DuskLandscape else DaylightLandscape
-    val landscapeHeight = when {
-        compact && empty -> 84.dp
-        compact -> 64.dp
-        empty -> 128.dp
-        else -> 98.dp
+    val progressInk = Color(0xFFF4EFF9)
+    val summary = when {
+        rows.isEmpty() && past -> "No reminders were planned for this day."
+        rows.isEmpty() -> "Nothing scheduled"
+        skipped > 0 -> "$done of ${rows.size} completed · $skipped skipped"
+        else -> "$done of ${rows.size} completed"
     }
-
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
-        shape = RoundedCornerShape(26.dp),
-        color = landscape.sky,
-        contentColor = colors.onSurface,
-        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .72f))
-    ) {
-        Column {
-            Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 17.dp, bottom = if (empty) 0.dp else 8.dp)) {
-                Text(title, Modifier.semantics { heading() },
-                    style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium)
-                Text(summary, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant)
-                if (empty) {
-                    if (onCreate != null) {
-                        FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Button(onClick = onCreate, modifier = Modifier.heightIn(min = 48.dp)
-                                .semantics { contentDescription = "Add reminder" }) {
-                                ReminderIcon(ReminderGlyph.ADD, Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Add reminder")
-                            }
-                            TextButton(onClick = onSamples, modifier = Modifier.heightIn(min = 48.dp)) {
-                                Text("Sample routines")
-                            }
-                        }
-                    } else TextButton(onClick = onSamples, contentPadding = PaddingValues(end = 8.dp)) {
-                        Text("Sample routines")
-                    }
+    Canvas(Modifier.fillMaxWidth().height(if (compact) 72.dp else 110.dp)) {
+        drawDayLandscape(landscape, progress.value)
+    }
+    Row(Modifier.fillMaxWidth().background(landscape.trees).heightIn(min = 42.dp)
+        .padding(horizontal = 24.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(summary, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = progressInk)
+        if (rows.isNotEmpty() && !compact) {
+            val segments = rows.size.coerceAtMost(8)
+            val filled = if (rows.size <= segments) done else (fraction * segments).toInt()
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                repeat(segments) { index ->
+                    Box(Modifier.width(if (segments <= 4) 18.dp else 8.dp).height(4.dp)
+                        .background(progressInk.copy(alpha = if (index < filled) 1f else .48f), RoundedCornerShape(2.dp)))
                 }
-            }
-            Canvas(Modifier.fillMaxWidth().height(landscapeHeight)) {
-                drawDayLandscape(landscape, progress.value)
             }
         }
     }
