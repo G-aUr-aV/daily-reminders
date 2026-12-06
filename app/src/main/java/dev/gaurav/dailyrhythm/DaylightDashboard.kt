@@ -11,9 +11,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
@@ -25,36 +22,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
-
-/** The top of the page follows the local day. The AMOLED canvas stays black. */
-@Composable
-internal fun DaylightBackdrop(hour: Int, panorama: Boolean = false, content: @Composable () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val paper = colors.background
-    val dark = paper.luminance() < .3f
-    val (west, east) = when (hour) {
-        in 5..9 -> Color(0xFFC3B6FF) to Color(0xFFF3C2D6)
-        in 10..16 -> Color(0xFFA9C6FF) to Color(0xFFEBC4E1)
-        in 17..20 -> Color(0xFFB4A3FF) to Color(0xFFF3A3C0)
-        else -> Color(0xFFA9B3F1) to Color(0xFFDBC1EB)
-    }
-    Box(Modifier.fillMaxSize().background(paper).drawWithCache {
-        val radius = size.maxDimension.coerceAtLeast(1f)
-        val opacity = if (dark) .21f else .75f
-        fun skyGlow(color: Color, x: Float, reach: Float) = Brush.radialGradient(
-            listOf(color.copy(alpha = opacity), color.copy(alpha = 0f)),
-            center = Offset(size.width * x, 0f), radius = radius * reach
-        )
-        val lavender = skyGlow(west, 0f, .72f)
-        val rose = skyGlow(east, 1.04f, .52f)
-        onDrawBehind {
-            if (!panorama && paper != Color.Black) {
-                drawRect(lavender)
-                drawRect(rose)
-            }
-        }
-    }) { content() }
-}
 
 private val tabLabels = listOf("Today", "Reminders", "History")
 private val tabIcons = listOf(R.drawable.ic_reminder_alarm, R.drawable.ic_reminder_list, R.drawable.ic_reminder_history)
@@ -115,7 +82,8 @@ internal fun AgendaMasthead(tab: Int, date: LocalDate, today: LocalDate, onDate:
         Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (tab == 1) "Schedules" else "History", Modifier.weight(1f).semantics { heading() },
-                    style = if (stackActions) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge,
+                    style = if (stackActions) MaterialTheme.typography.headlineMedium
+                    else MaterialTheme.typography.headlineLarge.copy(fontSize = 39.sp, lineHeight = 46.sp),
                     color = colors.onBackground)
                 if (!stackActions && action != null) TextButton(onClick = action) { Text(label) }
                 IconButton(onClick = onSettings, modifier = Modifier.semantics { contentDescription = "Settings" }) {

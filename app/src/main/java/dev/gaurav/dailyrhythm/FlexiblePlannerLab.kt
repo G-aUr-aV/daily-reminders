@@ -19,6 +19,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,6 +34,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import java.time.*
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -398,7 +400,10 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
         val setDate: (LocalDate) -> Unit = { next ->
             if (tab == 2) historyDate = next.coerceAtMost(localToday).toString()
             else {
-                if (next != shown) addedItem = null
+                if (next != shown) {
+                    addedItem = null
+                    snackbar.currentSnackbarData?.dismiss()
+                }
                 dateString = next.takeUnless { it == localToday }?.toString()
             }
         }
@@ -491,9 +496,9 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                     inlineError = null
                     inlinePicker = false
                 }, day = shown, rollElapsed = true, alarmActive = activeSession, onAlarm = { alarmOpen = true })
-        } else DaylightBackdrop(now.atZone(localZone).hour, panorama = tab == 0) {
+        } else {
             Scaffold(
-                containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                containerColor = MaterialTheme.colorScheme.background,
                 contentColor = MaterialTheme.colorScheme.onBackground,
                 snackbarHost = { if (activeDashboard) AgendaSnackbarHost(snackbar, feedback) },
                 bottomBar = {
@@ -506,9 +511,11 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                     } else {
                         Column {
                             if (tab == 1) {
-                                Button(onClick = createReminder,
+                                Button(onClick = createReminder, shape = RoundedCornerShape(16.dp),
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)
                                         .heightIn(min = 48.dp).semantics { contentDescription = "Add reminder" }) {
+                                    ReminderIcon(ReminderGlyph.ADD, Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
                                     Text("Add reminder")
                                 }
                             }
@@ -703,7 +710,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                                     }
                                 } else {
                                     Text(dayLabel(selectedHistory), Modifier.padding(top = 6.dp).semantics { heading() },
-                                        style = MaterialTheme.typography.titleMedium)
+                                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp, lineHeight = 27.sp))
                                     HistoryRecords(planner, selectedHistory, localToday, localZone, historyRows, activity, matchesHistory) {
                                         historyDate = selectedHistory.toString()
                                         openHistoryRecord(it, selectedHistory)

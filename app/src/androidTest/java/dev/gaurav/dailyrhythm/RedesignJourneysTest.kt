@@ -120,15 +120,17 @@ class RedesignJourneysTest {
             click(hasText("All reminders"))
             await(hasText("Filter by reminder"))
             click(hasText(renamedTitle))
+            awaitGone(hasText("Filter by reminder"))
             await(hasText(originalTitle))
             node(hasText(otherTitle)).assertDoesNotExist()
             step = "open the older record and return without losing the filter"
             click(hasText(originalTitle))
             await(hasText("Outcome"))
             captureScreen("history-02-record")
-            backTo(hasText(renamedTitle))
-            node(hasText("Outcome")).assertDoesNotExist()
-            await(hasText(originalTitle))
+            backTo(hasText(renamedTitle) and hasClickAction())
+            awaitGone(hasText("Outcome"))
+            await(historyDate)
+            await(hasText(originalTitle) and hasClickAction())
             node(hasText(otherTitle)).assertDoesNotExist()
         }
     }
@@ -197,6 +199,7 @@ class RedesignJourneysTest {
             pickDay(today, tomorrow)
             click(hasText("Move"))
             await(hasContentDescription("Choose date · ${dayLabel(today)}"))
+            await(hasText("Occurrence moved")).assertIsDisplayed()
             node(hasText(moveTitle)).assertDoesNotExist()
             assertTrue("Original occurrence is still scheduled on Today",
                 planner().occurrences(today).none { it.id == occurrenceId && it.scheduled })
@@ -207,7 +210,11 @@ class RedesignJourneysTest {
             step = "restore the occurrence to its original date"
             click(hasContentDescription("Choose date · ${dayLabel(today)}"))
             pickDay(today, tomorrow)
+            await(hasContentDescription("Choose date · ${dayLabel(tomorrow)}"))
+            awaitGone(hasText("Occurrence moved"))
+            awaitGone(hasText("Undo move"))
             click(hasText(moveTitle))
+            await(hasText("Edit reminder"))
             click(hasText("Move or skip"))
             click(hasText("Undo move"))
             await(hasContentDescription("Choose date · ${dayLabel(tomorrow)}"))
@@ -261,6 +268,10 @@ class RedesignJourneysTest {
         }
 
         fun all(matcher: SemanticsMatcher) = compose.onAllNodes(matcher).fetchSemanticsNodes().size
+
+        fun awaitGone(matcher: SemanticsMatcher) {
+            compose.waitUntil("no nodes matching ${matcher.description}", 5_000) { all(matcher) == 0 }
+        }
 
         fun node(matcher: SemanticsMatcher) = compose.onNode(matcher)
 

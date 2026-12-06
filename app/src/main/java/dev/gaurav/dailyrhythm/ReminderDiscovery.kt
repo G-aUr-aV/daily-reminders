@@ -51,7 +51,7 @@ internal fun ReminderSearch(query: String, onQuery: (String) -> Unit, label: Str
         shape = RoundedCornerShape(14.dp),
         colors = TextFieldDefaults.colors(
             focusedContainerColor = colors.surfaceContainerHigh,
-            unfocusedContainerColor = colors.surface,
+            unfocusedContainerColor = colors.surfaceContainerLow,
             focusedIndicatorColor = colors.primary,
             unfocusedIndicatorColor = Color.Transparent
         ),

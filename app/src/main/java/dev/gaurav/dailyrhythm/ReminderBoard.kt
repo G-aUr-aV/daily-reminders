@@ -34,8 +34,10 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
 import org.json.JSONArray
@@ -123,6 +125,9 @@ internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: Remi
     val colors = MaterialTheme.colorScheme
     val listShape = if (library) RectangleShape else RoundedCornerShape(20.dp)
     val listColor = if (library) colors.background else colors.surfaceContainerLow
+    val titleStyle = if (library) MaterialTheme.typography.titleMedium.copy(
+        fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium
+    ) else MaterialTheme.typography.titleMedium
     val largeText = LocalDensity.current.fontScale >= 1.35f
     val actionWidth = if (largeText) 132.dp else 112.dp
     Column(Modifier.fillMaxWidth().clip(listShape).background(listColor)) {
@@ -191,7 +196,7 @@ internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: Remi
                     ) {
                         if (revealed?.first == id) revealed = null else { revealed = null; tile.onOpen() }
                     }
-                    Row(Modifier.fillMaxWidth().heightIn(min = 68.dp)
+                    Row(Modifier.fillMaxWidth().heightIn(min = if (library) 72.dp else 68.dp)
                         .pointerInput(id, board, allowReorder) {
                             if (!allowReorder) return@pointerInput
                             detectDragGesturesAfterLongPress(
@@ -243,7 +248,7 @@ internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: Remi
                                 color = colors.onSurfaceVariant)
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(tile.title, style = MaterialTheme.typography.titleMedium)
+                            Text(tile.title, style = titleStyle)
                             val context = listOfNotNull(
                                 tile.time.takeIf { !explicitReorder && (largeText || library) },
                                 tile.caption?.takeIf { !explicitReorder && it.isNotBlank() },
