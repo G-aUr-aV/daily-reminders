@@ -820,14 +820,18 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
         }
     }
     detail?.let { id -> rows.firstOrNull { it.id == id }?.let { row ->
-        val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+        val inOccurrenceActions = occurrenceActionsFor == id
+        // Give the actions page its own anchors. Expanding the details sheet
+        // before the actions page is measured can leave it at the halfway anchor.
+        val sheet = key(id, inOccurrenceActions) {
+            rememberModalBottomSheetState(skipPartiallyExpanded = inOccurrenceActions)
+        }
         val config = live.configs[row.itemId]
         val canEdit = row.itemId in planner.state.items && row.itemId !in planner.state.deleted
         val active = id in live.active
         val completed = row.state in setOf(HistoryState.DONE, HistoryState.LATE)
         val canComplete = row.date == localToday && row.state == HistoryState.UNLOGGED &&
             row.scheduled && row.version.kind == ItemKind.ROUTINE
-        val inOccurrenceActions = occurrenceActionsFor == id
         val lastChange = planner.state.changes[id]?.lastOrNull()
         val hasOccurrenceActions = canEdit && row.date >= localToday &&
             (row.scheduled || lastChange != null)
@@ -840,12 +844,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
             action = id to kind
         }
         ModalBottomSheet(
-            onDismissRequest = {
-                if (inOccurrenceActions) {
-                    occurrenceActionsFor = null
-                    scope.launch { sheet.show() }
-                } else closeDetail()
-            },
+            onDismissRequest = { if (inOccurrenceActions) occurrenceActionsFor = null else closeDetail() },
             sheetState = sheet,
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             dragHandle = {
@@ -874,19 +873,22 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                         Text("This occurrence", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
                     }
                     Text(row.title, style = MaterialTheme.typography.titleMedium)
-                    OccurrencePlacement(row, if (row.state == HistoryState.SKIPPED) "Skipped" else "Scheduled")
-                    if (row.scheduled) {
-                        LabeledRow("Move this occurrence", onClick = { editPlacement("move") })
-                        LabeledRow("Skip", "Add an optional reason", onClick = { editPlacement("skip") })
-                        LabeledRow("Add another occurrence", onClick = { editPlacement("extra") })
-                    }
                     if (lastChange != null) {
                         val label = when (lastChange.kind) {
                             ExceptionKind.MOVE -> "Undo move"
                             ExceptionKind.SKIP -> "Restore schedule"
                             ExceptionKind.EXTRA -> "Remove added occurrence"
                         }
-                        LabeledRow(label, onClick = { if (mutate { planner.undoItem(id) }) closeDetail() })
+                        FilledTonalButton(
+                            onClick = { if (mutate { planner.undoItem(id) }) closeDetail() },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        ) { Text(label) }
+                    }
+                    OccurrencePlacement(row, if (row.state == HistoryState.SKIPPED) "Skipped" else "Scheduled")
+                    if (row.scheduled) {
+                        LabeledRow("Move this occurrence", onClick = { editPlacement("move") })
+                        LabeledRow("Skip", "Add an optional reason", onClick = { editPlacement("skip") })
+                        LabeledRow("Add another occurrence", onClick = { editPlacement("extra") })
                     }
                     TextButton(onClick = ::closeDetail, modifier = Modifier.fillMaxWidth()) { Text("Close") }
                     return@ModalBottomSheet
@@ -948,7 +950,6 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                 if (hasOccurrenceActions) LabeledRow("Move or skip", "Only this occurrence", onClick = {
                     snackbar.currentSnackbarData?.dismiss()
                     occurrenceActionsFor = id
-                    scope.launch { sheet.expand() }
                 })
                 if (canEdit) LabeledRow("Edit reminder", "Saved schedule", onClick = {
                     scope.launch {

@@ -526,6 +526,50 @@ class QuietNativeScreenTest {
         compose.onNodeWithText("Wake up").assertIsDisplayed()
     }
 
+    @Test fun movedOccurrenceOffersUndoWithoutScrollingTheActionsAtLargeFont() {
+        RuntimeEnvironment.setQualifiers("w320dp-h560dp-night-mdpi")
+        RuntimeEnvironment.setFontScale(2f)
+        val today = LocalDate.now()
+        val tomorrow = today.plusDays(1)
+        val version = PlanVersion(today, "Water herbs", time = LocalTime.of(8, 15),
+            rule = RepeatRule(RepeatKind.ONCE, oneDate = today))
+        lateinit var occurrence: String
+        compose.runOnIdle {
+            val planner = FlexiblePlanner(Preferences(compose.activity)) { today }
+            occurrence = FlexiblePlanner.identity(planner.create(version), today)
+        }
+        compose.activityRule.scenario.recreate()
+        fun click(label: String) = compose.onNode(hasText(label) and hasClickAction()).run {
+            if (!isDisplayed()) performScrollTo()
+            performClick()
+        }
+        fun chooseTomorrow() {
+            if (today.month != tomorrow.month) compose.onNodeWithContentDescription("Next month").performClick()
+            compose.onNodeWithContentDescription(dayLabel(tomorrow)).performScrollTo().performClick()
+            click("Choose date")
+        }
+
+        click(version.title)
+        click("Move or skip")
+        click("Move this occurrence")
+        click("Date")
+        chooseTomorrow()
+        click("Move")
+        compose.onNodeWithText("Occurrence moved").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Choose date · ${dayLabel(today)}").performClick()
+        chooseTomorrow()
+        click(version.title)
+        click("Move or skip")
+        compose.onNodeWithText("Undo move").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("Choose date · ${dayLabel(tomorrow)}").assertExists()
+        compose.runOnIdle {
+            val planner = FlexiblePlanner(Preferences(compose.activity)) { today }
+            assertTrue(planner.occurrences(today).any { it.id == occurrence && it.scheduled && it.time == version.time })
+            assertFalse(planner.occurrences(tomorrow).any { it.id == occurrence && it.scheduled })
+            assertEquals(version, planner.state.items.getValue(FlexiblePlanner.parts(occurrence).first).at(today))
+        }
+    }
+
     @Test fun alarmSoundHasBuiltInsAndKeepsDoneReachable() {
         add()
         compose.onNodeWithText("Title").performTextInput("Morning sound")

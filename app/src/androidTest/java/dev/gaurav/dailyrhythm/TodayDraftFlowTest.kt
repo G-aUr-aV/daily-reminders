@@ -94,7 +94,7 @@ class TodayDraftFlowTest {
             val dateAndTime = hasText("Date and time")
             val discardDialog = hasText("Discard changes?")
             fun await(matcher: SemanticsMatcher) {
-                waitUntil("one node matching $matcher", 10_000) {
+                waitUntil("one node matching ${matcher.description}", 10_000) {
                     onAllNodes(matcher).fetchSemanticsNodes().size == 1
                 }
             }
@@ -175,15 +175,25 @@ class TodayDraftFlowTest {
                 await(hasText("Tomorrow,", substring = true) and hasText(editorTime.format(clock), substring = true))
                 assertEquals(before, planner().state.items)
 
-                step = "exercise Keep editing and Discard after changing the title"
+                step = "keep editing after changing the title"
                 click(more, scroll = true)
                 await(dateAndTime)
                 val unsavedTitle = "Uncommitted change"
                 replaceText("Title", unsavedTitle)
-                backTo(discardDialog)
+                val editorBack = hasContentDescription("Back")
+                // The system Back action can go to the focused editor's IME. Use the
+                // visible editor control for discard; system Back is exercised above.
+                click(editorBack)
+                await(discardDialog)
                 click(hasText("Keep editing"))
+                waitUntil("discard dialog dismissed", 10_000) {
+                    onAllNodes(discardDialog).fetchSemanticsNodes().isEmpty()
+                }
                 await(editableText(unsavedTitle))
-                backTo(discardDialog)
+
+                step = "discard editor changes"
+                click(editorBack)
+                await(discardDialog)
                 click(hasText("Discard"))
                 await(more)
                 await(editableText(editorTitle))
