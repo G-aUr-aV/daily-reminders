@@ -177,7 +177,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
         if (!mutate { planner.report(id, logged) }) return false
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
-            if (snackbar.showSnackbar("Marked done", "Undo") == SnackbarResult.ActionPerformed) {
+            if (snackbar.showSnackbar("Marked done", "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) {
                 mutate { if (planner.entry(id) == logged) planner.report(id, Entry()) }
             }
         }

@@ -122,7 +122,8 @@ class TodayDraftFlowTest {
                 val field = hasSetTextAction() and hasText(label)
                 await(field)
                 onNode(field).performScrollTo().performTextReplacement(value)
-                await(field and editableText(value))
+                // The floating label can be exposed on a separate node after editing.
+                await(hasSetTextAction() and editableText(value))
             }
             fun enterTime(time: LocalTime) {
                 click(hasText("Choose time", substring = true), scroll = true)

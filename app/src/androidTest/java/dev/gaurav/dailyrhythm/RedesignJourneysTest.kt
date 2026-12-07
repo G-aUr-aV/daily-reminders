@@ -62,16 +62,24 @@ class RedesignJourneysTest {
         planner().report(occurrenceId, Entry())
 
         screen {
+            val markDone = hasContentDescription("Mark $agendaTitle done")
+            val markedDone = hasText("Marked done")
             step = "complete the Today reminder"
             goToTab("Today")
             captureScreen("today-populated")
-            click(hasContentDescription("Mark $agendaTitle done"))
-            await(hasText("Marked done"))
+            click(markDone)
+            await(markedDone)
             assertEquals(Outcome.DONE, planner().entry(occurrenceId).outcome)
             step = "undo the completion"
             click(hasText("Undo"))
-            await(hasContentDescription("Mark $agendaTitle done"))
+            await(markDone)
             assertEquals(Outcome.UNLOGGED, planner().entry(occurrenceId).outcome)
+
+            step = "let the completion message disappear"
+            click(markDone)
+            await(markedDone)
+            awaitGone(markedDone, timeoutMillis = 15_000)
+            assertEquals(Outcome.DONE, planner().entry(occurrenceId).outcome)
         }
     }
 
@@ -86,14 +94,15 @@ class RedesignJourneysTest {
             val editable = hasSetTextAction()
             val search = editable and hasText("Search reminders")
             await(search).performTextReplacement(searchTerm)
-            await(search and editableText(searchTerm))
+            val enteredSearch = editable and editableText(searchTerm)
+            await(enteredSearch)
             hideKeyboard()
             await(hasText("1 schedule"))
             step = "return from the editor to the filtered library"
             click(hasText(agendaTitle))
             await(hasText("Edit reminder"))
             await(editable and editableText(agendaTitle))
-            backTo(search and editableText(searchTerm))
+            backTo(enteredSearch)
             await(hasText("1 schedule"))
             await(hasText(agendaTitle))
         }
@@ -269,8 +278,8 @@ class RedesignJourneysTest {
 
         fun all(matcher: SemanticsMatcher) = compose.onAllNodes(matcher).fetchSemanticsNodes().size
 
-        fun awaitGone(matcher: SemanticsMatcher) {
-            compose.waitUntil("no nodes matching ${matcher.description}", 5_000) { all(matcher) == 0 }
+        fun awaitGone(matcher: SemanticsMatcher, timeoutMillis: Long = 5_000) {
+            compose.waitUntil("no nodes matching ${matcher.description}", timeoutMillis) { all(matcher) == 0 }
         }
 
         fun node(matcher: SemanticsMatcher) = compose.onNode(matcher)
