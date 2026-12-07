@@ -85,26 +85,30 @@ class RedesignJourneysTest {
 
     @Test fun keepsLibrarySearchWhenReturningFromEditor() = journey("library") {
         seedAgenda(agendaTitle, agendaTime)
+        seedAgenda(otherTitle, moveTime)
 
         screen {
             step = "search for an existing schedule"
             goToTab("Reminders")
             await(hasText("Schedules"))
+            await(hasText(otherTitle))
             captureScreen("library-01-reminders")
             val editable = hasSetTextAction()
-            val search = editable and hasText("Search reminders")
-            await(search).performTextReplacement(searchTerm)
-            val enteredSearch = editable and editableText(searchTerm)
-            await(enteredSearch)
-            hideKeyboard()
+            await(editable and hasText("Search reminders")).performTextReplacement(searchTerm)
             await(hasText("1 schedule"))
+            hideKeyboard()
+            await(hasText(agendaTitle))
+            node(hasText(otherTitle)).assertDoesNotExist()
             step = "return from the editor to the filtered library"
             click(hasText(agendaTitle))
             await(hasText("Edit reminder"))
             await(editable and editableText(agendaTitle))
-            backTo(enteredSearch)
+            backTo(hasText("Schedules"))
             await(hasText("1 schedule"))
             await(hasText(agendaTitle))
+            node(hasText(otherTitle)).assertDoesNotExist()
+            click(hasContentDescription("Clear search"))
+            await(hasText(otherTitle))
         }
     }
 
