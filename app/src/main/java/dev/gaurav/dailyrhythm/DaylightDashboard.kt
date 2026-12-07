@@ -108,7 +108,8 @@ internal fun AgendaMasthead(tab: Int, date: LocalDate, today: LocalDate, onDate:
         date == today.minusDays(1) -> "Yesterday"
         else -> "Day plan"
     }
-    val largeText = LocalDensity.current.fontScale >= 1.35f
+    val fontScale = LocalDensity.current.fontScale
+    val largeText = fontScale >= 1.35f
     val modifier = if (tab == 0) {
         val sky = when {
             colors.background == Color.Black -> Color.Black
@@ -141,18 +142,23 @@ internal fun AgendaMasthead(tab: Int, date: LocalDate, today: LocalDate, onDate:
                 Box(contentAlignment = Alignment.Center) { ReminderIcon(ReminderGlyph.SETTINGS) }
             }
         }
-        if (tab != 1) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(title, Modifier.weight(1f).semantics { heading() },
-                    style = if (tab == 0 && !largeText) MaterialTheme.typography.headlineLarge.copy(fontSize = 51.sp, lineHeight = 58.sp)
-                    else MaterialTheme.typography.headlineLarge, color = colors.onBackground)
-                if (!largeText) dayType?.invoke()
-                if (onExport != null && !largeText) TextButton(onClick = onExport, colors = skyButtonColors) { Text("Export") }
-            }
-            if (largeText) {
-                dayType?.invoke()
-                if (onExport != null) TextButton(onClick = onExport, colors = skyButtonColors) { Text("Export") }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val stackActions = largeText || maxWidth < (300 * fontScale).dp
+            Column {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(title, Modifier.weight(1f).semantics { heading() },
+                        style = if (!largeText) MaterialTheme.typography.headlineLarge.copy(fontSize = 51.sp, lineHeight = 58.sp)
+                        else MaterialTheme.typography.headlineLarge, color = colors.onBackground)
+                    if (!stackActions) {
+                        dayType?.invoke()
+                        if (onExport != null) TextButton(onClick = onExport, colors = skyButtonColors) { Text("Export") }
+                    }
+                }
+                if (stackActions) {
+                    dayType?.invoke()
+                    if (onExport != null) TextButton(onClick = onExport, colors = skyButtonColors) { Text("Export") }
+                }
             }
         }
     }

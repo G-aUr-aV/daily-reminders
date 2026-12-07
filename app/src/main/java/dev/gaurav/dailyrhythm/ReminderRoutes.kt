@@ -1,5 +1,6 @@
 package dev.gaurav.dailyrhythm
 
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import java.time.LocalDate
 import java.time.LocalTime
@@ -7,6 +8,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable internal object TodayRoute
 @Serializable internal object RemindersRoute
+@Serializable internal object ReminderImportRoute
 @Serializable internal object HistoryRoute
 @Serializable internal object SettingsRoute
 @Serializable internal data class SettingsCategoryRoute(val category: SettingsCategory)
@@ -23,6 +25,13 @@ import kotlinx.serialization.Serializable
 @Serializable internal data class RitualRoute(val occurrence: String, val day: String? = null)
 
 internal fun NavHostController.showTab(index: Int) {
+    // View Today after an import keeps the library underneath so Back restores it.
+    if (currentDestination?.hasRoute<TodayRoute>() == true &&
+        previousBackStackEntry?.destination?.hasRoute<RemindersRoute>() == true) {
+        if (index == 0) return
+        popBackStack()
+        if (index == 1) return
+    }
     val options: androidx.navigation.NavOptionsBuilder.() -> Unit = {
         popUpTo<TodayRoute>()
         launchSingleTop = true

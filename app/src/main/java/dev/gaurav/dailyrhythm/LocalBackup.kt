@@ -76,7 +76,22 @@ internal object LocalBackup {
     }
 
     class Staged internal constructor(private val directory: File, private val values: Map<String, String>,
-                                     private val names: Map<String, String>, val summary: Summary) : Closeable {
+                                     private val names: Map<String, String>, val summary: Summary,
+                                     private val plan: FlexState) : Closeable {
+        fun remindersForImport(): ReminderImport {
+            val legacy = RhythmStore(MapStorage(values.toMutableMap()))
+            val completed = values.keys.asSequence().filter { it.startsWith("entry.") }.mapNotNull { key ->
+                val id = key.substringAfterLast('.')
+                val date = runCatching { LocalDate.parse(key.removePrefix("entry.").substringBeforeLast('.')) }.getOrNull()
+                    ?: return@mapNotNull null
+                FlexiblePlanner.identity(id, date).takeIf {
+                    id in plan.items && Routines.byId(id) != null &&
+                        legacy.entry(date, id).outcome in setOf(Outcome.DONE, Outcome.LATE)
+                }
+            }.toSet()
+            return ReminderImport(plan, completed)
+        }
+
         /** Publish new files before their references. Old files are kept until the state commit. */
         fun restore(context: Context) = PrivateSounds.locked {
             val prefs = Preferences(context)
@@ -174,7 +189,7 @@ internal object LocalBackup {
                     require(live.configs.values.all { !it.sound.startsWith("private:") || it.sound.removePrefix("private:") in names }) {
                         "Backup is missing a referenced sound."
                     }
-                    return Staged(directory, values, names, summarize(plan, values, names.size))
+                    return Staged(directory, values, names, summarize(plan, values, names.size), plan)
                 }
             }
         } catch (error: Exception) {
