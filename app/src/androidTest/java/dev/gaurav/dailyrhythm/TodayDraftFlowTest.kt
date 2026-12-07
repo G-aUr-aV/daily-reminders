@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.os.SystemClock
 import android.text.format.DateFormat
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -15,7 +16,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runAndroidComposeUiTest
-import androidx.compose.ui.text.AnnotatedString
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -115,9 +115,6 @@ class TodayDraftFlowTest {
                 instrumentation.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
                 await(destination)
             }
-            fun editableText(value: String) =
-                SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(value))
-
             fun replaceText(label: String, value: String) {
                 val field = hasSetTextAction() and hasText(label)
                 await(field)
@@ -227,6 +224,11 @@ class TodayDraftFlowTest {
             }
         }
     }
+}
+
+internal fun editableText(value: String) = SemanticsMatcher("Editable text is '$value'") { node ->
+    // IMEs can annotate a composing word without changing the entered characters.
+    node.config.getOrNull(SemanticsProperties.EditableText)?.text == value
 }
 
 internal fun UiDevice.captureSettledScreenshot(directory: File, name: String) {

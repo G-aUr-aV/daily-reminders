@@ -1,7 +1,6 @@
 package dev.gaurav.dailyrhythm
 
 import android.accessibilityservice.AccessibilityService
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -18,7 +17,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runEmptyComposeUiTest
-import androidx.compose.ui.text.AnnotatedString
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -84,21 +82,22 @@ class RedesignJourneysTest {
     }
 
     @Test fun keepsLibrarySearchWhenReturningFromEditor() = journey("library") {
+        val nonMatchingTitle = "Wash the reusable bottles"
         seedAgenda(agendaTitle, agendaTime)
-        seedAgenda(otherTitle, moveTime)
+        seedAgenda(nonMatchingTitle, moveTime)
 
         screen {
             step = "search for an existing schedule"
             goToTab("Reminders")
             await(hasText("Schedules"))
-            await(hasText(otherTitle))
+            await(hasText(nonMatchingTitle))
             captureScreen("library-01-reminders")
             val editable = hasSetTextAction()
             await(editable and hasText("Search reminders")).performTextReplacement(searchTerm)
             await(hasText("1 schedule"))
             hideKeyboard()
             await(hasText(agendaTitle))
-            node(hasText(otherTitle)).assertDoesNotExist()
+            node(hasText(nonMatchingTitle)).assertDoesNotExist()
             step = "return from the editor to the filtered library"
             click(hasText(agendaTitle))
             await(hasText("Edit reminder"))
@@ -106,9 +105,9 @@ class RedesignJourneysTest {
             backTo(hasText("Schedules"))
             await(hasText("1 schedule"))
             await(hasText(agendaTitle))
-            node(hasText(otherTitle)).assertDoesNotExist()
+            node(hasText(nonMatchingTitle)).assertDoesNotExist()
             click(hasContentDescription("Clear search"))
-            await(hasText(otherTitle))
+            await(hasText(nonMatchingTitle))
         }
     }
 
@@ -365,9 +364,6 @@ class RedesignJourneysTest {
     }
 
     private fun planner(asOf: LocalDate = today) = FlexiblePlanner(Preferences(context)) { asOf }
-
-    private fun editableText(value: String) =
-        SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(value))
 
     private fun capture(evidence: File, name: String) {
         device.captureSettledScreenshot(evidence, name)
