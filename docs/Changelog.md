@@ -1,12 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.0.0
 
 - Save an encrypted backup to Google Drive using Android’s file picker, or opt in to automatic Android backup for reminders and history. Review a snapshot before restoring it.
 
 - The app, launcher, and widget share an iris, lavender, and rose palette with an indigo night theme.
 
 - Today’s sky follows the local hour. The sun crosses the landscape as you complete reminders. Untimed reminders have their own section, and snoozed alerts return to Upcoming until their next alert.
+- Start a reminder directly on Today. **More options** carries the draft into the full editor.
+- The **Marked done** confirmation disappears automatically and offers **Undo** while visible.
 - The reminder library has searchable, grouped rows. The editor puts title and time first and keeps Save above the keyboard.
 - Ringing notifications open the current alarm directly. Full-screen alarms show the reminder name on the lock screen by default, with a privacy switch in Settings.
 - Alarm diagnostics group the delivery history by occurrence. Calendar selection shows the account once when its address is also the calendar name.
