@@ -1,7 +1,6 @@
 package dev.gaurav.dailyrhythm
 
 import android.accessibilityservice.AccessibilityService
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -18,7 +17,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runEmptyComposeUiTest
-import androidx.compose.ui.text.AnnotatedString
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -62,40 +60,54 @@ class RedesignJourneysTest {
         planner().report(occurrenceId, Entry())
 
         screen {
+            val markDone = hasContentDescription("Mark $agendaTitle done")
+            val markedDone = hasText("Marked done")
             step = "complete the Today reminder"
             goToTab("Today")
             captureScreen("today-populated")
-            click(hasContentDescription("Mark $agendaTitle done"))
-            await(hasText("Marked done"))
+            click(markDone)
+            await(markedDone)
             assertEquals(Outcome.DONE, planner().entry(occurrenceId).outcome)
             step = "undo the completion"
             click(hasText("Undo"))
-            await(hasContentDescription("Mark $agendaTitle done"))
+            await(markDone)
             assertEquals(Outcome.UNLOGGED, planner().entry(occurrenceId).outcome)
+
+            step = "let the completion message disappear"
+            click(markDone)
+            await(markedDone)
+            awaitGone(markedDone, timeoutMillis = 15_000)
+            assertEquals(Outcome.DONE, planner().entry(occurrenceId).outcome)
         }
     }
 
     @Test fun keepsLibrarySearchWhenReturningFromEditor() = journey("library") {
+        val nonMatchingTitle = "Wash the reusable bottles"
         seedAgenda(agendaTitle, agendaTime)
+        seedAgenda(nonMatchingTitle, moveTime)
 
         screen {
             step = "search for an existing schedule"
             goToTab("Reminders")
             await(hasText("Schedules"))
+            await(hasText(nonMatchingTitle))
             captureScreen("library-01-reminders")
             val editable = hasSetTextAction()
-            val search = editable and hasText("Search reminders")
-            await(search).performTextReplacement(searchTerm)
-            await(search and editableText(searchTerm))
-            hideKeyboard()
+            await(editable and hasText("Search reminders")).performTextReplacement(searchTerm)
             await(hasText("1 schedule"))
+            hideKeyboard()
+            await(hasText(agendaTitle))
+            node(hasText(nonMatchingTitle)).assertDoesNotExist()
             step = "return from the editor to the filtered library"
             click(hasText(agendaTitle))
             await(hasText("Edit reminder"))
             await(editable and editableText(agendaTitle))
-            backTo(search and editableText(searchTerm))
+            backTo(hasText("Schedules"))
             await(hasText("1 schedule"))
             await(hasText(agendaTitle))
+            node(hasText(nonMatchingTitle)).assertDoesNotExist()
+            click(hasContentDescription("Clear search"))
+            await(hasText(nonMatchingTitle))
         }
     }
 
@@ -269,8 +281,8 @@ class RedesignJourneysTest {
 
         fun all(matcher: SemanticsMatcher) = compose.onAllNodes(matcher).fetchSemanticsNodes().size
 
-        fun awaitGone(matcher: SemanticsMatcher) {
-            compose.waitUntil("no nodes matching ${matcher.description}", 5_000) { all(matcher) == 0 }
+        fun awaitGone(matcher: SemanticsMatcher, timeoutMillis: Long = 5_000) {
+            compose.waitUntil("no nodes matching ${matcher.description}", timeoutMillis) { all(matcher) == 0 }
         }
 
         fun node(matcher: SemanticsMatcher) = compose.onNode(matcher)
@@ -352,9 +364,6 @@ class RedesignJourneysTest {
     }
 
     private fun planner(asOf: LocalDate = today) = FlexiblePlanner(Preferences(context)) { asOf }
-
-    private fun editableText(value: String) =
-        SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(value))
 
     private fun capture(evidence: File, name: String) {
         device.captureSettledScreenshot(evidence, name)
