@@ -3,6 +3,7 @@ package dev.gaurav.dailyrhythm
 import android.content.ContentValues
 import android.os.Build
 import android.provider.MediaStore
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -16,9 +17,14 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runEmptyComposeUiTest
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -196,7 +202,7 @@ class ReminderImportFlowTest {
                     todayTitle, todayId, tomorrowTitle, tomorrowId, expiredTitle, expiredId)
                 runEmptyComposeUiTest {
                     ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                        val journey = ImportJourney(this, name, scenario::recreate)
+                        val journey = ImportJourney(this, name, scenario)
                         try {
                             journey.run(fixture)
                         } catch (failure: Throwable) {
@@ -236,8 +242,14 @@ class ReminderImportFlowTest {
         }
     }
 
-    private inner class ImportJourney(val ui: ComposeUiTest, private val name: String, val recreate: () -> Unit) {
+    private inner class ImportJourney(
+        val ui: ComposeUiTest,
+        private val name: String,
+        private val scenario: ActivityScenario<MainActivity>
+    ) {
         var step = "open the reminders library"
+
+        fun recreate() { scenario.recreate() }
 
         fun await(matcher: SemanticsMatcher): SemanticsNodeInteraction {
             ui.waitUntil("one node matching $matcher", 20_000) {
@@ -258,7 +270,24 @@ class ReminderImportFlowTest {
         fun enterLibrary(query: String) {
             click("Reminders")
             show(await(hasSetTextAction() and hasText("Search reminders"))).performTextReplacement(query)
+            hideKeyboard()
             assertLibrary(query)
+        }
+
+        private fun hideKeyboard() {
+            val ime = WindowInsetsCompat.Type.ime()
+            scenario.onActivity { activity ->
+                val window = activity.window
+                WindowCompat.getInsetsController(window, window.decorView).hide(ime)
+            }
+            ui.waitUntil("keyboard hidden", 5_000) {
+                var hidden = false
+                scenario.onActivity { activity ->
+                    hidden = ViewCompat.getRootWindowInsets(activity.window.decorView)?.isVisible(ime) != true
+                }
+                hidden
+            }
+            ui.waitForIdle()
         }
 
         fun assertLibrary(query: String) {
@@ -267,7 +296,8 @@ class ReminderImportFlowTest {
         }
 
         fun openPicker() {
-            click("Import reminders")
+            show(await(hasText("Import reminders") and hasClickAction()))
+                .performSemanticsAction(SemanticsActions.OnClick)
             awaitPicker()
         }
 
@@ -293,8 +323,9 @@ class ReminderImportFlowTest {
         }
 
         fun unlock(password: String = PASSWORD) {
-            show(await(hasSetTextAction() and hasText("Backup password"))).performTextReplacement(password)
-            click("Review reminders")
+            val field = show(await(hasSetTextAction() and hasText("Backup password")))
+            field.performTextReplacement(password)
+            field.performImeAction()
         }
 
         fun capture(label: String) {
