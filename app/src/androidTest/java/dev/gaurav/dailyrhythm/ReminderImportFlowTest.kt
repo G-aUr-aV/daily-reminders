@@ -302,6 +302,9 @@ class ReminderImportFlowTest {
         }
 
         fun awaitPicker() {
+            // The import destination launches the picker from a Compose effect.
+            // Finish the Compose transition before switching to UI Automator.
+            ui.waitForIdle()
             // App package visibility can hide the resolver even while ACTION_OPEN_DOCUMENT launches it.
             val documentsUi = By.pkg(Pattern.compile(".*\\.documentsui")).depth(0)
             assertTrue("Android document picker should be in the foreground",
