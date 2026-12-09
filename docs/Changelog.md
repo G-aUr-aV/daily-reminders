@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0
+
+- Add a Journal entry from a reminder on **Today**. Each occurrence has its own entry, and moving the occurrence carries the entry with it.
+- **History → Journal** shows all entries with text search and filters by reminder and date. Full encrypted backups include the Journal.
+
 ## 1.0.0
 
 - Save an encrypted backup to Google Drive using Android’s file picker, or opt in to automatic Android backup for reminders and history. Review a snapshot before restoring it.
