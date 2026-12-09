@@ -102,6 +102,18 @@ enum class ExceptionKind { SKIP, MOVE, EXTRA }
 data class ItemChange(val kind: ExceptionKind, val date: LocalDate, val time: LocalTime?, val reason: String)
 data class Report(val entry: Entry, val titleAtReport: String)
 data class RitualDay(val title: String, val lines: List<String>, val target: Int, val rounds: Int)
+data class JournalEntry(val text: String, val titleAtSave: String, val createdAt: Instant, val updatedAt: Instant) {
+    init {
+        require(text.isNotBlank() && text.length <= MAX_LENGTH)
+        require(titleAtSave.isNotBlank() && titleAtSave.length <= 128)
+        require(updatedAt >= createdAt)
+    }
+
+    companion object {
+        const val MAX_LENGTH = 4_000
+    }
+}
+
 data class FlexState(
     val migratedOn: LocalDate,
     val items: Map<String, PlanItem>, val office: List<OfficeVersion>,
@@ -109,7 +121,8 @@ data class FlexState(
     val changes: Map<String, List<ItemChange>> = emptyMap(),
     val reports: Map<String, Report> = emptyMap(), val rituals: Map<String, RitualDay> = emptyMap(),
     val deleted: Map<String, LocalDate> = emptyMap(),
-    val checkedSteps: Map<String, Set<String>> = emptyMap()
+    val checkedSteps: Map<String, Set<String>> = emptyMap(),
+    val journalEntries: Map<String, JournalEntry> = emptyMap()
 )
 enum class HistoryState { DONE, LATE, SKIPPED, UNLOGGED, NOT_SCHEDULED }
 data class PlannedOccurrence(
@@ -138,6 +151,8 @@ data class GentlePlanDelta(val retained: Map<String, Instant>, val cancelled: Se
 internal interface PlanSnapshots {
     fun planSnapshot(): FlexState?
     fun savePlan(plan: FlexState)
+    fun updateJournal(change: (FlexState) -> FlexState): FlexState =
+        change(requireNotNull(planSnapshot())).also(::savePlan)
 }
 
 class FlexiblePlanner(private val kv: KeyValue, private val persistMigration: Boolean = true,
@@ -288,8 +303,9 @@ class FlexiblePlanner(private val kv: KeyValue, private val persistMigration: Bo
         future(previous.lastOrNull()?.date ?: parts(id).second)
         // Removing an extra's final placement would make its saved history unreachable.
         // Other Undo operations remain available, including undoing a Skip on that extra.
-        require(parts(id).third == "base" || previous.isNotEmpty() || (id !in state.reports && id !in state.rituals && id !in state.checkedSteps)) {
-            "This extra has saved history or ritual progress. Keep it and use Skip instead of undoing its creation."
+        require(parts(id).third == "base" || previous.isNotEmpty() ||
+            (id !in state.reports && id !in state.rituals && id !in state.checkedSteps && id !in state.journalEntries)) {
+            "This occurrence has saved history. Use Skip to keep its record."
         }
         commit(state.copy(changes = if (previous.isEmpty()) state.changes - id else state.changes + (id to previous)))
     }
@@ -355,9 +371,43 @@ class FlexiblePlanner(private val kv: KeyValue, private val persistMigration: Bo
         state.changes.forEach { (id, stack) -> if (stack.lastOrNull()?.date == date) ids += id }
         return ids.mapNotNull { id -> resolve(id, date, choices) }.sortedWith(compareBy<PlannedOccurrence> { it.time == null }.thenBy { it.time }.thenBy { it.id })
     }
+
+    internal fun journalOccurrence(id: String): PlannedOccurrence? =
+        resolve(id, state.changes[id]?.lastOrNull()?.date ?: parts(id).second, state.officeChanges)
+
+    internal fun saveJournalEntry(id: String, text: String, at: Instant) {
+        refresh()
+        val cleaned = text.trim()
+        val row = requireNotNull(journalOccurrence(id)) { "This occurrence is no longer available." }
+        changeJournal { current ->
+            val previous = current.journalEntries[id]
+            val day = current.changes[id]?.lastOrNull()?.date ?: row.anchor
+            require(current.items[row.itemId]?.at(row.anchor) != null) { "This occurrence is no longer available." }
+            require(previous != null || (day == today() && row.date == day && row.state != HistoryState.NOT_SCHEDULED)) {
+                "New entries can be added to today's reminders."
+            }
+            val entry = previous?.let { it.copy(text = cleaned, updatedAt = maxOf(it.updatedAt, at)) }
+                ?: JournalEntry(cleaned, row.title, at, at)
+            if (previous?.text == cleaned) current else current.copy(journalEntries = current.journalEntries + (id to entry))
+        }
+    }
+
+    internal fun deleteJournalEntry(id: String) {
+        changeJournal { it.copy(journalEntries = it.journalEntries - id) }
+    }
+
+    private fun changeJournal(change: (FlexState) -> FlexState) {
+        if (kv is PlanSnapshots) {
+            state = kv.updateJournal(change)
+        } else {
+            refresh()
+            commit(change(state))
+        }
+    }
+
     private fun resolve(id: String, date: LocalDate, choices: Map<LocalDate, List<OfficeChange>>): PlannedOccurrence? {
         val (itemId, anchor, suffix) = parts(id)
-        val item = state.items.getValue(itemId)
+        val item = state.items[itemId] ?: return null
         val version = item.at(anchor) ?: return null
         val action = state.changes[id]?.lastOrNull()
         val extra = suffix != "base"

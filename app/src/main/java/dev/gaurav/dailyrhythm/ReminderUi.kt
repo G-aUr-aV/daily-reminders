@@ -48,7 +48,7 @@ internal fun TodayAgenda(
     rows: List<PlannedOccurrence>, today: LocalDate, zone: ZoneId, live: LiveState,
     onOpen: (String) -> Unit, onDone: (String) -> Unit, onUndo: (String) -> Unit, onSnooze: (LiveAlert) -> Unit,
     onReorder: (() -> Unit)? = null, added: String? = null, draftTime: LocalTime? = null,
-    draft: (@Composable () -> Unit)? = null
+    draft: (@Composable () -> Unit)? = null, journalIds: Set<String> = emptySet()
 ) {
     val (timed, anytime) = rows.partition { it.time != null }
     val colors = MaterialTheme.colorScheme
@@ -70,7 +70,8 @@ internal fun TodayAgenda(
         timed.getOrNull(index)?.let { row ->
             key(row.id) {
                 TimelineOccurrence(row, today, zone, live, added == row.itemId, index > 0 && index != draftIndex,
-                    index < timed.lastIndex && index + 1 != draftIndex, onOpen, onDone, onUndo, onSnooze)
+                    index < timed.lastIndex && index + 1 != draftIndex, onOpen, onDone, onUndo, onSnooze,
+                    hasJournal = row.id in journalIds)
             }
         }
     }
@@ -79,7 +80,7 @@ internal fun TodayAgenda(
         anytime.forEachIndexed { index, row ->
             key(row.id) {
                 TimelineOccurrence(row, today, zone, live, added == row.itemId, false, false,
-                    onOpen, onDone, onUndo, onSnooze, showTime = index == 0)
+                    onOpen, onDone, onUndo, onSnooze, showTime = index == 0, hasJournal = row.id in journalIds)
             }
         }
     }
@@ -90,7 +91,7 @@ private fun TimelineOccurrence(
     row: PlannedOccurrence, today: LocalDate, zone: ZoneId, live: LiveState, added: Boolean,
     connectBefore: Boolean, connectAfter: Boolean,
     onOpen: (String) -> Unit, onDone: (String) -> Unit, onUndo: (String) -> Unit, onSnooze: (LiveAlert) -> Unit,
-    showTime: Boolean = true
+    showTime: Boolean = true, hasJournal: Boolean
 ) {
     val snooze = live.pending[row.id]?.takeIf { it.snooze }
     val config = live.configs[row.itemId]?.takeIf { it.enabled }
@@ -117,7 +118,7 @@ private fun TimelineOccurrence(
     val undo = if (row.date <= today && routine && completed) { { onUndo(row.id) } } else null
     val snoozeAction = live.active[row.id]?.let { alert -> { onSnooze(alert) } }
     AgendaSwipe(complete, snoozeAction) { directComplete ->
-        TodayAgendaRow(row, status, added && row.state == HistoryState.UNLOGGED, completed,
+        TodayAgendaRow(row, status, added && row.state == HistoryState.UNLOGGED, completed, hasJournal,
             connectBefore, connectAfter, showTime, { onOpen(row.id) }, directComplete ?: undo)
     }
 }
@@ -166,7 +167,7 @@ private fun AgendaSwipe(done: (() -> Unit)?, snooze: (() -> Unit)?, content: @Co
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TodayAgendaRow(
-    row: PlannedOccurrence, status: String?, added: Boolean, completed: Boolean,
+    row: PlannedOccurrence, status: String?, added: Boolean, completed: Boolean, hasJournal: Boolean,
     connectBefore: Boolean, connectAfter: Boolean, showTime: Boolean, onOpen: () -> Unit, onToggle: (() -> Unit)?
 ) {
     val colors = MaterialTheme.colorScheme
@@ -215,6 +216,8 @@ private fun TodayAgendaRow(
                     row.version.category?.let { CategoryLabel(it) }
                     if (!status.isNullOrBlank()) Text(status, style = MaterialTheme.typography.bodyMedium,
                         color = if (completed) sage else colors.onSurfaceVariant)
+                    if (hasJournal) Text("Journal entry", style = MaterialTheme.typography.labelMedium,
+                        color = colors.primary)
                 }
                 if (row.version.kind == ItemKind.RITUAL) ReminderIcon(ReminderGlyph.NEXT, Modifier.size(16.dp))
             }
