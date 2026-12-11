@@ -116,7 +116,7 @@ internal class ReminderRepository(context: Context) {
 
     private fun updatePlan(before: FlexState?, after: FlexState?) {
         fun meta(state: FlexState?) = state?.copy(items = emptyMap(), deleted = emptyMap(), changes = emptyMap(),
-            reports = emptyMap(), rituals = emptyMap(), checkedSteps = emptyMap())
+            reports = emptyMap(), rituals = emptyMap(), checkedSteps = emptyMap(), journalEntries = emptyMap())
         if (meta(before) != meta(after)) set(META, PLAN, meta(after)?.let(FlexCodec::encode))
         fun reminders(state: FlexState?): Map<String, Pair<PlanItem, LocalDate?>> =
             state?.items.orEmpty().mapValues { (id, item) -> item to state?.deleted?.get(id) }
@@ -136,14 +136,15 @@ internal class ReminderRepository(context: Context) {
             changes = records.mapValues { it.value.changes }.filterValues { it.isNotEmpty() },
             reports = records.mapNotNull { (id, record) -> record.report?.let { id to it } }.toMap(),
             rituals = records.mapNotNull { (id, record) -> record.ritual?.let { id to it } }.toMap(),
-            checkedSteps = records.mapValues { it.value.checked }.filterValues { it.isNotEmpty() }
+            checkedSteps = records.mapValues { it.value.checked }.filterValues { it.isNotEmpty() },
+            journalEntries = records.mapNotNull { (id, record) -> record.journal?.let { id to it } }.toMap()
         )
     }
 
     private fun FlexState?.records(): Map<String, FlexCodec.OccurrenceRecord> {
         if (this == null) return emptyMap()
-        return (changes.keys + reports.keys + rituals.keys + checkedSteps.keys).associateWith { id ->
-            FlexCodec.OccurrenceRecord(changes[id].orEmpty(), reports[id], rituals[id], checkedSteps[id].orEmpty())
+        return (changes.keys + reports.keys + rituals.keys + checkedSteps.keys + journalEntries.keys).associateWith { id ->
+            FlexCodec.OccurrenceRecord(changes[id].orEmpty(), reports[id], rituals[id], checkedSteps[id].orEmpty(), journalEntries[id])
         }
     }
 

@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Rect
@@ -135,6 +136,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
     }
     var snoozeAlert by remember { mutableStateOf<LiveAlert?>(null) }
     var detail by rememberSaveable {mutableStateOf<String?>(null)}
+    var journalEditor by rememberSaveable { mutableStateOf<String?>(null) }
     var occurrenceActionsFor by rememberSaveable { mutableStateOf<String?>(null) }
     var archive by rememberSaveable { mutableStateOf<String?>(null) }
     var delete by rememberSaveable { mutableStateOf<String?>(null) }
@@ -143,6 +145,8 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
     var chooseReminderFilter by rememberSaveable { mutableStateOf(false) }
     var reorderLibrary by rememberSaveable { mutableStateOf(false) }
     var historyQuery by rememberSaveable { mutableStateOf("") }
+    var journalMode by rememberSaveable { mutableStateOf(false) }
+    val historyState = rememberSaveableStateHolder()
     var historyFilter by rememberSaveable { mutableStateOf(ReminderFilter.ALL) }
     var reorderToday by rememberSaveable(date) { mutableStateOf(false) }
     var historyReminder by rememberSaveable { mutableStateOf<String?>(null) }
@@ -533,6 +537,16 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                 Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     if (activeSession) AlertAccess { alarmOpen = true }
+                    if (tab == 2 && journalMode) {
+                        val records = remember(revision) { journalRecords(planner) }
+                        historyState.SaveableStateProvider("journal") {
+                            JournalHistory(records, localToday, onActivity = { journalMode = false },
+                                onSettings = { nav.navigate(SettingsRoute) },
+                                onToday = { dateString = null; nav.showTab(0) },
+                                onOpen = { openHistoryRecord(it.id, it.date) })
+                        }
+                        return@Column
+                    }
                     val scroll = when (tab) {
                         0 -> todayScroll
                         1 -> if (reorderLibrary) libraryReorderScroll else planScroll
@@ -610,7 +624,8 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                                             onSnooze = { snoozeAlert = it },
                                             onReorder = if (agenda.size > 1 && !inlineCreate) ({ reorderToday = true }) else null,
                                             added = addedItem.takeIf { addedDay == date.toString() },
-                                            draftTime = selectedTime.takeIf { inlineCreate }, draft = inlineDraft)
+                                            draftTime = selectedTime.takeIf { inlineCreate }, draft = inlineDraft,
+                                            journalIds = planner.state.journalEntries.keys)
                                     }
                                     if (agenda.isEmpty() && date >= localToday && !inlineCreate) {
                                         TextButton(onClick = { showSamples = true }) { Text("Sample routines") }
@@ -681,6 +696,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                                 }
                             }
                             else -> {
+                                HistoryMode(journal = false) { if (it) journalMode = true }
                                 if (historyQuery.isBlank()) HistoryWeekPreview(selectedHistory, weekRows, historyItemLabel) {
                                     historyDate = selectedHistory.toString()
                                     weekEnd = selectedHistory.toString()
@@ -786,17 +802,20 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
             }
         }
     }
-    historyDetail?.takeIf { tab == 2 && action?.second != "report" }?.let { id ->
+    historyDetail?.takeIf { tab == 2 && action?.second != "report" && journalEditor != it }?.let { id ->
         val recordDay = historyDetailDay?.let(LocalDate::parse) ?: selectedHistory
         val events = QuietPresentation.reminderActivity(live.events, recordDay, localZone).filter { it.first.id == id }
         val occurrence = remember(revision, recordDay, id) { planner.occurrences(recordDay).firstOrNull { it.id == id } }
-        val title = historyReminderTitle(planner, id, occurrence)
-        val canLog = occurrence != null
+        val journal = planner.state.journalEntries[id]
+        val title = if (journalMode) journal?.titleAtSave ?: historyReminderTitle(planner, id, occurrence)
+            else historyReminderTitle(planner, id, occurrence)
+        val canLog = occurrence != null && recordDay <= localToday
         ModalBottomSheet(onDismissRequest = ::closeHistoryRecord) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(start = 24.dp, end = 24.dp, bottom = 24.dp)) {
                 QuietHeading(title, dayLabel(recordDay))
                 Spacer(Modifier.height(8.dp))
+                if (journal != null) OccurrenceJournal(journal) { journalEditor = id }
                 val outcome = occurrence?.state?.takeIf { it in setOf(HistoryState.DONE, HistoryState.LATE, HistoryState.SKIPPED) }
                     ?.let(QuietPresentation::stateLabel)
                 LabeledRow("Outcome", outcome ?: "No record")
@@ -823,7 +842,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
             }
         }
     }
-    detail?.let { id -> rows.firstOrNull { it.id == id }?.let { row ->
+    detail?.takeIf { journalEditor != it }?.let { id -> rows.firstOrNull { it.id == id }?.let { row ->
         val inOccurrenceActions = occurrenceActionsFor == id
         // Give the actions page its own anchors. Expanding the details sheet
         // before the actions page is measured can leave it at the halfway anchor.
@@ -904,6 +923,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                     config?.enabled == true -> ReminderDraft.label(config)
                     else -> null
                 }
+                val journal = planner.state.journalEntries[id]
                 Text(listOfNotNull(shortDate(row.date), clockLabel(row.time), status).joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(row.title, Modifier.padding(top = 6.dp).semantics { heading() },
@@ -945,6 +965,9 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                     completed -> FilledTonalButton(onClick = { mutate { planner.report(id, Entry()) } },
                         modifier = Modifier.fillMaxWidth()) { Text("Undo completion") }
                 }
+                if (journal != null || row.date == localToday && row.state != HistoryState.NOT_SCHEDULED) {
+                    OccurrenceJournal(journal, preview = true) { journalEditor = id }
+                }
                 Spacer(Modifier.height(12.dp))
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 if (active && config?.ringing != true) {
@@ -969,6 +992,22 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
             }
         }
     } }
+    journalEditor?.takeIf { id -> tab == 0 && detail == id || tab == 2 && historyDetail == id }?.let { id ->
+        planner.journalOccurrence(id)?.let { occurrence ->
+            key(id) {
+                JournalEditor(occurrence, planner.state.journalEntries[id], onClose = { journalEditor = null },
+                    onSave = { text ->
+                        runCatching { planner.saveJournalEntry(id, text, Instant.now()); revision++ }.isSuccess
+                    }, onDelete = {
+                        runCatching {
+                            planner.deleteJournalEntry(id)
+                            revision++
+                            if (tab == 2 && journalMode) closeHistoryRecord()
+                        }.isSuccess
+                    })
+            }
+        }
+    }
     snoozeAlert?.let { alert ->
         ReminderDialog("Snooze reminder", onDismiss = { snoozeAlert = null }, footer = {
             TextButton(onClick = { snoozeAlert = null }) { Text("Cancel") }

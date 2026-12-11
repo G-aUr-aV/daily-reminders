@@ -53,6 +53,7 @@ if "$upgrade_ok"; then
     run_device_test routine-reading 1 -e class dev.gaurav.dailyrhythm.RoutineReadingJourneyTest -e routineReading true || journeys_ok=false
     run_device_test redesign-journeys 5 -e class dev.gaurav.dailyrhythm.RedesignJourneysTest -e redesignJourneys true || journeys_ok=false
     run_device_test library-management 1 -e class dev.gaurav.dailyrhythm.LibraryManagementJourneyTest -e libraryManagement true || journeys_ok=false
+    run_device_test reminder-journal 2 -e class dev.gaurav.dailyrhythm.ReminderJournalJourneyTest -e reminderJournalScenario true || journeys_ok=false
 fi
 if [[ $(adb shell getprop ro.build.version.sdk | tr -d '\r') == 35 ]]; then
     run_device_test calendar-preservation 1 -e class dev.gaurav.dailyrhythm.CalendarPreservationTest -e calendarPreservation true || journeys_ok=false

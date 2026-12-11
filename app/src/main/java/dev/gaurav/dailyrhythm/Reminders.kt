@@ -49,7 +49,17 @@ class Preferences(context: Context) : AtomicKeyValue, PlanSnapshots {
         }
     }
 
-    override fun savePlan(plan: FlexState) = update { it.copy(plan = plan) }
+    override fun savePlan(plan: FlexState) = update { it.copy(plan = it.withLatestJournal(plan)) }
+
+    override fun updateJournal(change: (FlexState) -> FlexState): FlexState {
+        lateinit var updated: FlexState
+        // Journal writes affect neither Calendar nor the reminder widget.
+        repository.update { data ->
+            updated = change(requireNotNull(data.plan))
+            data.copy(plan = updated)
+        }
+        return updated
+    }
 
     internal fun importReminders(
         source: ReminderImport, pickedAt: Instant, reviewed: List<ReminderImport.Row>,
@@ -69,7 +79,14 @@ class Preferences(context: Context) : AtomicKeyValue, PlanSnapshots {
 
 
     internal fun saveLive(state: LiveState, additional: Map<String, String?> = emptyMap(), plan: FlexState? = null) =
-        update { data -> data.withValues(additional).let { it.copy(plan = plan ?: it.plan, live = state) } }
+        update { data -> data.withValues(additional).let { current ->
+            current.copy(plan = plan?.let { current.withLatestJournal(it) } ?: current.plan, live = state)
+        } }
+
+    // Schedule changes can be prepared from a snapshot taken before a journal edit.
+    private fun StoredReminders.withLatestJournal(next: FlexState): FlexState {
+        return next.copy(journalEntries = plan?.journalEntries ?: next.journalEntries)
+    }
 
     override fun put(key: String, value: String?) = putAll(mapOf(key to value))
 

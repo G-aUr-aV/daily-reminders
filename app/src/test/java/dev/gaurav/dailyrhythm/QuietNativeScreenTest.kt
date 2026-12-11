@@ -364,11 +364,12 @@ class QuietNativeScreenTest {
         shot("052-ritual-dark-320-font200")
 
         record.performTouchInput { click(center) }
-        compose.onNodeWithText("Round 2 of 2").assertIsDisplayed()
+        // At large font sizes, the Undo button can push progress below the visible reading area.
+        compose.onNodeWithText("Round 2 of 2").performScrollTo().assertIsDisplayed()
         val undo = compose.onNodeWithText("Undo one round").assertIsDisplayed()
         assertTrue(undo.fetchSemanticsNode().boundsInRoot.bottom <= rootNode.boundsInRoot.bottom - gestureHeight)
         undo.performTouchInput { click(center) }
-        compose.onNodeWithText("Round 1 of 2").assertIsDisplayed()
+        compose.onNodeWithText("Round 1 of 2").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Morning reading").assertIsDisplayed()
     }
