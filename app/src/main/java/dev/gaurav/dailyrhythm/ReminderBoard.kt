@@ -68,7 +68,8 @@ internal fun orderTiles(visible: List<String>, saved: List<String>): List<String
 internal data class TileAction(val label: String, val destructive: Boolean = false, val run: () -> Unit)
 internal data class ReminderTile(
     val id: String, val title: String, val time: String?, val caption: String?,
-    val primary: TileAction?, val secondary: TileAction?, val onOpen: () -> Unit, val category: ReminderCategory? = null
+    val primary: TileAction?, val secondary: TileAction?, val onOpen: () -> Unit, val category: ReminderCategory? = null,
+    val onClone: (() -> Unit)? = null
 )
 
 @Composable
@@ -271,6 +272,26 @@ internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: Remi
                                 IconButton(onClick = { save(move(id, index + 1)) }, enabled = index < ids.lastIndex,
                                     modifier = Modifier.semantics { contentDescription = "Move ${tile.title} down" }) {
                                     ReminderIcon(ReminderGlyph.EXPAND, Modifier.size(20.dp))
+                                }
+                            } else if (tile.onClone != null) {
+                                var showActions by remember { mutableStateOf(false) }
+                                Box {
+                                    IconButton(onClick = { revealed = null; showActions = true },
+                                        modifier = Modifier.semantics { contentDescription = "Actions for ${tile.title}" }) {
+                                        ReminderIcon(ReminderGlyph.MORE, Modifier.size(20.dp))
+                                    }
+                                    DropdownMenu(expanded = showActions, onDismissRequest = { showActions = false }) {
+                                        DropdownMenuItem(text = { Text("Clone reminder") }, onClick = {
+                                            showActions = false
+                                            tile.onClone()
+                                        })
+                                        listOfNotNull(first, second).forEach { item ->
+                                            DropdownMenuItem(text = { Text(item.label) }, onClick = {
+                                                showActions = false
+                                                item.run()
+                                            })
+                                        }
+                                    }
                                 }
                             } else ReminderIcon(if (allowReorder && ids.size > 1) ReminderGlyph.DRAG else ReminderGlyph.NEXT)
                         }

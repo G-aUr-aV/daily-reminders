@@ -20,7 +20,8 @@ import kotlinx.serialization.Serializable
 }
 @Serializable internal data class EditReminderRoute(
     val item: String?, val date: String, val sample: String? = null,
-    val draftTitle: String? = null, val draftTime: String? = null, val draftAnytime: Boolean = false
+    val draftTitle: String? = null, val draftTime: String? = null, val draftAnytime: Boolean = false,
+    val cloneOf: String? = null
 )
 @Serializable internal data class RitualRoute(val occurrence: String, val day: String? = null)
 

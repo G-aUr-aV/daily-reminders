@@ -290,7 +290,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
         }.sortedBy { it.second.title.lowercase(Locale.getDefault()) }
     }
     val alertItems = items.filter { (item, version) ->
-        !version.archived && (version.rule.oneDate?.let { it >= localToday } ?: true) && live.configs[item.id]?.enabled == true
+        !planner.isArchived(item, version) && (version.rule.oneDate?.let { it >= localToday } ?: true) && live.configs[item.id]?.enabled == true
     }
     val blockedChannel = remember(revision, alertItems) {
         alertItems.firstNotNullOfOrNull { (item, _) ->
@@ -413,9 +413,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
         }
         val agenda = remember(rows, revision, tab) {
             if (tab == 0) rows.filter { row ->
-                row.scheduled || !row.version.archived &&
-                    planner.state.deleted[row.itemId]?.let { row.date >= it } != true &&
-                    row.state in setOf(HistoryState.DONE, HistoryState.LATE, HistoryState.SKIPPED)
+                row.visibleOnAgenda(planner.state.deleted[row.itemId])
             } else emptyList()
         }
         val draftDay = inlineDay?.let(LocalDate::parse)
@@ -557,7 +555,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                     }
                         .verticalScroll(scroll).padding(horizontal = if (tab == 0) 0.dp else 24.dp)) {
                         val canReorderLibrary = tab == 1 && reminderQuery.isBlank() && reminderFilter == ReminderFilter.ALL &&
-                            items.count { !it.second.archived } > 1
+                            items.count { (item, version) -> !planner.isArchived(item, version) } > 1
                         if (tab == 1 && reorderLibrary) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = { reorderLibrary = false }, modifier = Modifier.semantics {
@@ -634,7 +632,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                             }
                             1 -> {
                                 val matches = items.filter { (item, version) ->
-                                    reminderFilter.matches(version, live.configs[item.id]) &&
+                                    reminderFilter.matches(version, live.configs[item.id], planner.isArchived(item, version)) &&
                                         version.matchesSearch(version.title, reminderQuery)
                                 }
                                 if (!reorderLibrary) {
@@ -671,12 +669,14 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                                         version.kind == ItemKind.RITUAL -> "Reading ritual"
                                         else -> ReminderDraft.repeat(version.rule)
                                     }
-                                    val summary = if (version.archived) "Archived · ${ReminderDraft.repeat(version.rule)}"
+                                    val archived = planner.isArchived(item, version)
+                                    val summary = if (archived) "Archived · ${ReminderDraft.repeat(version.rule)}"
                                         else listOfNotNull(schedule, alert).joinToString(" · ")
                                     ReminderTile(item.id, version.title, clockLabel(version.time), summary,
-                                        primary = if (!version.archived) TileAction("Archive") { archive = item.id } else null,
+                                        primary = if (!archived) TileAction("Archive") { archive = item.id } else null,
                                         secondary = TileAction("Delete", destructive = true) { delete = item.id },
-                                        onOpen = { nav.editReminder(item.id, localToday) }, category = version.category)
+                                        onOpen = { nav.editReminder(item.id, localToday) }, category = version.category,
+                                        onClone = { nav.navigate(EditReminderRoute(null, localToday.toString(), cloneOf = item.id)) })
                                 }
                                 if (tiles.isNotEmpty()) {
                                     ReminderBoard(tiles, "reminders", boardOrder, scroll, boardViewport,
@@ -756,7 +756,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
     }
     if (tab == 2 && chooseHistoryReminder) {
         val historyChoices = historyCandidates.map { (id, version) ->
-            val caption = listOfNotNull("Archived".takeIf { version.archived }, ReminderDraft.repeat(version.rule),
+            val caption = listOfNotNull("Archived".takeIf { planner.isArchived(id, maxOf(localToday, version.from)) }, ReminderDraft.repeat(version.rule),
                 clockLabel(version.time)).joinToString(" · ")
             ReminderChoice<String?>(id, version.title, caption)
         }
@@ -769,7 +769,8 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
             })
     }
     if (tab == 2 && chooseHistoryType) {
-        ChoiceSheet("Filter by type", historyFilter, ReminderFilter.entries.map { ReminderChoice(it, it.label) },
+        ChoiceSheet("Filter by type", historyFilter,
+            ReminderFilter.entries.filterNot { it.libraryOnly }.map { ReminderChoice(it, it.label) },
             onDismiss = { chooseHistoryType = false }, onPick = {
                 historyFilter = it
                 chooseHistoryType = false
@@ -1154,15 +1155,22 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
         val item = itemId?.let { planner.state.items[it] }
         val newDay = LocalDate.parse(route.date).coerceAtLeast(localToday)
         val sample = route.sample?.let(ReminderSample::valueOf)
-        val initial = item?.at(newDay) ?: item?.versions?.minByOrNull { it.from } ?: sample?.draft(newDay)
+        val sourceId = itemId ?: route.cloneOf
+        val source = sourceId?.let { planner.state.items[it] }?.takeUnless { it.id in planner.state.deleted }
+        val sourceVersion = source?.let { it.at(newDay) ?: it.versions.minByOrNull(PlanVersion::from) }
+        val initial = remember(route, sourceVersion, newDay) {
+            if (route.cloneOf != null) sourceVersion?.let { ReminderDraft.clone(it, Instant.now().atZone(localZone)) }
+            else sourceVersion ?: sample?.draft(newDay)
+        }
+        val archived = item != null && initial != null && planner.isArchived(item, initial)
         val fromInline = route.draftTitle != null
-        val savedAlert = itemId?.let { bridge.config(it) }
+        val savedAlert = sourceId?.let { bridge.config(it) }
             ?: GentleConfig(enabled = sample == null && !route.draftAnytime)
         ReminderEditorScreen(initial, itemId != null, newDay, savedAlert, bridge, activeSession, { alarmOpen = true },
             onDismiss = { nav.popBackStack() },
-            onArchive = itemId?.takeIf { initial?.archived == false }?.let { id -> { archive = id } },
+            onArchive = itemId?.takeIf { initial != null && !archived }?.let { id -> { archive = id } },
             onDelete = itemId?.let { id -> { delete = id } },
-            onRestore = itemId?.takeIf { initial?.archived == true }?.let { id ->
+            onRestore = itemId?.takeIf { item != null && initial?.archived == true && !planner.isCompletedOneTime(item, initial) }?.let { id ->
                 {
                     if (mutate { planner.restore(id, maxOf(requireNotNull(item).created, localToday)) }) {
                         nav.popBackStack()
@@ -1172,7 +1180,14 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
             },
             onAndroidSound = itemId?.let { id -> { openSystem(context, notificationSettingsIntent(context, AndroidLivePlatform.channel(id))) } },
             onSave = { version, reminder, dateChanged ->
-                saveReminder(version, reminder, itemId, fromInline, dateChanged) { nav.popBackStack() }
+                saveReminder(version, reminder, itemId, fromInline, dateChanged) {
+                    nav.popBackStack()
+                    if (route.cloneOf != null && nav.currentDestination?.hasRoute<EditReminderRoute>() == true) nav.popBackStack()
+                }
+            },
+            archived = archived,
+            onClone = item?.takeIf { it.id !in planner.state.deleted }?.let { sourceItem ->
+                { nav.navigate(EditReminderRoute(null, localToday.toString(), cloneOf = sourceItem.id)) }
             },
             inlineTitle = route.draftTitle,
             inlineTime = route.draftTime?.let(LocalTime::parse),
@@ -1203,7 +1218,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                 contentColor = MaterialTheme.colorScheme.onError) else ButtonDefaults.buttonColors()) { Text(verb) }
         }) {
             Text(if (deleting) "${name ?: "This reminder"} and its upcoming alerts will be removed. Past activity stays in History."
-                else "${name ?: "This reminder"} will stop appearing on Today. You can restore it from archived reminders. Past activity stays in History.")
+                else "${name ?: "This reminder"} will leave your active schedules. Logged activity stays in Today and History.")
         }
     }
 
