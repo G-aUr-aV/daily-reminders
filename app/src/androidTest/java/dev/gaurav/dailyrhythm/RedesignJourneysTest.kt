@@ -30,6 +30,7 @@ import java.time.LocalTime
 import java.time.YearMonth
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -49,7 +50,6 @@ class RedesignJourneysTest {
     private val originalTitle = "Sort the recycling"
     private val renamedTitle = "Take out the recycling"
     private val otherTitle = "Pack the lunchbox"
-    private val searchTerm = "balcony herbs"
     private val moveTitle = "Refresh the potting soil"
     private val moveTime = LocalTime.of(8, 15)
     private val agendaTime = LocalTime.of(6, 30)
@@ -68,10 +68,12 @@ class RedesignJourneysTest {
             click(markDone)
             await(markedDone)
             assertEquals(Outcome.DONE, planner().entry(occurrenceId).outcome)
+            assertTrue(planner().isArchived(item.id, today))
             step = "undo the completion"
             click(hasText("Undo"))
             await(markDone)
             assertEquals(Outcome.UNLOGGED, planner().entry(occurrenceId).outcome)
+            assertFalse(planner().isArchived(item.id, today))
 
             step = "let the completion message disappear"
             click(markDone)
@@ -82,8 +84,9 @@ class RedesignJourneysTest {
     }
 
     @Test fun keepsLibrarySearchWhenReturningFromEditor() = journey("library") {
+        val matchingTitle = "Water the greenhouse herbs"
         val nonMatchingTitle = "Wash the reusable bottles"
-        seedAgenda(agendaTitle, agendaTime)
+        seedAgenda(matchingTitle, agendaTime)
         seedAgenda(nonMatchingTitle, moveTime)
 
         screen {
@@ -93,18 +96,18 @@ class RedesignJourneysTest {
             await(hasText(nonMatchingTitle))
             captureScreen("library-01-reminders")
             val editable = hasSetTextAction()
-            await(editable and hasText("Search reminders")).performTextReplacement(searchTerm)
+            await(editable and hasText("Search reminders")).performTextReplacement("greenhouse herbs")
             await(hasText("1 schedule"))
             hideKeyboard()
-            await(hasText(agendaTitle))
+            await(hasText(matchingTitle))
             node(hasText(nonMatchingTitle)).assertDoesNotExist()
             step = "return from the editor to the filtered library"
-            click(hasText(agendaTitle))
+            click(hasText(matchingTitle))
             await(hasText("Edit reminder"))
-            await(editable and editableText(agendaTitle))
+            await(editable and editableText(matchingTitle))
             backTo(hasText("Schedules"))
             await(hasText("1 schedule"))
-            await(hasText(agendaTitle))
+            await(hasText(matchingTitle))
             node(hasText(nonMatchingTitle)).assertDoesNotExist()
             click(hasContentDescription("Clear search"))
             await(hasText(nonMatchingTitle))

@@ -11,6 +11,15 @@ internal fun oneTimeDateFor(date: LocalDate, time: LocalTime?, now: ZonedDateTim
 }
 
 internal object ReminderDraft {
+    fun clone(version: PlanVersion, now: ZonedDateTime): PlanVersion {
+        val start = maxOf(version.from, now.toLocalDate())
+        val rule = if (version.rule.kind == RepeatKind.ONCE) {
+            val original = maxOf(start, requireNotNull(version.rule.oneDate))
+            version.rule.copy(oneDate = oneTimeDateFor(original, version.time, now))
+        } else version.rule
+        return version.copy(from = start, rule = rule, archived = false, legacyUnknownSchedule = false)
+    }
+
     fun validate(version:PlanVersion,config:GentleConfig) {
         require(!config.enabled || version.time!=null) {"Choose a time for a reminder, or select Off for Anytime."}
         require(version.rule.kind!=RepeatKind.ONCE || version.rule.oneDate!!>=version.from) {"The one-off date must be on or after the start date."}

@@ -49,7 +49,7 @@ data class RepeatRule(
 enum class ItemKind { ROUTINE, RITUAL }
 
 enum class ReminderCategory(val label: String) {
-    WORK("Work"), HEALTH("Health"), PERSONAL("Personal"), FOCUS("Focus"), URGENT("Urgent")
+    WORK("Work"), HEALTH("Health"), PERSONAL("Personal"), FOCUS("Focus"), URGENT("Urgent"), WAKING_UP("Waking up"), SLEEP("Sleep")
 }
 
 internal enum class ReminderSample(
@@ -130,6 +130,12 @@ data class PlannedOccurrence(
     val version: PlanVersion, val title: String, val time: LocalTime?, val scheduled: Boolean,
     val state: HistoryState, val actual: LocalTime?, val explanation: String, val extra: Boolean
 )
+
+internal val PlannedOccurrence.isLogged: Boolean
+    get() = state in setOf(HistoryState.DONE, HistoryState.LATE, HistoryState.SKIPPED)
+
+internal fun PlannedOccurrence.visibleOnAgenda(deletedOn: LocalDate?): Boolean =
+    scheduled || isLogged && (deletedOn == null || date < deletedOn)
 
 internal fun PlannedOccurrence.dueAt(zone: ZoneId): Instant =
     date.atTime(time ?: LocalTime.MIDNIGHT).atZone(zone).toInstant()
@@ -247,6 +253,18 @@ class FlexiblePlanner(private val kv: KeyValue, private val persistMigration: Bo
     fun archive(id: String, effective: LocalDate = today()) = setArchived(id, effective, true)
     fun restore(id: String, effective: LocalDate = today()) = setArchived(id, effective, false)
 
+    internal fun isArchived(item: PlanItem, version: PlanVersion): Boolean =
+        version.archived || isCompletedOneTime(item, version)
+
+    internal fun isArchived(itemId: String, date: LocalDate): Boolean =
+        state.items[itemId]?.let { item -> item.at(date)?.let { isArchived(item, it) } } == true
+
+    // A recorded completion is reversible. Manual archive is still a separate scheduling choice.
+    internal fun isCompletedOneTime(item: PlanItem, version: PlanVersion): Boolean {
+        val date = version.rule.oneDate?.takeIf { version.rule.kind == RepeatKind.ONCE } ?: return false
+        return entry(identity(item.id, date)).outcome in setOf(Outcome.DONE, Outcome.LATE)
+    }
+
     private fun setArchived(id: String, effective: LocalDate, archived: Boolean) {
         refresh()
         future(effective)
@@ -290,7 +308,7 @@ class FlexiblePlanner(private val kv: KeyValue, private val persistMigration: Bo
     fun addExtra(item: String, date: LocalDate, time: LocalTime?): String {
         refresh()
         future(date); require(state.items.containsKey(item))
-        require(state.items.getValue(item).at(date)?.archived == false) { "Unarchive this item before adding an occurrence." }
+        require(state.items.getValue(item).at(date) != null && !isArchived(item, date)) { "Unarchive this item before adding an occurrence." }
         val id = identity(item, date, UUID.randomUUID().toString())
         change(id, ExceptionKind.EXTRA, date, time, "Added for this date")
         return id
@@ -415,7 +433,7 @@ class FlexiblePlanner(private val kv: KeyValue, private val persistMigration: Bo
         val actualDate = action?.date ?: anchor
         val movedAway = actualDate != date
         if (date != anchor && movedAway) return null
-        val archived = item.at(date)?.archived ?: true
+        val archived = item.at(date)?.let { isArchived(item, it) } ?: true
         val explicit = action?.kind in setOf(ExceptionKind.MOVE, ExceptionKind.EXTRA)
         val normal = version.rule.matches(anchor, office(anchor, choices), dayType(anchor, choices))
         val deleted = state.deleted[itemId]?.let { date >= it } == true

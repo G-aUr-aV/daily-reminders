@@ -20,14 +20,18 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 
-internal enum class ReminderFilter(val label: String) {
-    ALL("All"), ALARMS("Alarms"), ROUTINES("Routines"), OFFICE("Office"), ARCHIVED("Archived");
+internal enum class ReminderFilter(val label: String, private val dayType: DayType? = null) {
+    ALL("All"), ALARMS("Alarms"), ROUTINES("Routines"), OFFICE("Office", DayType.OFFICE),
+    HOME(DayType.HOME.label, DayType.HOME), LEAVE(DayType.LEAVE.label, DayType.LEAVE),
+    WEEKEND(DayType.WEEKEND.label, DayType.WEEKEND), ARCHIVED("Archived");
+
+    val libraryOnly get() = this in setOf(HOME, LEAVE, WEEKEND)
 
     fun matches(version: PlanVersion?, alarm: GentleConfig?, archived: Boolean = version?.archived == true) = when (this) {
         ALL -> !archived
         ALARMS -> !archived && alarm?.enabled == true && alarm.ringing
         ROUTINES -> !archived && version?.kind == ItemKind.ROUTINE
-        OFFICE -> !archived && version?.rule?.kind == RepeatKind.OFFICE
+        OFFICE, HOME, LEAVE, WEEKEND -> !archived && version?.rule?.kind == dayType?.repeat
         ARCHIVED -> archived
     }
 }
@@ -92,6 +96,8 @@ internal fun CategoryLabel(category: ReminderCategory, modifier: Modifier = Modi
         ReminderCategory.PERSONAL -> colors.secondary
         ReminderCategory.FOCUS -> Color(0xFFAB773B)
         ReminderCategory.URGENT -> colors.error
+        ReminderCategory.WAKING_UP -> colors.tertiary
+        ReminderCategory.SLEEP -> colors.primary
     }
     Surface(color = androidx.compose.ui.graphics.lerp(colors.surface, accent, .17f),
         contentColor = colors.onSurface, shape = MaterialTheme.shapes.small, modifier = modifier) {
@@ -123,7 +129,7 @@ internal fun searchHistory(planner: FlexiblePlanner, live: LiveState, legacyDate
             val record = state.items[item]
             val version = row?.version ?: record?.at(anchor)
             val title = row?.title ?: version?.title ?: "Reminder"
-            if (filter != ReminderFilter.ALL && !filter.matches(version, live.configs[item], record?.at(today)?.archived == true) ||
+            if (filter != ReminderFilter.ALL && !filter.matches(version, live.configs[item], planner.isArchived(item, today)) ||
                 !(version.matchesSearch(title, query) ||
                     record?.at(today)?.let { it.matchesSearch(it.title, query) } == true)) return@mapNotNull null
             HistorySearchResult(id, date, title, row?.let { QuietPresentation.stateLabel(it.state) } ?: activity[id]?.third)
@@ -145,7 +151,7 @@ internal fun historyMatches(planner: FlexiblePlanner, live: LiveState, today: Lo
     if (identity != null && item != identity) return false
     val schedule = planner.state.items[item]
     return filter == ReminderFilter.ALL ||
-        filter.matches(schedule?.at(anchor), live.configs[item], schedule?.at(today)?.archived == true)
+        filter.matches(schedule?.at(anchor), live.configs[item], planner.isArchived(item, today))
 }
 
 @Composable

@@ -6,7 +6,7 @@ from verify_apk import A, PACKAGE, SELF_PERMISSION, PERMISSIONS, DOMAINS, RESTOR
 
 
 def manifest():
-    root = ET.Element('manifest', {'package':PACKAGE, A+'versionCode':'24', A+'versionName':'1.2.0'})
+    root = ET.Element('manifest', {'package':PACKAGE, A+'versionCode':'25', A+'versionName':'1.3.0'})
     ET.SubElement(root,'uses-sdk',{A+'minSdkVersion':'26',A+'targetSdkVersion':'36'})
     for permission in sorted(PERMISSIONS):
         ET.SubElement(root,'uses-permission',{A+'name':permission})

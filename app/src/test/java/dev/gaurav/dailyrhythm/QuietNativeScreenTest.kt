@@ -687,6 +687,39 @@ class QuietNativeScreenTest {
         tile.assertIsDisplayed()
     }
 
+    @Test fun clonesAnEditableReminderFromTheDayTypeFilteredLibrary() {
+        val day = LocalDate.now()
+        val storage = Preferences(compose.activity)
+        compose.runOnIdle {
+            val planner = FlexiblePlanner(storage) { day }
+            val home = planner.create(PlanVersion(day, "Home routine", rule = RepeatRule(RepeatKind.HOME),
+                category = ReminderCategory.WAKING_UP))
+            planner.create(PlanVersion(day, "Leave routine", rule = RepeatRule(RepeatKind.LEAVE)))
+            planner.saveJournalEntry(planner.addExtra(home, day, null), "Original note", java.time.Instant.now())
+        }
+        tab("Reminders")
+        compose.onNodeWithContentDescription("Filter reminders").performClick()
+        compose.onNode(hasText("Work from home") and
+            SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Selected)).performClick()
+        compose.onNodeWithText("Leave routine").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Actions for Home routine").performScrollTo().performClick()
+        compose.onNodeWithText("Clone reminder").performClick()
+        compose.onNodeWithText("New reminder").assertIsDisplayed()
+        compose.onNodeWithText("Home routine").assertIsDisplayed()
+        compose.onNodeWithText("Title").performTextReplacement("Home routine copy")
+        compose.onNodeWithText("Create reminder").performClick()
+        compose.onNodeWithText("Home routine copy").assertIsDisplayed()
+        compose.runOnIdle {
+            val plan = requireNotNull(storage.planSnapshot())
+            val copy = plan.items.values.single { it.at(day)?.title == "Home routine copy" }
+            assertEquals(RepeatKind.HOME, copy.at(day)?.rule?.kind)
+            assertEquals(ReminderCategory.WAKING_UP, copy.at(day)?.category)
+            assertEquals("Original note", plan.journalEntries.values.single().text)
+            assertFalse(FlexiblePlanner.identity(copy.id, day) in plan.journalEntries)
+            assertFalse(plan.changes.keys.any { FlexiblePlanner.parts(it).first == copy.id })
+        }
+    }
+
     @Test fun compactLargeTextShowsCalendarGridAndConfirmButton() {
         RuntimeEnvironment.setQualifiers("w320dp-h560dp-night-mdpi")
         RuntimeEnvironment.setFontScale(2f)

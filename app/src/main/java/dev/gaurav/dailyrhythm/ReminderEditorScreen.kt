@@ -28,7 +28,7 @@ internal fun ReminderEditorScreen(
     onAlarm: () -> Unit, onDismiss: () -> Unit, onArchive: (() -> Unit)?, onDelete: (() -> Unit)?, onRestore: (() -> Unit)?,
     onAndroidSound: (() -> Unit)?, onSave: (PlanVersion, GentleConfig, Boolean) -> Unit,
     inlineTitle: String? = null, inlineTime: LocalTime? = null, now: () -> ZonedDateTime = ZonedDateTime::now,
-    previewNow: ZonedDateTime = now()
+    previewNow: ZonedDateTime = now(), archived: Boolean = initial?.archived == true, onClone: (() -> Unit)? = null
 ) {
     val today = previewNow.toLocalDate()
     val startingTitle = inlineTitle ?: initial?.title.orEmpty()
@@ -137,7 +137,7 @@ internal fun ReminderEditorScreen(
                         else -> "Create reminder"
                     })
                 }
-                if (onArchive != null || onRestore != null || onDelete != null) {
+                if (onArchive != null || onRestore != null || onDelete != null || onClone != null) {
                     TextButton(onClick = { closeKeyboard(); manage = true }, modifier = Modifier.fillMaxWidth()) {
                         Text("Manage reminder")
                     }
@@ -250,7 +250,7 @@ internal fun ReminderEditorScreen(
         }
     }
     if (manage && initial != null) {
-        ManageReminder(initial, initialReminder, alarmActive, onAlarm, { manage = false }, onArchive, onDelete, onRestore)
+        ManageReminder(initial, archived, initialReminder, alarmActive, onAlarm, { manage = false }, onArchive, onDelete, onRestore, onClone)
     }
     if (repeatMenu) {
         val common = listOf(RepeatKind.ONCE, RepeatKind.DAILY, RepeatKind.WEEKDAYS, RepeatKind.MONTHLY)
@@ -321,18 +321,18 @@ private fun repeatLabel(kind: RepeatKind) = when (kind) {
 
 @Composable
 private fun ManageReminder(
-    version: PlanVersion, reminder: GentleConfig, alarmActive: Boolean, onAlarm: () -> Unit,
-    onBack: () -> Unit, onArchive: (() -> Unit)?, onDelete: (() -> Unit)?, onRestore: (() -> Unit)?
+    version: PlanVersion, archived: Boolean, reminder: GentleConfig, alarmActive: Boolean, onAlarm: () -> Unit,
+    onBack: () -> Unit, onArchive: (() -> Unit)?, onDelete: (() -> Unit)?, onRestore: (() -> Unit)?, onClone: (() -> Unit)?
 ) {
     androidx.activity.compose.BackHandler(onBack = onBack)
-    QuietRoute(if (version.archived) "Archived reminder" else "Manage reminder", onBack, alarmActive, onAlarm,
+    QuietRoute(if (archived) "Archived reminder" else "Manage reminder", onBack, alarmActive, onAlarm,
         largeHeader = true, supporting = version.title, footer = onRestore?.let { restore ->
             {
                 Button(onClick = restore, shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Restore reminder") }
             }
         }) {
-        EditorGroup(if (version.archived) "Last schedule" else "Schedule", framed = false) {
+        EditorGroup(if (archived) "Last schedule" else "Schedule", framed = false) {
             Text(dayLabel(version.rule.oneDate ?: version.from))
             val rule = if (version.rule.kind == RepeatKind.ONCE) repeatLabel(RepeatKind.ONCE) else ReminderDraft.repeat(version.rule)
             val time = if (version.time == null) "Anytime" else clockLabel(version.time)
@@ -340,8 +340,9 @@ private fun ManageReminder(
                 EditorAlert.from(reminder).label).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         HorizontalDivider()
+        if (onClone != null) LabeledRow("Clone reminder", "Create an editable copy", onClone)
         if (onArchive != null) LabeledRow("Archive reminder", "Stop future appearances. Restore it later.", onArchive)
-        if (onDelete != null) LabeledRow("Delete reminder", if (version.archived) "Keep past activity in History" else
+        if (onDelete != null) LabeledRow("Delete reminder", if (archived) "Keep past activity in History" else
             "Remove the reminder and upcoming alerts.", onDelete)
     }
 }

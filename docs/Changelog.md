@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0
+
+- Clone active or archived schedules into editable reminders with fresh activity and Journal history.
+- Completed one-time reminders move to Archived and keep their logged outcomes. Undoing completion reopens the schedule.
+- Filter Reminders by Work from home, Leave, or Weekend, and categorize reminders as Waking up or Sleep.
+- Browse grouped system tones and delete unused saved sounds in Alarm sound.
+
 ## 1.2.0
 
 - Use **Reminders → Import reminders** to add schedules from an encrypted backup. Review the schedules and their first dates before adding them. Existing schedules and Journal entries stay on your phone.

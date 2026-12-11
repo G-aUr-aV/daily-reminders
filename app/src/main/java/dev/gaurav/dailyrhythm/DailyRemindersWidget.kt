@@ -77,7 +77,12 @@ class DailyRemindersWidget : AppWidgetProvider() {
         val storage = Preferences(context)
         val rows = runCatching {
             if (storage.planSnapshot() == null) emptyList()
-            else FlexiblePlanner(storage) { today }.occurrences(today).filter { it.scheduled }
+            else {
+                val planner = FlexiblePlanner(storage) { today }
+                planner.occurrences(today).filter { row ->
+                    row.state != HistoryState.SKIPPED && row.visibleOnAgenda(planner.state.deleted[row.itemId])
+                }
+            }
         }
         val timeFormat = DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a")
         ids.forEach { widget ->
