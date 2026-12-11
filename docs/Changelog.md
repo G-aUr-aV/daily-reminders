@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0
+
+- Use **Reminders → Import reminders** to add schedules from an encrypted backup. Review the schedules and their first dates before adding them. Existing schedules and Journal entries stay on your phone.
+
 ## 1.1.0
 
 - Add a Journal entry from a reminder on **Today**. Each occurrence has its own entry, and moving the occurrence carries the entry with it.

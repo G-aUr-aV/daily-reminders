@@ -36,18 +36,20 @@ class ReminderImportTest {
         val id = FlexiblePlanner.identity(existing.id, day)
         val sourceOccurrence = FlexiblePlanner.identity(evening.id, day)
         val incoming = empty.copy(items = listOf(evening, morning, existing).associateBy { it.id })
-        prefs.savePlan(incoming.copy(
+        prefs.put(FlexiblePlanner.KEY, FlexCodec.encode(incoming.copy(
             changes = mapOf(sourceOccurrence to listOf(ItemChange(ExceptionKind.SKIP, day, null, "Source skip"))),
             reports = mapOf(sourceOccurrence to Report(Entry(Outcome.DONE, loggedAt = picked), "Source history")),
-            checkedSteps = mapOf(sourceOccurrence to setOf("Balcony"))
-        ))
+            checkedSteps = mapOf(sourceOccurrence to setOf("Balcony")),
+            journalEntries = mapOf(sourceOccurrence to JournalEntry("Source journal", "Water the plants", picked, picked))
+        )))
         prefs.saveLive(LiveState(configs = mapOf(evening.id to GentleConfig(true))))
         val password = "fixture import password".toCharArray()
         val bytes = ByteArrayOutputStream().also { LocalBackup.export(app, it, password) }.toByteArray()
         val source = LocalBackup.read(app, bytes.inputStream(), password).use { it.remindersForImport() }
 
         val receiver = empty.copy(items = mapOf(existing.id to existing),
-            reports = mapOf(id to Report(Entry(Outcome.SKIPPED), existing.versions.single().title)))
+            reports = mapOf(id to Report(Entry(Outcome.SKIPPED), existing.versions.single().title)),
+            journalEntries = mapOf(id to JournalEntry("Local journal", "Read ten pages", picked, picked)))
         val snooze = LiveAlert(id, day, picked.plusSeconds(300), "local-snooze", "local-signature",
             precise = false, snooze = true, zoneId = zone.id)
         val live = LiveState(configs = mapOf(existing.id to GentleConfig(true)),
@@ -55,7 +57,8 @@ class ReminderImportTest {
             events = listOf(AlertEvent(id, "DISMISSED", "Existing alert", picked)))
         val localSettings = mapOf("calendar.connection.v1" to "keep", "theme.amoled" to "true",
             "reminder.order.v1" to existing.id, SNOOZE_PREFERENCE to "10")
-        prefs.saveLive(live, localSettings, receiver)
+        prefs.put(FlexiblePlanner.KEY, FlexCodec.encode(receiver))
+        prefs.saveLive(live, localSettings)
 
         val review = source.preview(receiver, picked, picked, zone)
         assertEquals(1, review.skipped.size)
@@ -63,6 +66,7 @@ class ReminderImportTest {
         val stored = requireNotNull(prefs.planSnapshot())
         assertEquals(incoming.items.keys, stored.items.keys)
         assertEquals(receiver, stored.copy(items = stored.items.filterKeys { it in receiver.items }))
+        assertEquals(receiver.journalEntries, stored.journalEntries)
         assertEquals(live, prefs.liveSnapshot())
         localSettings.forEach { (key, value) -> assertEquals(value, prefs.get(key)) }
         assertEquals(evening.versions.single().copy(gentleEnabled = false), stored.items.getValue(evening.id).versions.single())
