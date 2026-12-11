@@ -61,6 +61,23 @@ class Preferences(context: Context) : AtomicKeyValue, PlanSnapshots {
         return updated
     }
 
+    internal fun importReminders(
+        source: ReminderImport, pickedAt: Instant, reviewed: List<ReminderImport.Row>,
+        now: () -> Instant = Instant::now, zone: () -> ZoneId = ZoneId::systemDefault
+    ): ReminderImport.Preview {
+        lateinit var latest: ReminderImport.Preview
+        val expected = reviewed.associateBy { it.item.id }
+        update { data ->
+            val plan = requireNotNull(data.plan)
+            latest = source.preview(plan, pickedAt, now(), zone())
+            val selected = latest.rows.filter { it.item.id in expected }
+            if (selected.associateBy { it.item.id } != expected) data
+            else data.copy(plan = plan.copy(items = plan.items + selected.associate { it.item.id to it.item }))
+        }
+        return latest
+    }
+
+
     internal fun saveLive(state: LiveState, additional: Map<String, String?> = emptyMap(), plan: FlexState? = null) =
         update { data -> data.withValues(additional).let { current ->
             current.copy(plan = plan?.let { current.withLatestJournal(it) } ?: current.plan, live = state)

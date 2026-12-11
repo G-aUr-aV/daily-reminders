@@ -639,12 +639,16 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                                 }
                                 if (!reorderLibrary) {
                                     ReminderSearch(reminderQuery, { reminderQuery = it }, "Search reminders")
-                                    TextButton(onClick = { chooseReminderFilter = true },
-                                        contentPadding = PaddingValues(horizontal = 4.dp),
-                                        modifier = Modifier.semantics { contentDescription = "Filter reminders" }) {
-                                        Text(if (reminderFilter == ReminderFilter.ALL) "All schedules" else reminderFilter.label)
-                                        Spacer(Modifier.width(4.dp))
-                                        ReminderIcon(ReminderGlyph.EXPAND, Modifier.size(18.dp))
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        TextButton(onClick = { chooseReminderFilter = true },
+                                            contentPadding = PaddingValues(horizontal = 4.dp),
+                                            modifier = Modifier.semantics { contentDescription = "Filter reminders" }) {
+                                            Text(if (reminderFilter == ReminderFilter.ALL) "All schedules" else reminderFilter.label)
+                                            Spacer(Modifier.width(4.dp))
+                                            ReminderIcon(ReminderGlyph.EXPAND, Modifier.size(18.dp))
+                                        }
+                                        OutlinedButton(onClick = { nav.navigate(ReminderImportRoute) { launchSingleTop = true } },
+                                            modifier = Modifier.heightIn(min = 48.dp)) { Text("Import reminders") }
                                     }
                                     HorizontalDivider()
                                     if (matches.isEmpty()) {
@@ -1272,6 +1276,12 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
             popExitTransition = { fadeOut(tween(110)) + slideOutVertically(tween(140)) { it / 40 } }) {
             composable<TodayRoute> { dashboardContent(0, it.id) }
             composable<RemindersRoute> { dashboardContent(1, it.id) }
+            composable<ReminderImportRoute> {
+                ReminderImportScreen(activeSession, { alarmOpen = true }, onBack = { nav.popBackStack() }, onToday = {
+                    dateString = null
+                    nav.navigate(TodayRoute) { popUpTo<RemindersRoute>() }
+                })
+            }
             composable<HistoryRoute> { dashboardContent(2, it.id) }
             composable<SettingsRoute> { settingsContent() }
             composable<SettingsCategoryRoute> { settingsCategoryContent(it.toRoute<SettingsCategoryRoute>().category) }

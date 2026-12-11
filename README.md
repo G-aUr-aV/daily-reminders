@@ -4,10 +4,10 @@
 
 [![Android checks](https://github.com/G-aUr-aV/daily-reminders/actions/workflows/android.yml/badge.svg?branch=main&event=push)](https://github.com/G-aUr-aV/daily-reminders/actions/workflows/android.yml)
 
-Daily Reminders is an offline Android app for recurring reminders, alarms, checklists, and completion history. Version **1.1.0** supports Android 8.0 and later.
+Daily Reminders is an offline Android app for recurring reminders, alarms, checklists, and completion history. Version **1.2.0** supports Android 8.0 and later.
 
 - **Today** shows the day's progress and remaining reminders. Mark a routine done, check off its steps, or skip an occurrence. Stopping an alarm leaves the routine pending.
-- **Reminders** supports one-time and recurring schedules, including schedules based on office days, work-from-home days, leave, and weekends. Sample routines are editable drafts with alerts off.
+- **Reminders** supports one-time and recurring schedules, including schedules based on office days, work-from-home days, leave, and weekends. Use **Import reminders** to add schedules from an encrypted backup to your existing reminders. Sample routines are editable drafts with alerts off.
 - **Alerts** include notifications, ringing alarms, and optional full-screen presentation. Tap a ringing notification to open its alarm. A **Full-screen alarm** also opens while Daily Reminders is in use. When the phone is locked, Android controls whether the alarm opens automatically. In another app, Android can show a banner with the alarm actions. Choose a bundled sound, a device tone, or an audio file.
 - **History** includes a seven-day summary, outcome corrections, iCalendar export, and a searchable **Journal** for entries saved on individual reminders. Optional Calendar integration publishes occurrences and outcomes to a calendar you choose.
 - **Settings → Data & privacy** saves encrypted backup files to Google Drive or a local folder. You can also opt in to Android’s automatic encrypted backup, then review recovered reminders and history on Today after reinstalling.

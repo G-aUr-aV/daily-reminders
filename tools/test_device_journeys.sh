@@ -57,6 +57,9 @@ if "$upgrade_ok"; then
 fi
 if [[ $(adb shell getprop ro.build.version.sdk | tr -d '\r') == 35 ]]; then
     run_device_test calendar-preservation 1 -e class dev.gaurav.dailyrhythm.CalendarPreservationTest -e calendarPreservation true || journeys_ok=false
+    if "$upgrade_ok"; then
+        run_device_test reminder-import 3 -e class dev.gaurav.dailyrhythm.ReminderImportFlowTest -e reminderImportScenario true || journeys_ok=false
+    fi
 fi
 run_device_test foreground 1 -e class dev.gaurav.dailyrhythm.ForegroundReminderTest || journeys_ok=false
 if [[ $screen_timeout == null ]]; then
