@@ -1,6 +1,6 @@
 # Development and sideloading
 
-The project uses Gradle 9.9.3, Android Gradle Plugin 9.5.3, Kotlin, Compose, and Room. The application ID is `dev.gaurav.dailyrhythm` and version 1.4.0 has version code 26. Follow the [README](../README.md#develop-and-verify) to set up the SDK and run the source checks.
+The project uses Gradle 9.9.3, Android Gradle Plugin 9.5.3, Kotlin, Compose, and Room. The application ID is `dev.gaurav.dailyrhythm` and version 1.5.0 has version code 27. Follow the [README](../README.md#develop-and-verify) to set up the SDK and run the source checks.
 
 ## Build an APK
 
@@ -36,7 +36,7 @@ apk=app/build/outputs/apk/hardened/app-hardened.apk
 
 Android requires the same signing identity and a compatible version code for an in-place update. Compare signing certificate SHA-256 fingerprints with the APK already installed. With the correct signer and Android Platform-Tools available, install the update with `adb install -r "$apk"`.
 
-Before upgrading, create an encrypted backup in **Settings → Data & privacy** if the installed version offers it. Version 0.7.0 imports older reminder data into Room on first use. Clearing app storage or uninstalling erases the local copy. Restore from a saved `.drbackup` or review the encrypted snapshot offered by Android Backup after reinstalling. Use a separate test device for an APK signed with a new key.
+Before upgrading, create an encrypted backup in **Settings → Data & backup** if the installed version offers it. Version 0.7.0 imports older reminder data into Room on first use. Clearing app storage or uninstalling erases the local copy. Restore from a saved `.drbackup` or review the encrypted snapshot offered by Android Backup after reinstalling. Use a separate test device for an APK signed with a new key.
 
 ## Release checks
 

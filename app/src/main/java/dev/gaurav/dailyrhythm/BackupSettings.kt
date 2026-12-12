@@ -230,7 +230,7 @@ internal fun BackupPreviewDialog(staged: LocalBackup.Staged, onDismiss: () -> Un
         TextButton(onClick = onDismiss) { Text("Cancel") }
         Button(onClick = onRestore) { Text("Replace and restore") }
     }) {
-        EditorPanel {
+        AgendaPanel {
             Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
                 LabeledRow("Reminders", summary.reminders.toString())
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

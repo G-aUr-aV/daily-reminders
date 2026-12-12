@@ -107,7 +107,7 @@ internal fun AlarmDiagnosticsDialog(bridge: LiveReminders, planner: FlexiblePlan
                     activity.groupBy { it.event.at.atZone(zone).toLocalDate() }.forEach { (date, entries) ->
                         Text(dayLabel(date), Modifier.padding(start = 4.dp).semantics { heading() },
                             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        EditorPanel {
+                        AgendaPanel {
                             entries.forEachIndexed { index, entry ->
                                 if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 key(entry.event.id) { AlarmActivityEntry(entry, zone, today, hideNames) }
@@ -122,7 +122,7 @@ internal fun AlarmDiagnosticsDialog(bridge: LiveReminders, planner: FlexiblePlan
 
 @Composable
 private fun AlarmActivityMessage(message: String) {
-    EditorPanel {
+    AgendaPanel {
         Text(message, Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

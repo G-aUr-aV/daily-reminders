@@ -7,6 +7,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -15,6 +16,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -50,7 +52,7 @@ internal fun ReminderSearch(query: String, onQuery: (String) -> Unit, label: Str
         label = { Text(label) },
         singleLine = true,
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = TextFieldDefaults.colors(
             focusedContainerColor = colors.surfaceContainerHigh,
             unfocusedContainerColor = colors.surfaceContainerLow,
@@ -85,14 +87,36 @@ internal fun ReminderSearch(query: String, onQuery: (String) -> Unit, label: Str
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun LibraryToolbar(filter: ReminderFilter, count: Int, onFilter: () -> Unit) {
+    FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween) {
+        TextButton(onClick = onFilter, shape = MaterialTheme.shapes.small,
+            modifier = Modifier.align(Alignment.CenterVertically).heightIn(min = 48.dp)
+                .semantics { contentDescription = "Filter reminders" },
+            contentPadding = PaddingValues(end = 6.dp)) {
+            Text(if (filter == ReminderFilter.ALL) "All schedules" else filter.label,
+                Modifier.weight(1f, fill = false))
+            Spacer(Modifier.width(6.dp))
+            ReminderIcon(ReminderGlyph.EXPAND, Modifier.size(16.dp))
+        }
+        if (count > 0) {
+            Text(if (count == 1) "1 schedule" else "$count schedules",
+                Modifier.align(Alignment.CenterVertically).semantics { heading() },
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
 @Composable
 internal fun CategoryLabel(category: ReminderCategory, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val accent = when (category) {
         ReminderCategory.WORK -> colors.primary
-        ReminderCategory.HEALTH -> Color(0xFF46866F)
+        ReminderCategory.HEALTH -> colors.tertiary
         ReminderCategory.PERSONAL -> colors.secondary
-        ReminderCategory.FOCUS -> Color(0xFFAB773B)
+        ReminderCategory.FOCUS -> colors.secondary
         ReminderCategory.URGENT -> colors.error
         ReminderCategory.WAKING_UP -> colors.tertiary
         ReminderCategory.SLEEP -> colors.primary
@@ -163,18 +187,23 @@ internal fun HistoryRecords(
         row?.actual?.let { day.atTime(it).atZone(zone).toInstant() }
             ?: planner.entry(id).loggedAt ?: activity[id]?.firstOrNull()?.first?.at ?: row?.dueAt(zone)
     })
-    if (entries.isEmpty()) EmptyLabel("No activity", "Alerts and recorded outcomes will appear here.")
-    entries.forEach { id ->
-        val row = rows[id]
-        val event = activity[id]?.firstOrNull()
-        val status = when {
-            row == null -> event?.second
-            row.state != HistoryState.UNLOGGED -> QuietPresentation.stateLabel(row.state)
-            day == today && event == null -> "Pending"
-            else -> "No record"
+    if (entries.isEmpty()) {
+        EmptyLabel("No activity", "Alerts and recorded outcomes will appear here.")
+    } else AgendaPanel(Modifier.padding(top = 12.dp)) {
+        entries.forEachIndexed { index, id ->
+            val row = rows[id]
+            val event = activity[id]?.firstOrNull()
+            val status = when {
+                row == null -> event?.second
+                row.state != HistoryState.UNLOGGED -> QuietPresentation.stateLabel(row.state)
+                day == today && event == null -> "Pending"
+                else -> "No record"
+            }
+            val time = row?.actual ?: planner.entry(id).loggedAt?.atZone(zone)?.toLocalTime()
+                ?: event?.first?.at?.atZone(zone)?.toLocalTime() ?: row?.time
+            HistoryListRow(historyReminderTitle(planner, id, row), status, time?.let { clockLabel(it) }, index > 0) {
+                onOpen(id)
+            }
         }
-        val time = row?.actual ?: planner.entry(id).loggedAt?.atZone(zone)?.toLocalTime()
-            ?: event?.first?.at?.atZone(zone)?.toLocalTime() ?: row?.time
-        AgendaRow(historyReminderTitle(planner, id, row), status, time?.let { clockLabel(it) }) { onOpen(id) }
     }
 }

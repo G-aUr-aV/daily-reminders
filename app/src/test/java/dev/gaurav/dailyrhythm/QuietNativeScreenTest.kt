@@ -472,16 +472,25 @@ class QuietNativeScreenTest {
         shot("history-activity-light")
 
         val selection = compose.onNodeWithTag("history-tab-selection")
+        val weekTab = compose.onNodeWithText("Week")
         val activityPosition = selection.fetchSemanticsNode().boundsInRoot.left
+        val weekPosition = weekTab.fetchSemanticsNode().boundsInRoot.left
+        val isSelected = SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Selected, true)
         compose.mainClock.autoAdvance = false
         try {
-            compose.onNodeWithText("Week").performSemanticsAction(SemanticsActions.OnClick)
+            weekTab.performSemanticsAction(SemanticsActions.OnClick)
+            val selectionDeadline = compose.mainClock.currentTime + 96
+            while (!isSelected.matches(weekTab.fetchSemanticsNode()) && compose.mainClock.currentTime < selectionDeadline) {
+                compose.mainClock.advanceTimeByFrame()
+            }
+            weekTab.assertIsSelected()
             compose.mainClock.advanceTimeBy(112)
             val duringSlide = selection.fetchSemanticsNode().boundsInRoot.left
-            assertTrue(duringSlide > activityPosition)
+            assertTrue("Expected the indicator between Activity ($activityPosition) and Week ($weekPosition), " +
+                "but found it at $duringSlide", duringSlide > activityPosition && duringSlide < weekPosition)
             shot("history-tab-in-flight-light")
             compose.mainClock.advanceTimeBy(380)
-            assertTrue(selection.fetchSemanticsNode().boundsInRoot.left > duringSlide)
+            assertEquals(weekPosition, selection.fetchSemanticsNode().boundsInRoot.left, 1f)
         } finally {
             compose.mainClock.autoAdvance = true
         }
@@ -590,7 +599,7 @@ class QuietNativeScreenTest {
         chooseTomorrow()
         click("Move")
         compose.onNodeWithText("Occurrence moved").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Choose date · ${dayLabel(today)}").performClick()
+        compose.onNodeWithContentDescription("Choose date · ${dayLabel(today)}").assertIsDisplayed().performClick()
         chooseTomorrow()
         click(version.title)
         click("Move or skip")

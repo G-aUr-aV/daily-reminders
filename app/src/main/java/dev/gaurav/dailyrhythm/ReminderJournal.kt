@@ -76,14 +76,16 @@ internal fun JournalHistory(
             ReminderSearch(query, { query = it }, "Search journal")
             FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { keyboard?.hide(); chooseReminder = true },
+                TextButton(onClick = { keyboard?.hide(); chooseReminder = true },
+                    shape = MaterialTheme.shapes.small, contentPadding = PaddingValues(horizontal = 8.dp),
                     modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(reminders.firstOrNull { it.value == reminderId }?.label ?: "All reminders",
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.width(6.dp))
                     ReminderIcon(ReminderGlyph.EXPAND, Modifier.size(16.dp))
                 }
-                OutlinedButton(onClick = { keyboard?.hide(); chooseDate() },
+                TextButton(onClick = { keyboard?.hide(); chooseDate() },
+                    shape = MaterialTheme.shapes.small, contentPadding = PaddingValues(horizontal = 8.dp),
                     modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(date?.let { journalDate(it, today) } ?: "Any date")
                     Spacer(Modifier.width(6.dp))
@@ -106,12 +108,12 @@ internal fun JournalHistory(
         }
         items(visible, key = JournalRecord::id) { record ->
             Surface(onClick = { keyboard?.hide(); onOpen(record) }, modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.medium) {
-                Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.large) {
+                Column(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(record.entry.titleAtSave, style = MaterialTheme.typography.titleMedium)
                     Text("${journalDate(record.date, today)} · ${clockLabel(record.time)}",
                         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(record.entry.titleAtSave, style = MaterialTheme.typography.titleMedium)
                     Text(record.entry.text, style = MaterialTheme.typography.bodyMedium, maxLines = 3,
                         overflow = TextOverflow.Ellipsis)
                 }

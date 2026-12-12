@@ -1,7 +1,8 @@
 package dev.gaurav.dailyrhythm
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
@@ -14,6 +15,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -73,11 +75,11 @@ internal fun ReminderDialog(title: String, onDismiss: () -> Unit,
         BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime))
             .padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
             val available = maxHeight
-            Surface(Modifier.widthIn(max = 430.dp).fillMaxWidth(), shape = RoundedCornerShape(24.dp),
+            Surface(Modifier.widthIn(max = 430.dp).fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Column(Modifier.heightIn(max = available).padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(title, style = MaterialTheme.typography.headlineSmall,
+                    Text(title, style = MaterialTheme.typography.headlineMedium,
                         modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() })
                     Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
@@ -191,7 +193,7 @@ internal fun EditorGroup(title: String, framed: Boolean = true, content: @Compos
         Text(title, style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(start = 4.dp).semantics { heading() })
         if (framed) {
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Column(Modifier.fillMaxWidth().animateContentSize().padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
             }
@@ -201,31 +203,27 @@ internal fun EditorGroup(title: String, framed: Boolean = true, content: @Compos
 }
 
 @Composable
-internal fun EditorPanel(content: @Composable ColumnScope.() -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = colors.surfaceContainerLowest,
-        border = BorderStroke(1.dp, colors.outlineVariant)) {
-        Column(content = content)
-    }
-}
-
-@Composable
 internal fun EditorOption(
     label: String, value: String? = null, expanded: Boolean? = null, enabled: Boolean = true, horizontalPadding: androidx.compose.ui.unit.Dp = 14.dp,
+    grouped: Boolean = false,
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 52.dp)
+    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = if (grouped) 72.dp else 52.dp)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
         .padding(horizontal = horizontalPadding, vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
         val valueWidth = maxWidth * .48f
         val stacked = maxWidth < 265.dp || LocalDensity.current.fontScale > 1.35f
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (stacked && value != null) {
+            if (grouped || stacked && value != null) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                    Text(value, style = MaterialTheme.typography.titleMedium)
+                    Text(label, style = if (grouped) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelMedium,
+                        color = if (grouped) colors.onSurface else colors.onSurfaceVariant)
+                    value?.let {
+                        Text(it, style = if (grouped) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
+                            color = if (grouped) colors.onSurfaceVariant else colors.onSurface)
+                    }
                 }
             } else {
                 Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -234,8 +232,14 @@ internal fun EditorOption(
                         style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 }
             }
-            if (expanded == null) ReminderIcon(ReminderGlyph.NEXT)
-            else ReminderIcon(ReminderGlyph.EXPAND, Modifier.rotate(if (expanded) 180f else 0f))
+            CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant) {
+                if (expanded == null) ReminderIcon(ReminderGlyph.NEXT, Modifier.size(20.dp))
+                else {
+                    val rotation by animateFloatAsState(if (expanded) 180f else 0f,
+                        tween(180), label = "Editor disclosure")
+                    ReminderIcon(ReminderGlyph.EXPAND, Modifier.size(20.dp).rotate(rotation))
+                }
+            }
         }
     }
 }
@@ -263,9 +267,10 @@ internal data class ReminderChoice<T>(val value: T, val label: String, val help:
 internal fun <T> ChoiceSheet(title: String, selected: T, choices: List<ReminderChoice<T>>,
                               onDismiss: () -> Unit, onPick: (T) -> Unit, groupBreak: Int? = null) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
-            Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 12.dp))
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.fillMaxWidth().selectableGroup().verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+            Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(bottom = 12.dp))
             choices.forEachIndexed { index, option ->
                 if (index == groupBreak) {
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
