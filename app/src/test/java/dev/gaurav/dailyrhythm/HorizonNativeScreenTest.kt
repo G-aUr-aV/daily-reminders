@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -73,6 +74,7 @@ class HorizonNativeScreenTest {
         compose.onNodeWithContentDescription("Add reminder").performClick()
         compose.onNodeWithText("Reminder title").assertIsDisplayed()
         compose.onNodeWithText("Anytime").assertIsDisplayed()
+        assertFullWidthDock()
         capture("horizon-quick-entry-blank-dark")
         compose.onNodeWithText("Reminder title").performTextInput("Unfinished draft")
         compose.onNodeWithText("Choose time", substring = true).performScrollTo().performClick()
@@ -92,6 +94,7 @@ class HorizonNativeScreenTest {
         compose.onNodeWithText("Activity").assertIsSelected()
         compose.onNodeWithText("Call the studio").assertIsDisplayed()
         compose.onNodeWithText("Send the revised proposal").assertDoesNotExist()
+        assertFullWidthDock()
         capture("horizon-history")
         compose.activityRule.scenario.recreate()
         compose.onNodeWithText("Call the studio").assertIsDisplayed()
@@ -211,7 +214,23 @@ class HorizonNativeScreenTest {
         FlexiblePlanner(Preferences(compose.activity)) { LocalDate.now() }.entry(occurrence).outcome
     }
 
-    private fun tab(label: String) = compose.onNode(hasText(label) and hasClickAction()).performClick()
+    private fun dockTab(label: String) = compose.onNode(hasText(label) and hasClickAction())
+
+    private fun tab(label: String) = dockTab(label).performClick()
+
+    private fun assertFullWidthDock() {
+        compose.onNodeWithContentDescription("Add reminder").assertDoesNotExist()
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val tabs = listOf("Today", "Reminders", "History").map {
+            dockTab(it).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        }
+        assertEquals("Dock starts 8 dp from the left edge", root.left + 8f, tabs.first().left, 1f)
+        assertEquals("Dock ends 8 dp from the right edge", root.right - 8f, tabs.last().right, 1f)
+        for ((left, right) in tabs.zipWithNext()) {
+            assertEquals("Adjacent tabs meet without a gap", left.right, right.left, 1f)
+            assertEquals("Adjacent tabs have equal widths", left.width, right.width, 1f)
+        }
+    }
 
     private fun capture(name: String) {
         compose.waitForIdle()
