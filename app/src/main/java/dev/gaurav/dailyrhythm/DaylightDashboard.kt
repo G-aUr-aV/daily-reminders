@@ -47,12 +47,13 @@ internal fun AgendaDock(tab: Int, onCreate: (() -> Unit)?, onSelect: (Int) -> Un
             BoxWithConstraints(Modifier.widthIn(max = 680.dp).fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
                 val stackCreate = density.fontScale >= 1.5f && maxWidth < 480.dp
+                val inlineCreate = onCreate?.takeUnless { stackCreate }
                 Column(Modifier.fillMaxWidth()) {
                     if (stackCreate && onCreate != null) {
                         AddReminderButton(onCreate, Modifier.align(Alignment.End).padding(top = 8.dp, end = 24.dp))
                     }
                     Row(Modifier.fillMaxWidth().heightIn(min = 79.dp)
-                        .padding(start = 8.dp, end = if (stackCreate) 8.dp else 24.dp),
+                        .padding(start = 8.dp, end = if (inlineCreate == null) 8.dp else 24.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.weight(1f).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
                             tabLabels.forEachIndexed { index, label ->
@@ -60,9 +61,9 @@ internal fun AgendaDock(tab: Int, onCreate: (() -> Unit)?, onSelect: (Int) -> Un
                                     onSelect = { onSelect(index) })
                             }
                         }
-                        if (!stackCreate) {
+                        if (inlineCreate != null) {
                             Spacer(Modifier.width(4.dp))
-                            if (onCreate == null) Spacer(Modifier.width(54.dp)) else AddReminderButton(onCreate)
+                            AddReminderButton(inlineCreate)
                         }
                     }
                 }

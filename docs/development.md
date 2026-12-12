@@ -1,6 +1,6 @@
 # Development and sideloading
 
-The project uses Gradle 9.9.3, Android Gradle Plugin 9.5.3, Kotlin, Compose, and Room. The application ID is `dev.gaurav.dailyrhythm` and version 1.5.0 has version code 27. Follow the [README](../README.md#develop-and-verify) to set up the SDK and run the source checks.
+The project uses Gradle 9.9.3, Android Gradle Plugin 9.5.3, Kotlin, Compose, and Room. The application ID is `dev.gaurav.dailyrhythm` and version 1.5.1 has version code 28. Follow the [README](../README.md#develop-and-verify) to set up the SDK and run the source checks.
 
 ## Build an APK
 

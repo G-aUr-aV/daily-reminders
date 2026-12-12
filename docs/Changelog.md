@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.1
+
+- Today, Reminders, and History share the full bottom bar whenever the add button is hidden.
+
 ## 1.5.0
 
 - Today shows progress over an illustrated landscape. The sun moves with each completion. Tap the circle beside a reminder to complete it or undo it without losing your place.
