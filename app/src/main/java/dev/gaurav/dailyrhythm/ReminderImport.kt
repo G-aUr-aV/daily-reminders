@@ -7,8 +7,12 @@ import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /** Plan against the receiving device's day types. Source occurrence state is used only for eligibility. */
-internal class ReminderImport(private val source: FlexState, private val completedLegacy: Set<String>) {
-    data class Row(val item: PlanItem, val firstDay: LocalDate?, val moveToTomorrow: Boolean = false) {
+internal class ReminderImport(
+    private val source: FlexState, private val completedLegacy: Set<String>,
+    private val configs: Map<String, GentleConfig> = emptyMap()
+) {
+    data class Row(val item: PlanItem, val firstDay: LocalDate?, val moveToTomorrow: Boolean = false,
+                   val alarm: GentleConfig? = null) {
         val version get() = firstDay?.let(item::at) ?: item.versions.first()
     }
 
@@ -38,6 +42,10 @@ internal class ReminderImport(private val source: FlexState, private val complet
         val skipped = mutableListOf<Skipped>()
         val rows = source.items.values.mapNotNull { item ->
             val id = importId(item.id)
+            // Device URIs and private sound files are not portable in a schedule-only merge.
+            val alarm = configs[item.id]?.takeIf {
+                it.enabled && it.precise && it.ringing && BuiltInAlarm.find(it.sound) != null
+            }?.copy(toneTitle = "")
             val start = maxOf(earliest, item.created)
             val initial = item.at(start)
             fun skip(reason: String): Row? {
@@ -89,14 +97,16 @@ internal class ReminderImport(private val source: FlexState, private val complet
                 val tomorrow = earliest.plusDays(1)
                 val moved = onlyOneOff.copy(from = tomorrow, rule = RepeatRule(RepeatKind.ONCE, oneDate = tomorrow))
                 val needsMove = originalDate < earliest || onlyOneOff.time != null
-                return@mapNotNull Row(PlanItem(id, tomorrow, listOf(moved)), tomorrow, needsMove)
+                return@mapNotNull Row(PlanItem(id, tomorrow, listOf(moved)), tomorrow, needsMove,
+                    alarm.takeIf { moved.time != null })
             }
             val importVersions = versions.map { version ->
                 val date = version.rule.oneDate.takeIf { version.rule.kind == RepeatKind.ONCE }
                 if (date != null && !availableOnce(version, date)) version.copy(archived = true) else version
             }.dropWhile { it.archived }
             val first = importVersions.firstOrNull() ?: return@mapNotNull skip("No active schedule")
-            Row(PlanItem(id, first.from, importVersions), firstDate)
+            Row(PlanItem(id, first.from, importVersions), firstDate,
+                alarm = alarm.takeIf { importVersions.any { version -> !version.archived && version.time != null } })
         }
         return Preview(rows.sortedWith(compareBy<Row> { it.firstDay == null }.thenBy { it.firstDay }
             .thenBy { it.version.time == null }.thenBy { it.version.time }.thenBy { it.version.title }),

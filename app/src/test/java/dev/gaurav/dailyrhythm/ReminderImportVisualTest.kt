@@ -102,19 +102,40 @@ class ReminderImportVisualTest {
         }
     }
 
-    private fun backupOf(vararg versions: PlanVersion): File = compose.runOnIdle {
+    @Test fun reviewShowsFullScreenAndSoundOnlyAfterOptIn() {
+        val alarm = GentleConfig(true, precise = true, ringing = true, sound = BuiltInAlarm.DAYBREAK.key)
+        val backup = backupOf(PlanVersion(LocalDate.now(), "Rise early", time = LocalTime.of(6, 0)), alarm = alarm)
+        enterLibrary()
+        review(backup)
+        val toggle = awaitText("Include alarms with built-in sounds")
+        toggle.assertIsOff()
+        compose.onNodeWithText("Full-screen alarm · Daybreak").assertDoesNotExist()
+        toggle.performClick().assertIsOn()
+        awaitText("Full-screen alarm · Daybreak").performScrollTo().assertIsDisplayed()
+        capture("full-screen-alarm-review")
+        awaitText("Add 1 reminder").performClick()
+        awaitText("1 reminder added").assertIsDisplayed()
+        compose.runOnIdle {
+            val prefs = Preferences(compose.activity)
+            val id = requireNotNull(prefs.planSnapshot()).items.keys.single()
+            assertEquals(alarm, prefs.liveSnapshot()?.configs?.get(id))
+        }
+    }
+
+    private fun backupOf(vararg versions: PlanVersion, alarm: GentleConfig? = null): File = compose.runOnIdle {
         val context = compose.activity
         val prefs = Preferences(context)
-        LiveReminders(context).initialize()
+        val live = LiveReminders(context).initialize()
         val before = requireNotNull(prefs.planSnapshot())
         val planner = FlexiblePlanner(prefs) { LocalDate.now() }
         val file = File(context.cacheDir, "Evening routines.drbackup")
         try {
-            versions.forEach(planner::create)
+            val ids = versions.map(planner::create)
+            if (alarm != null) prefs.saveLive(live.copy(configs = ids.associateWith { alarm }))
             file.outputStream().use { LocalBackup.export(context, it, PASSWORD.toCharArray()) }
             file
         } finally {
-            prefs.savePlan(before)
+            prefs.saveLive(live, plan = before)
         }
     }
 

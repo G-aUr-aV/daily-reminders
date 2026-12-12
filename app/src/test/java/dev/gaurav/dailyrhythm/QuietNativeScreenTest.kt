@@ -621,6 +621,7 @@ class QuietNativeScreenTest {
         compose.onNodeWithText("Ringing notification").performClick()
         compose.onNodeWithText("Sound & vibration").performScrollTo().performClick()
         compose.onNodeWithText("Chime").performClick()
+        compose.onNodeWithText("Moonlight").performScrollTo().performClick()
         compose.onNodeWithText("Phone tones").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Import audio file").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Preview").performScrollTo().assertIsDisplayed()
@@ -630,7 +631,7 @@ class QuietNativeScreenTest {
         compose.onNodeWithText("Create reminder").performClick()
         compose.runOnIdle {
             val planner = FlexiblePlanner(Preferences(compose.activity)) { LocalDate.now() }
-            assertEquals("builtin:chime", LiveReminders(compose.activity).config(planner.state.items.keys.single()).sound)
+            assertEquals("builtin:moonlight", LiveReminders(compose.activity).config(planner.state.items.keys.single()).sound)
         }
     }
 
