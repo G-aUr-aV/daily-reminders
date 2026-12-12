@@ -2,7 +2,6 @@ package dev.gaurav.dailyrhythm
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -17,7 +16,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -37,16 +39,7 @@ import java.time.Instant
 import kotlin.math.roundToInt
 
 @Composable
-internal fun AlarmScreen(display: AlarmDisplay, onAction: (String) -> Unit, onSnooze: (Instant) -> Unit,
-                         pureBlack: Boolean = false) {
-    AgendaTheme(dark = true, pureBlack = pureBlack) {
-        RingingAlarmContent(display, onAction, onSnooze, pureBlack)
-    }
-}
-
-@Composable
-private fun RingingAlarmContent(display: AlarmDisplay, onAction: (String) -> Unit, onSnooze: (Instant) -> Unit,
-                               pureBlack: Boolean) {
+internal fun AlarmScreen(display: AlarmDisplay, onAction: (String) -> Unit, onSnooze: (Instant) -> Unit) {
     var showSnoozes by rememberSaveable(display.token) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     if (showSnoozes) {
@@ -64,21 +57,18 @@ private fun RingingAlarmContent(display: AlarmDisplay, onAction: (String) -> Uni
     }
     val safeInsets = WindowInsets.safeDrawing.union(WindowInsets.safeGestures.only(WindowInsetsSides.Bottom))
     CompositionLocalProvider(LocalContentColor provides colors.onBackground) {
-        val background = Brush.verticalGradient(
-            0f to if (pureBlack) colors.background else colors.primaryContainer,
-            .62f to colors.background
-        )
-        BoxWithConstraints(Modifier.fillMaxSize().background(background)
+        BoxWithConstraints(Modifier.fillMaxSize().background(colors.background)
             .windowInsetsPadding(safeInsets), contentAlignment = Alignment.TopCenter) {
             val viewportHeight = maxHeight
             val compactText = LocalDensity.current.fontScale > 1.35f && (maxWidth < 360.dp || maxHeight < 600.dp)
             Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().verticalScroll(rememberScrollState())
-                .heightIn(min = viewportHeight).padding(horizontal = 20.dp, vertical = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically)) {
+                .heightIn(min = viewportHeight).padding(horizontal = 24.dp, vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(if (compactText) 14.dp else 36.dp, Alignment.CenterVertically)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!compactText) {
-                        Surface(Modifier.size(48.dp), shape = CircleShape, color = colors.secondaryContainer,
-                            contentColor = colors.onSecondaryContainer) {
+                        Surface(Modifier.size(54.dp), shape = CircleShape, color = colors.primaryContainer,
+                            contentColor = colors.onPrimaryContainer) {
                             Box(contentAlignment = Alignment.Center) { ReminderIcon(ReminderGlyph.ALARM, Modifier.size(24.dp)) }
                         }
                         Text("Ringing alarm", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
@@ -88,18 +78,24 @@ private fun RingingAlarmContent(display: AlarmDisplay, onAction: (String) -> Uni
                             fontSize = if (compactText) 40.sp else 60.sp, fontFeatureSettings = "tnum"))
                     Text(display.title, textAlign = TextAlign.Center, style = MaterialTheme.typography.headlineMedium,
                         modifier = Modifier.semantics { heading() })
-                    if (!compactText) AlarmDetails(display)
+                    if (!compactText) {
+                        Spacer(Modifier.height(12.dp))
+                        AlarmDetails(display)
+                    }
                 }
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    verticalArrangement = Arrangement.spacedBy(if (compactText) 8.dp else 16.dp)) {
                     if (display.canComplete) AlarmDoneButton { onAction("done") }
-                    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
-                        color = colors.surfaceContainerLow, border = BorderStroke(1.dp, colors.outlineVariant)) {
+                    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+                        color = colors.surfaceContainerLow) {
                         Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             if (!compactText) Text("Snooze", style = MaterialTheme.typography.titleMedium)
                             QuickAlarmSnoozes(onAction = onAction)
-                            TextButton(onClick = { showSnoozes = true }) { Text("More snooze options") }
+                            TextButton(
+                                onClick = { showSnoozes = true },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) { Text("More snooze options") }
                         }
                     }
                     SlideToStop { onAction("stop") }
@@ -125,9 +121,8 @@ private fun AlarmDetails(display: AlarmDisplay) {
 
 @Composable
 internal fun AlarmDoneButton(enabled: Boolean = true, onClick: () -> Unit) {
-    Button(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
-        ReminderIcon(ReminderGlyph.COMPLETE)
-        Spacer(Modifier.width(8.dp))
+    Button(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
         Text("Done")
     }
 }
@@ -135,12 +130,17 @@ internal fun AlarmDoneButton(enabled: Boolean = true, onClick: () -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun QuickAlarmSnoozes(enabled: Boolean = true, onAction: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val stacked = maxWidth < 260.dp || LocalDensity.current.fontScale > 1.35f
         FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = if (stacked) 1 else 2,
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf(5, 10).forEach { minutes ->
                 FilledTonalButton(enabled = enabled, onClick = { onAction("snooze$minutes") },
+                    shape = MaterialTheme.shapes.medium,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer
+                    ),
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
                     Text("Snooze $minutes min", textAlign = TextAlign.Center)
                 }
@@ -153,14 +153,26 @@ internal fun QuickAlarmSnoozes(enabled: Boolean = true, onAction: (String) -> Un
 private fun SlideToStop(onStop: () -> Unit) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val density = LocalDensity.current
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(5.dp)) {
-            val thumb = 52.dp
+    val colors = MaterialTheme.colorScheme
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+        color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(3.dp)) {
+            val thumb = 46.dp
             val maxOffset = with(density) { (maxWidth - thumb).coerceAtLeast(0.dp).toPx() }
             var offset by remember { mutableFloatStateOf(0f) }
             val dragState = rememberDraggableState { delta -> offset = (offset + delta).coerceIn(0f, maxOffset) }
-            Box(Modifier.fillMaxWidth().heightIn(min = 58.dp)
+            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .drawBehind {
+                    if (offset > 0f) {
+                        val previewWidth = (thumb.toPx() + offset).coerceAtMost(size.width)
+                        drawRoundRect(
+                            color = colors.primary.copy(alpha = .12f),
+                            topLeft = Offset(if (rtl) size.width - previewWidth else 0f, 0f),
+                            size = Size(previewWidth, size.height),
+                            cornerRadius = CornerRadius(15.dp.toPx())
+                        )
+                    }
+                }
                 .draggable(dragState, Orientation.Horizontal, reverseDirection = rtl, onDragStopped = {
                     val confirmed = maxOffset > 0 && offset >= maxOffset * .84f
                     offset = 0f
@@ -178,13 +190,15 @@ private fun SlideToStop(onStop: () -> Unit) {
                     contentDescription = "Slide to stop"
                     onClick("Stop alarm") { onStop(); true }
                 }) {
-                Text("Slide to stop", Modifier.align(Alignment.CenterStart).padding(start = thumb + 12.dp, end = 8.dp)
+                Text("Slide to stop", Modifier.align(Alignment.Center).padding(horizontal = thumb + 8.dp, vertical = 8.dp)
                     .clearAndSetSemantics {},
+                    textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.titleMedium)
                 Surface(Modifier.align(Alignment.CenterStart).offset { IntOffset(offset.roundToInt(), 0) }.size(thumb),
-                    shape = CircleShape, color = MaterialTheme.colorScheme.secondary,
-                    contentColor = MaterialTheme.colorScheme.onSecondary) {
-                    Box(contentAlignment = Alignment.Center) { ReminderIcon(ReminderGlyph.NEXT) }
+                    shape = CircleShape, color = colors.primary, contentColor = colors.onPrimary) {
+                    Box(contentAlignment = Alignment.Center) {
+                        ReminderIcon(if (rtl) ReminderGlyph.PREVIOUS else ReminderGlyph.NEXT)
+                    }
                 }
             }
         }

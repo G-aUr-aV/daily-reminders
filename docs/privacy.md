@@ -18,7 +18,7 @@ The Android file picker grants access to the selected sound, backup, or export f
 
 **History → Export** creates an unencrypted iCalendar file at the location you choose. It can contain reminder titles, planned times, and outcomes. Treat it as personal data.
 
-**Settings → Data & privacy → Export encrypted backup** creates a password-protected `.drbackup` using AES-GCM. In Android’s file picker, choose Google Drive to keep a copy in your account, or choose another location. After reinstalling, pick that file under **Restore from backup**, enter its password, then review the contents and confirm. The manual file includes reminders, repeat rules, reports, backed-up app settings and imported sounds.
+**Settings → Data & backup → Export encrypted backup** creates a password-protected `.drbackup` using AES-GCM. In Android’s file picker, choose Google Drive to keep a copy in your account, or choose another location. After reinstalling, pick that file under **Restore from backup**, enter its password, then review the contents and confirm. The manual file includes reminders, repeat rules, reports, backed-up app settings and imported sounds.
 
 **Reminders → Schedule options (⋮) → Import reminders** opens the same encrypted files and adds the schedules you select. A timed reminder can start today if its time is still ahead and its repeat rule matches. Imported schedules start with alerts off and use the calendar already connected on the phone.
 

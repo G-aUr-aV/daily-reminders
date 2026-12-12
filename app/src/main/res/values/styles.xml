@@ -7,10 +7,5 @@
         <item name="android:windowLightStatusBar">@bool/launch_light_bars</item>
     </style>
     <style name="AppTheme" parent="ReminderBase" />
-    <style name="AlarmTheme" parent="android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/alarm_surface</item>
-        <item name="android:statusBarColor">@color/alarm_surface</item>
-        <item name="android:navigationBarColor">@color/alarm_surface</item>
-        <item name="android:windowLightStatusBar">false</item>
-    </style>
+    <style name="AlarmTheme" parent="ReminderBase" />
 </resources>

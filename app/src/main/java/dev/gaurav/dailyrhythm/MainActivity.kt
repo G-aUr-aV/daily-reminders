@@ -62,13 +62,11 @@ class MainActivity:ComponentActivity() {
             val preferences = remember { Preferences(this) }
             val revision by preferences.changes.collectAsStateWithLifecycle()
             val theme = remember(revision) { if (startup.isSuccess) Appearance.read(preferences) else Appearance.SYSTEM }
-            val dark = when (theme) {
-                Appearance.SYSTEM -> isSystemInDarkTheme()
-                Appearance.LIGHT -> false
-                Appearance.DARK, Appearance.PURE_BLACK -> true
+            val dark = theme.isDark(isSystemInDarkTheme())
+            val pureBlack = theme.usesPureBlack(dark, preferences.takeIf { startup.isSuccess })
+            LaunchedEffect(theme, dark, pureBlack) {
+                if (startup.isSuccess) runCatching { DailyRemindersWidget.refresh(this@MainActivity) }
             }
-            val pureBlack = dark && (theme == Appearance.PURE_BLACK ||
-                theme == Appearance.SYSTEM && startup.isSuccess && preferences.get(Appearance.AMOLED_KEY) == "true")
             SideEffect {
                 androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
                     isAppearanceLightStatusBars = !dark

@@ -6,7 +6,11 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarVisuals
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 
 internal enum class ReminderSaveNotice(val message: String, val actionLabel: String? = null) {
@@ -32,19 +36,22 @@ internal class ReminderSaveFeedback(val entryId: String, val notice: ReminderSav
 @Composable
 internal fun AgendaSnackbarHost(state: SnackbarHostState, saveFeedback: ReminderSaveFeedback?) {
     val colors = MaterialTheme.colorScheme
-    SnackbarHost(state) { data ->
+    val shape = RoundedCornerShape(17.dp)
+    // Snackbar(data) adds a 12 dp margin on each side.
+    SnackbarHost(state, Modifier.padding(bottom = 4.dp)) { data ->
         val visuals = data.visuals
+        val inset = Modifier.padding(horizontal = 12.dp)
         if (visuals !is ReminderSaveFeedback) {
-            Snackbar(data)
+            Snackbar(data, modifier = inset, shape = shape)
         } else if (visuals === saveFeedback) {
             when (visuals.notice) {
-                ReminderSaveNotice.CREATED -> Snackbar(data,
+                ReminderSaveNotice.CREATED -> Snackbar(data, modifier = inset, shape = shape,
                     containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer,
                     actionColor = colors.onPrimaryContainer)
-                ReminderSaveNotice.UPDATED -> Snackbar(data,
+                ReminderSaveNotice.UPDATED -> Snackbar(data, modifier = inset, shape = shape,
                     containerColor = colors.tertiaryContainer, contentColor = colors.onTertiaryContainer,
                     actionColor = colors.onTertiaryContainer)
-                ReminderSaveNotice.NEEDS_SETUP, ReminderSaveNotice.CHECK_ALERTS -> Snackbar(data,
+                ReminderSaveNotice.NEEDS_SETUP, ReminderSaveNotice.CHECK_ALERTS -> Snackbar(data, modifier = inset, shape = shape,
                     containerColor = colors.secondaryContainer, contentColor = colors.onSecondaryContainer)
             }
         }

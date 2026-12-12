@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.0
+
+- Today shows progress over an illustrated landscape. The sun moves with each completion. Tap the circle beside a reminder to complete it or undo it without losing your place.
+- Add a reminder inline and open **More options** for a repeating schedule, alert or checklist. Tap a reminder to see its actions together.
+- In a populated library, **Reminders → Schedule options** now includes sample routines alongside import and reordering. A new plan still offers samples directly.
+- Preview a theme in **Settings → Appearance**. The ringing screen, alarm controls and home screen widget follow the selected appearance.
+- **Alerts & sounds** separates reminder preferences from Android access and diagnostics. Find backups in **Settings → Data & backup**.
+
 ## 1.4.0
 
 - History has separate Activity, Week, and Journal tabs. Search and filters open on demand, and Week shows animated completion bars with a link to daily records.

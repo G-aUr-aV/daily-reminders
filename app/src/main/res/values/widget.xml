@@ -1,9 +1,9 @@
 <resources>
-    <color name="widget_surface">#FBF9F6</color>
-    <color name="widget_ink">#262338</color>
-    <color name="widget_accent">#5143B4</color>
-    <color name="widget_muted">#605E70</color>
-    <color name="widget_divider">#DAD6E0</color>
+    <color name="widget_surface">#F7F7FC</color>
+    <color name="widget_ink">#202138</color>
+    <color name="widget_accent">#5542B9</color>
+    <color name="widget_muted">#5B6079</color>
+    <color name="widget_divider">#E4E4F0</color>
     <string name="widget_today">Today</string>
     <string name="widget_mark_done">Mark done</string>
     <string name="widget_add_reminder">Add reminder</string>

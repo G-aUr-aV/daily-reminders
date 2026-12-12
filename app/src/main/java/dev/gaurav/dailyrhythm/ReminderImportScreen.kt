@@ -162,7 +162,7 @@ internal fun ReminderImportScreen(
     val file = document
     val pickedAt = pickedTime?.let(Instant::parse)
     key(added != null) {
-        QuietRoute("Import reminders", onBack, alarmActive, onAlarm, footer = {
+        QuietRoute("Import reminders", onBack, alarmActive, onAlarm, largeHeader = true, footer = {
             if (file == null) message?.let {
                 Box(Modifier.padding(bottom = 8.dp)) { ImportStatus(it, error = true) }
             }
@@ -183,7 +183,7 @@ internal fun ReminderImportScreen(
                     }
                 },
                 enabled = !busy && (preview == null || added != null || preview.rows.isEmpty() || session.selected.isNotEmpty()),
-                shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
             ) { Text(label, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
         }) {
             when {
@@ -204,7 +204,14 @@ internal fun ReminderImportScreen(
                     }
                     if (preview.skipped.isNotEmpty()) SkippedReminders(preview.skipped)
                 }
-                else -> Text("Choose an encrypted Daily Reminders backup from your phone or Drive.")
+                else -> {
+                    Text("Choose an encrypted Daily Reminders backup from your phone or Drive.")
+                    AgendaPanel {
+                        ImportGuideRow("Review first", "Choose the reminders you want to add.")
+                        AgendaPanelDivider()
+                        ImportGuideRow("Keep your existing reminders", "Import leaves your other reminders intact.")
+                    }
+                }
             }
         }
     }
@@ -236,6 +243,15 @@ internal fun ReminderImportScreen(
 }
 
 @Composable
+private fun ImportGuideRow(title: String, detail: String) {
+    Column(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.Center) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
 private fun ImportStatus(text: String, error: Boolean = false) {
     Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         style = if (error) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleLarge,
@@ -255,7 +271,7 @@ private fun ImportRows(
             else -> dayLabel(day)
         }
         Text(dateLabel, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-        EditorPanel {
+        AgendaPanel {
             group.forEachIndexed { index, row ->
                 if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 val id = row.item.id
@@ -288,7 +304,7 @@ private fun SkippedReminders(rows: List<ReminderImport.Skipped>) {
         modifier = Modifier.semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }) {
         Text(if (expanded) "Hide skipped reminders" else "Skipped reminders (${rows.size})")
     }
-    if (expanded) EditorPanel {
+    if (expanded) AgendaPanel {
         rows.forEachIndexed { index, row ->
             if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {

@@ -23,6 +23,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -31,20 +33,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 internal enum class HistoryPane(val label: String) {
     ACTIVITY("Activity"), WEEK("Week"), JOURNAL("Journal")
@@ -58,27 +67,39 @@ internal fun HistoryTabs(selected: HistoryPane, onSelect: (HistoryPane) -> Unit)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val scroll = rememberScrollState()
+    var viewportPx by remember { mutableIntStateOf(0) }
 
-    BoxWithConstraints(Modifier.fillMaxWidth().clip(rail).background(colors.surfaceContainer).padding(4.dp)) {
+    // Keep the tabs in the regular composition so their selected semantics and the
+    // indicator's animation react together, independently of a layout pass.
+    Box(Modifier.fillMaxWidth().clip(rail).background(colors.surfaceContainerLow).padding(4.dp)
+        .heightIn(min = 48.dp).onSizeChanged { viewportPx = it.width }) {
+        if (viewportPx == 0) return@Box
+        val viewportWidth = with(density) { viewportPx.toDp() }
         val labels = HistoryPane.entries
-        val minimumWidths = labels.map { pane ->
-            val textWidth = measurer.measure(pane.label, style = labelStyle, softWrap = false, maxLines = 1).size.width
-            (with(density) { textWidth.toDp() } + 12.dp).coerceAtLeast(48.dp)
+        val minimumWidths = remember(density, measurer, labelStyle) {
+            labels.map { pane ->
+                val textWidth = measurer.measure(pane.label, style = labelStyle, softWrap = false, maxLines = 1).size.width
+                (with(density) { textWidth.toDp() } + 12.dp).coerceAtLeast(48.dp)
+            }
         }
-        val equalWidth = maxWidth / labels.size
+        val equalWidth = viewportWidth / labels.size
         val widths = if (minimumWidths.all { it <= equalWidth }) List(labels.size) { equalWidth } else {
-            val spare = (maxWidth - minimumWidths.fold(0.dp, Dp::plus)).coerceAtLeast(0.dp) / labels.size
+            val spare = (viewportWidth - minimumWidths.fold(0.dp, Dp::plus)).coerceAtLeast(0.dp) / labels.size
             minimumWidths.map { it + spare }
         }
         val railWidth = widths.fold(0.dp, Dp::plus)
         val tabStart = widths.take(selected.ordinal).fold(0.dp, Dp::plus)
         val tabWidth = widths[selected.ordinal]
-        val position by animateDpAsState(tabStart, tween(230, easing = FastOutSlowInEasing), label = "History tab position")
-        val highlightWidth by animateDpAsState(tabWidth, tween(230, easing = FastOutSlowInEasing), label = "History tab width")
+        val position = key(viewportWidth, widths) {
+            animateDpAsState(tabStart, tween(230, easing = FastOutSlowInEasing), label = "History tab position")
+        }
+        val highlightWidth by key(viewportWidth, widths) {
+            animateDpAsState(tabWidth, tween(230, easing = FastOutSlowInEasing), label = "History tab width")
+        }
 
-        LaunchedEffect(tabStart, tabWidth, maxWidth) {
+        LaunchedEffect(tabStart, tabWidth, viewportWidth) {
             with(density) {
-                val firstVisible = (tabStart + tabWidth - maxWidth).roundToPx().coerceAtLeast(0)
+                val firstVisible = (tabStart + tabWidth - viewportWidth).roundToPx().coerceAtLeast(0)
                 val lastVisible = tabStart.roundToPx().coerceAtLeast(firstVisible)
                 val reveal = scroll.value.coerceIn(firstVisible, lastVisible)
                 if (reveal != scroll.value) scroll.animateScrollTo(reveal)
@@ -87,7 +108,7 @@ internal fun HistoryTabs(selected: HistoryPane, onSelect: (HistoryPane) -> Unit)
 
         Box(Modifier.horizontalScroll(scroll).width(railWidth)) {
             Box(Modifier.matchParentSize()) {
-                Box(Modifier.offset(x = position).width(highlightWidth).fillMaxHeight()
+                Box(Modifier.offset { IntOffset(position.value.roundToPx(), 0) }.width(highlightWidth).fillMaxHeight()
                     .background(colors.primaryContainer, RoundedCornerShape(15.dp))
                     .testTag("history-tab-selection"))
             }
@@ -120,11 +141,15 @@ internal fun HistoryPaneTransition(selected: HistoryPane, modifier: Modifier = M
 
 @Composable
 internal fun HistoryDateButton(date: LocalDate, onClick: () -> Unit) {
-    val label = dayLabel(date)
-    TextButton(onClick = onClick, shape = RoundedCornerShape(10.dp),
-        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-        modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Choose date · $label" }) {
-        Text(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge)
+    val fullLabel = dayLabel(date)
+    val label = if (date.year == LocalDate.now().year) shortDate(date)
+        else date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+    TextButton(onClick = onClick, shape = MaterialTheme.shapes.small,
+        contentPadding = PaddingValues(end = 6.dp, top = 4.dp, bottom = 4.dp),
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+        modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Choose date · $fullLabel" }) {
+        Text(label, Modifier.weight(1f, fill = false).clearAndSetSemantics { text = AnnotatedString(fullLabel) },
+            style = MaterialTheme.typography.labelLarge)
         Spacer(Modifier.width(6.dp))
         ReminderIcon(ReminderGlyph.EXPAND, Modifier.size(16.dp))
     }
@@ -140,28 +165,27 @@ internal fun HistoryActivityControls(
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     var focusSearch by remember { mutableStateOf(false) }
-    AnimatedVisibility(!searchOpen, enter = expandVertically(tween(180)), exit = shrinkVertically(tween(150))) {
-        HistoryDateButton(date, onDate)
-    }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        OutlinedButton(onClick = { keyboard?.hide(); onFilters() }, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text("Filters")
-            Spacer(Modifier.width(4.dp))
-            ReminderIcon(ReminderGlyph.EXPAND, Modifier.size(16.dp))
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        AnimatedVisibility(!searchOpen, modifier = Modifier.align(Alignment.CenterVertically),
+            enter = expandVertically(tween(180)), exit = shrinkVertically(tween(150))) {
+            HistoryDateButton(date, onDate)
         }
-        OutlinedButton(onClick = {
-            if (searchOpen) {
-                keyboard?.hide()
-                focus.clearFocus()
-                onQueryChange("")
+        Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { keyboard?.hide(); onFilters() }, shape = MaterialTheme.shapes.small,
+                contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("Filters")
             }
-            focusSearch = !searchOpen
-            onSearchOpenChange(!searchOpen)
-        }, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(if (searchOpen) "Close search" else "Search")
-            if (!searchOpen) {
-                Spacer(Modifier.width(4.dp))
-                ReminderIcon(ReminderGlyph.EXPAND, Modifier.size(16.dp))
+            TextButton(onClick = {
+                if (searchOpen) {
+                    keyboard?.hide()
+                    focus.clearFocus()
+                    onQueryChange("")
+                }
+                focusSearch = !searchOpen
+                onSearchOpenChange(!searchOpen)
+            }, shape = MaterialTheme.shapes.small, contentPadding = PaddingValues(horizontal = 8.dp),
+                modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(if (searchOpen) "Close search" else "Search")
             }
         }
     }
@@ -181,5 +205,4 @@ internal fun HistoryActivityControls(
         Text(it, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 4.dp))
 }

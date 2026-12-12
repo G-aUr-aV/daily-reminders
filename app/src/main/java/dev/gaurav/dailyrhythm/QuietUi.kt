@@ -60,6 +60,22 @@ internal fun ReminderIcon(glyph: ReminderGlyph, modifier: Modifier = Modifier) {
     }
 }
 
+@Composable
+internal fun AgendaPanel(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.fillMaxWidth(), content = content)
+    }
+}
+
+@Composable
+internal fun AgendaPanelDivider() {
+    HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = MaterialTheme.colorScheme.outlineVariant)
+}
+
 /** A full-height route with fixed navigation and actions around the scrollable content. */
 @Composable internal fun QuietRoute(
     title: String, onBack: () -> Unit, alarmActive: Boolean, onAlarm: () -> Unit,

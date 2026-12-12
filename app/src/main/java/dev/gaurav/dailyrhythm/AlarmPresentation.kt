@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -16,9 +15,10 @@ import android.os.PowerManager
 import android.text.format.DateFormat
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.Dialog
@@ -125,8 +126,7 @@ internal class AlarmPanel(private val context: Context, private val session: Str
     fun Content() {
         display?.let { data ->
             key(data.token, data.canComplete) {
-                AlarmScreen(data, onAction = ::perform, onSnooze = ::snooze,
-                    pureBlack = Appearance.read(preferences) == Appearance.PURE_BLACK)
+                AlarmScreen(data, onAction = ::perform, onSnooze = ::snooze)
             }
         }
     }
@@ -200,10 +200,11 @@ internal fun ForegroundAlarmOverlay() {
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
                 dismissOnClickOutside = false, securePolicy = SecureFlagPolicy.SecureOn)) {
             val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+            val lightBars = MaterialTheme.colorScheme.background.luminance() >= .35f
             SideEffect {
                 if (window != null) WindowCompat.getInsetsController(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = false
-                    isAppearanceLightNavigationBars = false
+                    isAppearanceLightStatusBars = lightBars
+                    isAppearanceLightNavigationBars = lightBars
                 }
             }
             panel.Content()
@@ -235,19 +236,23 @@ class AlarmActivity : ComponentActivity() {
             finish()
             return
         }
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
-        )
+        enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_SECURE)
         setContent {
+            val preferences = remember { Preferences(this@AlarmActivity) }
+            val revision by preferences.changes.collectAsStateWithLifecycle()
+            val appearance = remember(revision) { runCatching { Appearance.read(preferences) }.getOrDefault(Appearance.SYSTEM) }
+            val dark = appearance.isDark(isSystemInDarkTheme())
+            val pureBlack = appearance.usesPureBlack(dark, preferences)
             SideEffect {
                 WindowCompat.getInsetsController(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = false
-                    isAppearanceLightNavigationBars = false
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
                 }
             }
-            panel?.Content()
+            AgendaTheme(dark = dark, pureBlack = pureBlack) {
+                panel?.Content()
+            }
         }
     }
 

@@ -10,7 +10,6 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,6 +22,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntOffset
@@ -34,10 +34,8 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
 import org.json.JSONArray
@@ -124,12 +122,10 @@ internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: Remi
     }
 
     val colors = MaterialTheme.colorScheme
-    val listShape = if (library) RectangleShape else RoundedCornerShape(20.dp)
-    val listColor = if (library) colors.background else colors.surfaceContainerLow
-    val titleStyle = if (library) MaterialTheme.typography.titleMedium.copy(
-        fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium
-    ) else MaterialTheme.typography.titleMedium
+    val listShape = MaterialTheme.shapes.large
+    val listColor = colors.surfaceContainerLow
     val largeText = LocalDensity.current.fontScale >= 1.35f
+    val timeColumn = library && !explicitReorder && !largeText && LocalConfiguration.current.screenWidthDp >= 340
     val actionWidth = if (largeText) 132.dp else 112.dp
     Column(Modifier.fillMaxWidth().clip(listShape).background(listColor)) {
         ids.forEachIndexed { index, id -> key(id) {
@@ -197,7 +193,7 @@ internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: Remi
                     ) {
                         if (revealed?.first == id) revealed = null else { revealed = null; tile.onOpen() }
                     }
-                    Row(Modifier.fillMaxWidth().heightIn(min = if (library) 72.dp else 68.dp)
+                    Row(Modifier.fillMaxWidth().heightIn(min = if (library) 77.dp else 68.dp)
                         .pointerInput(id, board, allowReorder) {
                             if (!allowReorder) return@pointerInput
                             detectDragGesturesAfterLongPress(
@@ -239,24 +235,25 @@ internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: Remi
                                 second?.let { add(CustomAccessibilityAction(it.label) { it.run(); true }) }
                             }
                         }
-                        .padding(start = if (library) 0.dp else 16.dp, top = 12.dp, bottom = 12.dp,
-                            end = if (library) 0.dp else 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (explicitReorder && !largeText) {
                             Text((index + 1).toString(), style = MaterialTheme.typography.labelLarge,
-                                color = colors.onSurfaceVariant)
+                                color = colors.onSurfaceVariant, modifier = Modifier.padding(end = 10.dp))
+                        }
+                        if (timeColumn) {
+                            Box(Modifier.width(60.dp)) { tile.time?.let { AgendaRowTime(it) } }
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(tile.title, style = titleStyle)
+                            Text(tile.title, style = MaterialTheme.typography.titleMedium)
                             val context = listOfNotNull(
-                                tile.time.takeIf { !explicitReorder && (largeText || library) },
+                                tile.time.takeIf { !explicitReorder && !timeColumn && (largeText || library) },
                                 tile.caption?.takeIf { !explicitReorder && it.isNotBlank() },
                                 tile.category?.label?.takeUnless { explicitReorder }
                             ).joinToString(" · ")
                             if (context.isNotEmpty()) {
-                                Text(context, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                                Text(context, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                             }
                         }
                         if (!largeText && !library) tile.time?.let {
@@ -298,8 +295,8 @@ internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: Remi
                     }
                 }
             }
-            if (library || index < ids.lastIndex) {
-                HorizontalDivider(Modifier.padding(horizontal = if (library) 0.dp else 16.dp), color = colors.outlineVariant)
+            if (index < ids.lastIndex) {
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
             }
         } }
     }

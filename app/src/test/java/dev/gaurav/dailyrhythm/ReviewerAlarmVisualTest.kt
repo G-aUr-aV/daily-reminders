@@ -2,6 +2,7 @@ package dev.gaurav.dailyrhythm
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.view.inspector.WindowInspector
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.ComposeView
@@ -39,6 +40,10 @@ class ReviewerAlarmVisualTest {
                 val window = WindowInspector.getGlobalWindowViews().last { it.isShown }
                 val bitmap = Bitmap.createBitmap(window.width, window.height, Bitmap.Config.ARGB_8888)
                 window.draw(Canvas(bitmap))
+                assertEquals(
+                    Color.parseColor(if (dark) "#11121C" else "#F7F7FC"),
+                    bitmap.getPixel(0, bitmap.height / 2)
+                )
                 val file = File("build/reports/quiet-native/070-alarm-$name.png")
                 file.parentFile?.mkdirs()
                 file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -61,6 +66,7 @@ class ReviewerAlarmVisualTest {
         compose.onNodeWithText("Done").performClick()
         compose.runOnIdle { assertEquals(listOf("stop", "stop", "snooze10", "done"), operations) }
 
+        show("normal-dark", dark = true)
         RuntimeEnvironment.setQualifiers("w320dp-h560dp-night-mdpi")
         RuntimeEnvironment.setFontScale(2f)
         compose.activityRule.scenario.recreate()

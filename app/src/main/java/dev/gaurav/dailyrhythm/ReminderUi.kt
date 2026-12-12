@@ -1,5 +1,8 @@
 package dev.gaurav.dailyrhythm
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,19 +20,27 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.Instant
@@ -47,49 +58,81 @@ internal fun shortDate(date: LocalDate) = date.format(DateTimeFormatter.ofPatter
 internal fun TodayAgenda(
     rows: List<PlannedOccurrence>, today: LocalDate, zone: ZoneId, live: LiveState,
     onOpen: (String) -> Unit, onDone: (String) -> Unit, onUndo: (String) -> Unit, onSnooze: (LiveAlert) -> Unit,
-    added: String? = null, draftTime: LocalTime? = null,
+    added: String? = null,
     draft: (@Composable () -> Unit)? = null, journalIds: Set<String> = emptySet()
 ) {
     val (timed, anytime) = rows.partition { it.time != null }
     val colors = MaterialTheme.colorScheme
-    if (draftTime == null) draft?.invoke()
-    if (rows.isNotEmpty()) {
-        Text("Day schedule", Modifier.padding(top = 16.dp, bottom = 8.dp).semantics { heading() },
-            style = MaterialTheme.typography.titleLarge)
-    }
-    val draftIndex = draftTime?.let { time -> timed.indexOfFirst { requireNotNull(it.time) > time } }
-        ?.takeIf { it >= 0 } ?: timed.size
-    for (index in 0..timed.size) {
-        if (draft != null && draftTime != null && index == draftIndex) {
-            Text(clockLabel(draftTime), Modifier.padding(top = 14.dp, bottom = 8.dp),
-                style = MaterialTheme.typography.labelLarge, color = colors.primary)
-            draft()
-        }
-        timed.getOrNull(index)?.let { row ->
-            key(row.id) {
-                TimelineOccurrence(row, today, zone, live, added == row.itemId, index > 0 && index != draftIndex,
-                    index < timed.lastIndex && index + 1 != draftIndex, onOpen, onDone, onUndo, onSnooze,
-                    hasJournal = row.id in journalIds)
+    val largeText = LocalDensity.current.fontScale >= 1.35f
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val stackTime = largeText || maxWidth < 285.dp
+        Column {
+            draft?.invoke()
+            if (rows.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 63.dp).padding(top = 12.dp, bottom = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Day schedule", Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp, lineHeight = 26.sp))
+                    if (!rows.first().date.isBefore(today)) {
+                        val remaining = rows.count { it.scheduled && it.state == HistoryState.UNLOGGED }
+                        Text("$remaining left", Modifier.padding(end = 4.dp),
+                            style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                    }
+                }
             }
-        }
-    }
-    if (anytime.isNotEmpty()) {
-        if (timed.isNotEmpty() || draftTime != null) HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 4.dp))
-        anytime.forEachIndexed { index, row ->
-            key(row.id) {
-                TimelineOccurrence(row, today, zone, live, added == row.itemId, false, false,
-                    onOpen, onDone, onUndo, onSnooze, showTime = index == 0, hasJournal = row.id in journalIds)
+
+            if (timed.isNotEmpty()) {
+                AgendaPanel {
+                    timed.forEachIndexed { index, row ->
+                        key(row.id) {
+                            AgendaOccurrence(row, today, zone, live, added == row.itemId, stackTime,
+                                divider = index > 0, onOpen, onDone, onUndo, onSnooze,
+                                hasJournal = row.id in journalIds)
+                        }
+                    }
+                }
+            }
+            if (anytime.isNotEmpty()) {
+                Text("Anytime", Modifier.padding(top = 20.dp, bottom = 10.dp).semantics { heading() },
+                    style = MaterialTheme.typography.titleMedium)
+                AgendaPanel {
+                    anytime.forEachIndexed { index, row ->
+                        key(row.id) {
+                            AgendaOccurrence(row, today, zone, live, added == row.itemId, stackTime,
+                                divider = index > 0, onOpen, onDone, onUndo, onSnooze,
+                                hasJournal = row.id in journalIds)
+                        }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun TimelineOccurrence(
+internal fun TodayFirstUse(onCreate: (() -> Unit)?, onSamples: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = if (onCreate == null) 22.dp else 46.dp)) {
+        Text("Start your day", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+        Text("Set a reminder for a time or leave it open.", Modifier.padding(top = 10.dp),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (onCreate != null) {
+            Button(onClick = onCreate, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()
+                .padding(top = 32.dp).heightIn(min = 54.dp).semantics { contentDescription = "Add reminder" }) {
+                Text("Add reminder")
+            }
+        }
+        TextButton(onClick = onSamples, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp)) {
+            Text("Sample routines")
+        }
+    }
+}
+
+@Composable
+private fun AgendaOccurrence(
     row: PlannedOccurrence, today: LocalDate, zone: ZoneId, live: LiveState, added: Boolean,
-    connectBefore: Boolean, connectAfter: Boolean,
+    stackTime: Boolean, divider: Boolean,
     onOpen: (String) -> Unit, onDone: (String) -> Unit, onUndo: (String) -> Unit, onSnooze: (LiveAlert) -> Unit,
-    showTime: Boolean = true, hasJournal: Boolean
+    hasJournal: Boolean
 ) {
     val snooze = live.pending[row.id]?.takeIf { it.snooze }
     val config = live.configs[row.itemId]?.takeIf { it.enabled }
@@ -115,9 +158,15 @@ private fun TimelineOccurrence(
     val completed = row.state == HistoryState.DONE || row.state == HistoryState.LATE
     val undo = if (row.date <= today && routine && completed) { { onUndo(row.id) } } else null
     val snoozeAction = live.active[row.id]?.let { alert -> { onSnooze(alert) } }
+    val colors = MaterialTheme.colorScheme
+    val completion = animateFloatAsState(if (completed) 1f else 0f, tween(210), label = "Completion check")
+    val titleColor = animateColorAsState(if (completed) colors.onSurfaceVariant else colors.onSurface,
+        tween(210), label = "Reminder title")
+    val statusColor = animateColorAsState(if (completed) colors.tertiary else colors.onSurfaceVariant,
+        tween(210), label = "Reminder status")
     AgendaSwipe(complete, snoozeAction) { directComplete ->
         TodayAgendaRow(row, status, added && row.state == HistoryState.UNLOGGED, completed, hasJournal,
-            connectBefore, connectAfter, showTime, { onOpen(row.id) }, directComplete ?: undo)
+            stackTime, divider, completion, titleColor.value, statusColor.value, { onOpen(row.id) }, directComplete ?: undo)
     }
 }
 
@@ -149,8 +198,9 @@ private fun AgendaSwipe(done: (() -> Unit)?, snooze: (() -> Unit)?, content: @Co
         backgroundContent = {
             val start = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd
             if (state.dismissDirection != SwipeToDismissBoxValue.Settled) {
-                Surface(Modifier.fillMaxSize(), color = if (start) MaterialTheme.colorScheme.tertiaryContainer
-                    else MaterialTheme.colorScheme.secondaryContainer) {
+                val colors = MaterialTheme.colorScheme
+                Surface(Modifier.fillMaxSize(), color = if (start) colors.tertiaryContainer else colors.secondaryContainer,
+                    contentColor = if (start) colors.onTertiaryContainer else colors.onSecondaryContainer) {
                     Row(Modifier.fillMaxSize().padding(horizontal = 14.dp),
                         horizontalArrangement = if (start) Arrangement.Start else Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically) {
@@ -159,67 +209,98 @@ private fun AgendaSwipe(done: (() -> Unit)?, snooze: (() -> Unit)?, content: @Co
                     }
                 }
             }
-        }) { Surface(color = MaterialTheme.colorScheme.background) { content(complete) } }
+        }) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) { content(complete) }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TodayAgendaRow(
-    row: PlannedOccurrence, status: String?, added: Boolean, completed: Boolean, hasJournal: Boolean,
-    connectBefore: Boolean, connectAfter: Boolean, showTime: Boolean, onOpen: () -> Unit, onToggle: (() -> Unit)?
+    row: PlannedOccurrence, status: String, added: Boolean, completed: Boolean, hasJournal: Boolean,
+    stackTime: Boolean, divider: Boolean, completion: State<Float>, titleColor: Color, statusColor: Color,
+    onOpen: () -> Unit, onToggle: (() -> Unit)?
 ) {
     val colors = MaterialTheme.colorScheme
-    val time = clockLabel(row.time)
-    val sage = if (colors.background.luminance() > .35f) Color(0xFF376750) else Color(0xFFA7DAB9)
-    val onSage = if (colors.background.luminance() > .35f) Color.White else Color(0xFF173B29)
-    val stacked = LocalDensity.current.fontScale >= 1.5f
+    val time = row.time?.let { clockLabel(it) }
     val bringIntoView = remember { BringIntoViewRequester() }
     LaunchedEffect(added) { if (added) bringIntoView.bringIntoView() }
-    Row(Modifier.fillMaxWidth().heightIn(min = 66.dp).height(IntrinsicSize.Min).bringIntoViewRequester(bringIntoView),
-        verticalAlignment = Alignment.CenterVertically) {
-        if (!stacked) Box(Modifier.width(52.dp)) {
-            if (showTime) Text(time, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-        }
-        Box(Modifier.width(48.dp).fillMaxHeight().drawBehind {
-            val x = size.width / 2f
-            val middle = size.height / 2f
-            val gap = 12.dp.toPx()
-            if (connectBefore) drawLine(colors.outlineVariant, Offset(x, 0f), Offset(x, middle - gap), 1.5.dp.toPx())
-            if (connectAfter) drawLine(colors.outlineVariant, Offset(x, middle + gap), Offset(x, size.height), 1.5.dp.toPx())
-        }, contentAlignment = Alignment.Center) {
-            val badge: @Composable () -> Unit = {
-                if (completed) {
-                    Box(Modifier.size(20.dp).background(sage, CircleShape), contentAlignment = Alignment.Center) {
-                        CompositionLocalProvider(LocalContentColor provides onSage) {
-                            ReminderIcon(ReminderGlyph.COMPLETE, Modifier.size(15.dp))
-                        }
-                    }
-                } else if (row.version.kind == ItemKind.ROUTINE && row.state == HistoryState.UNLOGGED) {
-                    ReminderIcon(ReminderGlyph.PENDING, Modifier.size(22.dp))
+    Row(Modifier.fillMaxWidth().bringIntoViewRequester(bringIntoView)
+        .background(if (added) colors.primaryContainer else Color.Transparent)
+        .drawWithContent {
+            drawContent()
+            if (divider) {
+                val inset = 16.dp.toPx()
+                drawLine(colors.outlineVariant, Offset(inset, .5.dp.toPx()),
+                    Offset(size.width - inset, .5.dp.toPx()), 1.dp.toPx())
+            }
+        }.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).heightIn(min = 78.dp).clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClick = onOpen).padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            if (!stackTime) {
+                Box(Modifier.width(60.dp)) {
+                    if (time != null) AgendaRowTime(time)
                 }
             }
-            if (onToggle != null) {
-                val label = if (completed) "Undo completion of ${row.title}" else "Mark ${row.title} done"
-                IconButton(onClick = onToggle, modifier = Modifier.size(48.dp).semantics { contentDescription = label },
-                    colors = IconButtonDefaults.iconButtonColors(contentColor = colors.primary), content = badge)
-            } else badge()
-        }
-        Surface(onClick = onOpen, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp),
-            color = if (added) colors.primaryContainer else Color.Transparent) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 4.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(row.title, style = MaterialTheme.typography.titleMedium)
-                    if (stacked && showTime) Text(time, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                    row.version.category?.let { CategoryLabel(it) }
-                    if (!status.isNullOrBlank()) Text(status, style = MaterialTheme.typography.bodyMedium,
-                        color = if (completed) sage else colors.onSurfaceVariant)
-                    if (hasJournal) Text("Journal entry", style = MaterialTheme.typography.labelMedium,
-                        color = colors.primary)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(row.title, style = MaterialTheme.typography.titleMedium, color = titleColor)
+                if (stackTime && time != null) {
+                    Text(time, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                 }
-                if (row.version.kind == ItemKind.RITUAL) ReminderIcon(ReminderGlyph.NEXT, Modifier.size(16.dp))
+                row.version.category?.let { CategoryLabel(it) }
+                if (status.isNotBlank()) {
+                    Text(status, style = MaterialTheme.typography.bodySmall, color = statusColor)
+                }
+                if (hasJournal) {
+                    Text("Journal entry", style = MaterialTheme.typography.labelMedium, color = colors.primary)
+                }
             }
         }
+        val badge: @Composable () -> Unit = {
+            when {
+                completed || row.version.kind == ItemKind.ROUTINE && row.state == HistoryState.UNLOGGED ->
+                    CompletionBadge(completion)
+                row.version.kind == ItemKind.RITUAL ->
+                    Icon(painterResource(ReminderGlyph.NEXT.resource), null, Modifier.size(18.dp),
+                        tint = colors.onSurfaceVariant)
+            }
+        }
+        if (onToggle != null) {
+            val label = if (completed) "Undo completion of ${row.title}" else "Mark ${row.title} done"
+            IconButton(onClick = onToggle, modifier = Modifier.size(48.dp).semantics { contentDescription = label },
+                content = badge)
+        } else {
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { badge() }
+        }
+    }
+}
+
+@Composable
+internal fun AgendaRowTime(time: String) {
+    val period = time.substringAfter(' ', missingDelimiterValue = "")
+    Text(buildAnnotatedString {
+        append(if (period.isNotEmpty()) time.substringBefore(' ') else time)
+        if (period.isNotEmpty()) {
+            append('\n')
+            withStyle(SpanStyle(fontSize = 11.sp, letterSpacing = 1.sp)) { append(period) }
+        }
+    }, Modifier.clearAndSetSemantics { text = AnnotatedString(time) },
+        style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp, lineHeight = 19.sp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun CompletionBadge(progress: State<Float>) {
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+        Icon(painterResource(ReminderGlyph.PENDING.resource), null,
+            Modifier.size(26.dp).graphicsLayer { alpha = 1f - progress.value }, tint = colors.primary)
+        Icon(painterResource(ReminderGlyph.COMPLETE.resource), null, Modifier.size(28.dp).graphicsLayer {
+            alpha = progress.value
+            scaleX = .82f + .18f * progress.value
+            scaleY = scaleX
+        }, tint = colors.tertiary)
     }
 }
 
@@ -283,6 +364,31 @@ internal fun AgendaRow(title: String, subtitle: String? = null, time: String? = 
         ReminderIcon(ReminderGlyph.NEXT)
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun HistoryListRow(title: String, status: String?, time: String?, divider: Boolean, onOpen: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    if (divider) AgendaPanelDivider()
+    Row(Modifier.fillMaxWidth().heightIn(min = 71.dp).clickable(onClick = onOpen)
+        .padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                time?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) }
+                if (!status.isNullOrBlank()) {
+                    if (time != null && LocalDensity.current.fontScale < 1.35f) {
+                        Text("·", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant)
+                    }
+                    Text(status, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                }
+            }
+        }
+        Icon(painterResource(ReminderGlyph.NEXT.resource), null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+    }
 }
 
 @Composable

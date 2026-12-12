@@ -6,13 +6,16 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.format.DateFormat
 import android.view.View
 import android.widget.RemoteViews
+import androidx.compose.ui.graphics.toArgb
 import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -75,6 +78,19 @@ class DailyRemindersWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val today = LocalDate.now()
         val storage = Preferences(context)
+        val appearance = runCatching { Appearance.read(storage) }.getOrDefault(Appearance.SYSTEM)
+        val systemDark = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+            Configuration.UI_MODE_NIGHT_YES
+        val dark = appearance.isDark(systemDark)
+        val pureBlack = appearance.usesPureBlack(dark, storage)
+        val palette = agendaColors(dark, pureBlack)
+        val followSystem = appearance == Appearance.SYSTEM && storage.get(Appearance.AMOLED_KEY) != "true"
+        val background = when {
+            followSystem -> R.drawable.reminder_widget_background
+            pureBlack -> R.drawable.reminder_widget_background_black
+            dark -> R.drawable.reminder_widget_background_dark
+            else -> R.drawable.reminder_widget_background_light
+        }
         val rows = runCatching {
             if (storage.planSnapshot() == null) emptyList()
             else {
@@ -90,6 +106,12 @@ class DailyRemindersWidget : AppWidgetProvider() {
             val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 150)
             val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 240)
             val layout = RemoteViews(context.packageName, R.layout.reminder_widget)
+            layout.setInt(R.id.widget_background, "setBackgroundResource", background)
+            layout.applyColor(R.id.widget_heading, "setTextColor", R.color.widget_ink, palette.onBackground.toArgb(), followSystem)
+            layout.applyColor(R.id.widget_header, "setTextColor", R.color.widget_muted, palette.onSurfaceVariant.toArgb(), followSystem)
+            layout.applyColor(R.id.widget_footer, "setTextColor", R.color.widget_ink, palette.onBackground.toArgb(), followSystem)
+            layout.applyColor(R.id.widget_add, "setColorFilter", R.color.widget_accent, palette.primary.toArgb(), followSystem)
+            layout.applyColor(R.id.widget_rule, "setBackgroundColor", R.color.widget_divider, palette.outlineVariant.toArgb(), followSystem)
             val agenda = rows.getOrDefault(emptyList())
             val done = agenda.count { it.state == HistoryState.DONE || it.state == HistoryState.LATE }
             val pending = agenda.filter { it.state == HistoryState.UNLOGGED }
@@ -105,6 +127,9 @@ class DailyRemindersWidget : AppWidgetProvider() {
             layout.removeAllViews(R.id.widget_rows)
             visible.forEach { row ->
                 val child = RemoteViews(context.packageName, R.layout.reminder_widget_row)
+                child.applyColor(R.id.widget_title, "setTextColor", R.color.widget_ink, palette.onBackground.toArgb(), followSystem)
+                child.applyColor(R.id.widget_time, "setTextColor", R.color.widget_muted, palette.onSurfaceVariant.toArgb(), followSystem)
+                child.applyColor(R.id.widget_done, "setTextColor", R.color.widget_accent, palette.primary.toArgb(), followSystem)
                 val time = row.time?.format(timeFormat) ?: "Anytime"
                 child.setTextViewText(R.id.widget_title, row.title)
                 child.setTextViewText(R.id.widget_time, time)
@@ -144,4 +169,9 @@ class DailyRemindersWidget : AppWidgetProvider() {
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) =
         onUpdate(context, manager, intArrayOf(id))
+}
+
+private fun RemoteViews.applyColor(viewId: Int, method: String, colorResource: Int, color: Int, followSystem: Boolean) {
+    if (followSystem && Build.VERSION.SDK_INT >= 31) setColor(viewId, method, colorResource)
+    else setInt(viewId, method, color)
 }

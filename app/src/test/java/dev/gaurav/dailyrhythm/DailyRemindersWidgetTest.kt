@@ -3,6 +3,8 @@ package dev.gaurav.dailyrhythm
 import android.app.Application
 import android.appwidget.AppWidgetManager
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.provider.Settings
 import android.view.View
@@ -21,6 +23,27 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
 class DailyRemindersWidgetTest {
+    @Test fun refreshAppliesTheSelectedAppearance() {
+        val app: Application = RuntimeEnvironment.getApplication()
+        val manager = AppWidgetManager.getInstance(app)
+        val host = shadowOf(manager)
+        val id = host.createWidget(DailyRemindersWidget::class.java, R.layout.reminder_widget)
+        val storage = Preferences(app)
+
+        listOf(
+            Triple(Appearance.DARK, "#11121C", "#F4F2FF"),
+            Triple(Appearance.PURE_BLACK, "#000000", "#F4F2FF"),
+            Triple(Appearance.LIGHT, "#F7F7FC", "#202138")
+        ).forEach { (appearance, background, text) ->
+            appearance.save(storage)
+            DailyRemindersWidget().onUpdate(app, manager, intArrayOf(id))
+            val view = host.getViewFor(id)
+            val surface = view.findViewById<View>(R.id.widget_background).background as GradientDrawable
+            assertEquals(Color.parseColor(background), surface.color?.defaultColor)
+            assertEquals(Color.parseColor(text), view.findViewById<TextView>(R.id.widget_heading).currentTextColor)
+        }
+    }
+
     @Test fun refreshKeepsOneRowAndItsButtonsOpenCreateAndCompleteTheReminder() {
         val app: Application = RuntimeEnvironment.getApplication()
         val today = LocalDate.now()
