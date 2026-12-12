@@ -44,6 +44,7 @@ internal class ReminderImportSession : ViewModel() {
     var source by mutableStateOf<ReminderImport?>(null)
     var preview by mutableStateOf<ReminderImport.Preview?>(null)
     var selected by mutableStateOf(emptySet<String>())
+    var includeAlarms by mutableStateOf(false)
     var added by mutableStateOf<List<ReminderImport.Row>?>(null)
     var fileName by mutableStateOf("")
 }
@@ -138,11 +139,16 @@ internal fun ReminderImportScreen(
         message = null
         try {
             val latest = preferences.importReminders(requireNotNull(session.source),
-                Instant.parse(requireNotNull(pickedTime)), reviewed)
+                Instant.parse(requireNotNull(pickedTime)), reviewed, includeAlarms = session.includeAlarms)
             val selected = latest.rows.filter { it.item.id in session.selected }
             if (selected.associateBy { it.item.id } == reviewed.associateBy { it.item.id }) {
                 session.added = selected
                 session.preview = latest
+                if (session.includeAlarms && selected.any { it.alarm != null }) {
+                    runCatching { LiveReminders(context).sync() }.onFailure {
+                        message = "Reminders saved. Check alarm scheduling in Settings → Alerts & sounds."
+                    }
+                }
                 runCatching { CalendarSync.publishSoon(context) }
             } else {
                 val previouslyMoved = reviewed.filter { it.moveToTomorrow }.mapTo(hashSetOf()) { it.item.id }
@@ -190,7 +196,10 @@ internal fun ReminderImportScreen(
                 added != null -> {
                     ImportStatus("${added.size} reminder${if (added.size == 1) "" else "s"} added")
                     if (todayCount > 0) Text(if (todayCount == 1) "1 starts today." else "$todayCount start today.")
-                    if (preview != null) ImportRows(added, preview.today)
+                    if (session.includeAlarms && added.any { it.alarm != null }) {
+                        Text("Check alarm permissions in Settings → Alerts & sounds.")
+                    }
+                    if (preview != null) ImportRows(added, preview.today, session.includeAlarms)
                 }
                 preview != null -> {
                     val chosenAt = pickedAt?.atZone(pickedZone?.let(ZoneId::of) ?: ZoneId.systemDefault())
@@ -199,7 +208,17 @@ internal fun ReminderImportScreen(
                     Text(source, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (preview.rows.isEmpty()) ImportStatus("No reminders to add")
-                    ImportRows(preview.rows, preview.today, session.selected) { id, checked ->
+                    if (preview.rows.any { it.alarm != null }) {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+                            value = session.includeAlarms, role = Role.Checkbox,
+                            onValueChange = { session.includeAlarms = it }).padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Checkbox(checked = session.includeAlarms, onCheckedChange = null)
+                            Text("Include alarms with built-in sounds", style = MaterialTheme.typography.titleSmall)
+                        }
+                    }
+                    ImportRows(preview.rows, preview.today, session.includeAlarms, session.selected) { id, checked ->
                         session.selected = if (checked) session.selected + id else session.selected - id
                     }
                     if (preview.skipped.isNotEmpty()) SkippedReminders(preview.skipped)
@@ -260,7 +279,7 @@ private fun ImportStatus(text: String, error: Boolean = false) {
 
 @Composable
 private fun ImportRows(
-    rows: List<ReminderImport.Row>, today: LocalDate, selected: Set<String> = emptySet(),
+    rows: List<ReminderImport.Row>, today: LocalDate, includeAlarms: Boolean, selected: Set<String> = emptySet(),
     onSelect: ((String, Boolean) -> Unit)? = null
 ) {
     rows.groupBy { it.firstDay }.forEach { (day, group) ->
@@ -290,6 +309,11 @@ private fun ImportRows(
                         }
                         Text("${clockLabel(row.version.time)} · $detail", style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (includeAlarms && row.alarm != null) {
+                            val mode = if (row.alarm.fullScreen) "Full-screen alarm" else "Ringing alarm"
+                            Text("$mode · ${requireNotNull(BuiltInAlarm.find(row.alarm.sound)).title}",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        }
                     }
                 }
             }

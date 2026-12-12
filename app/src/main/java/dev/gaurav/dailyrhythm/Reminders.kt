@@ -63,7 +63,8 @@ class Preferences(context: Context) : AtomicKeyValue, PlanSnapshots {
 
     internal fun importReminders(
         source: ReminderImport, pickedAt: Instant, reviewed: List<ReminderImport.Row>,
-        now: () -> Instant = Instant::now, zone: () -> ZoneId = ZoneId::systemDefault
+        now: () -> Instant = Instant::now, zone: () -> ZoneId = ZoneId::systemDefault,
+        includeAlarms: Boolean = false
     ): ReminderImport.Preview {
         lateinit var latest: ReminderImport.Preview
         val expected = reviewed.associateBy { it.item.id }
@@ -71,8 +72,16 @@ class Preferences(context: Context) : AtomicKeyValue, PlanSnapshots {
             val plan = requireNotNull(data.plan)
             latest = source.preview(plan, pickedAt, now(), zone())
             val selected = latest.rows.filter { it.item.id in expected }
-            if (selected.associateBy { it.item.id } != expected) data
-            else data.copy(plan = plan.copy(items = plan.items + selected.associate { it.item.id to it.item }))
+            if (selected.associateBy { it.item.id } != expected) return@update data
+            val merged = plan.copy(items = plan.items + selected.associate { it.item.id to it.item })
+            val alarms = if (includeAlarms) selected.mapNotNull { row ->
+                row.alarm?.let { row.item.id to it }
+            }.toMap() else emptyMap()
+            if (alarms.isEmpty()) return@update data.copy(plan = merged)
+            val live = data.live ?: LiveState()
+            // Same first-alert behavior as PlannedCreation. Respect an explicit pause.
+            data.copy(plan = merged, live = live.copy(configs = live.configs + alarms),
+                values = mapOf(RhythmStore.REMINDERS_KEY to "true") + data.values)
         }
         return latest
     }

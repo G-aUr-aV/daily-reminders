@@ -77,7 +77,8 @@ internal object LocalBackup {
 
     class Staged internal constructor(private val directory: File, private val values: Map<String, String>,
                                      private val names: Map<String, String>, val summary: Summary,
-                                     private val plan: FlexState) : Closeable {
+                                     private val plan: FlexState,
+                                     private val configs: Map<String, GentleConfig>) : Closeable {
         fun remindersForImport(): ReminderImport {
             val legacy = RhythmStore(MapStorage(values.toMutableMap()))
             val completed = values.keys.asSequence().filter { it.startsWith("entry.") }.mapNotNull { key ->
@@ -89,7 +90,7 @@ internal object LocalBackup {
                         legacy.entry(date, id).outcome in setOf(Outcome.DONE, Outcome.LATE)
                 }
             }.toSet()
-            return ReminderImport(plan, completed)
+            return ReminderImport(plan, completed, configs)
         }
 
         /** Publish new files before their references. Old files are kept until the state commit. */
@@ -189,7 +190,7 @@ internal object LocalBackup {
                     require(live.configs.values.all { !it.sound.startsWith("private:") || it.sound.removePrefix("private:") in names }) {
                         "Backup is missing a referenced sound."
                     }
-                    return Staged(directory, values, names, summarize(plan, values, names.size), plan)
+                    return Staged(directory, values, names, summarize(plan, values, names.size), plan, live.configs)
                 }
             }
         } catch (error: Exception) {

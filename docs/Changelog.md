@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.2
+
+- Eight new built-in sounds are available under **System tones**. Choose Daybreak, First steps, Toast, Departure, Platform bell, Clock out, Starting line or Moonlight.
+- When importing reminders, choose **Include alarms with built-in sounds** to preview and keep ringing alarms, including full-screen alarms.
+
 ## 1.5.1
 
 - Today, Reminders, and History share the full bottom bar whenever the add button is hidden.

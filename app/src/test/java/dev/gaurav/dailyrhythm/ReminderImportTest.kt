@@ -95,6 +95,30 @@ class ReminderImportTest {
         }
     }
 
+    @Test fun importsOnlySelectedBuiltInAlarmsOnRequestAndRespectsPausedAlerts() {
+        val prefs = Preferences(app)
+        val alarm = GentleConfig(true, precise = true, ringing = true, sound = BuiltInAlarm.DAYBREAK.key)
+        val wake = item("Wake", LocalTime.of(7, 0))
+        val skip = item("Skip", LocalTime.of(8, 0))
+        val phone = item("Phone", LocalTime.of(9, 0))
+        val source = ReminderImport(empty.copy(items = listOf(wake, skip, phone).associateBy { it.id }),
+            emptySet(), mapOf(wake.id to alarm, skip.id to alarm, phone.id to alarm.copy(sound = "tone:local")))
+        val rows = source.preview(empty, picked, picked, zone).rows.filter { it.item.id != skip.id }
+        assertNull(rows.single { it.item.id == phone.id }.alarm)
+        prefs.saveLive(LiveState(), plan = empty)
+        prefs.importReminders(source, picked, rows, { picked }, { zone })
+        assertEquals(LiveState(), prefs.liveSnapshot())
+        assertNull(prefs.get(RhythmStore.REMINDERS_KEY))
+
+        for (pause in listOf(null, "false")) {
+            prefs.saveLive(LiveState(), mapOf(RhythmStore.REMINDERS_KEY to pause), empty)
+            prefs.importReminders(source, picked, rows, { picked }, { zone }, includeAlarms = true)
+            assertEquals(mapOf(wake.id to alarm), prefs.liveSnapshot()?.configs)
+            assertEquals(setOf(wake.id, phone.id), prefs.planSnapshot()?.items?.keys)
+            assertEquals(pause == null, RhythmStore(prefs).remindersEnabled)
+        }
+    }
+
     @Test fun requiresAnotherConfirmationWhenTimePassesOrAnIdentityIsAddedDuringReview() {
         val prefs = Preferences(app)
         val evening = item("Water the plants", LocalTime.of(18, 0))
