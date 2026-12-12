@@ -121,7 +121,8 @@ class ReminderImportVisualTest {
     private fun enterLibrary() = compose.onNode(hasText("Reminders") and hasClickAction()).performClick()
 
     private fun review(backup: File) {
-        awaitText("Import reminders").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Schedule options").performScrollTo().performClick()
+        awaitText("Import reminders").performClick()
         compose.runOnIdle {
             val activity = Shadows.shadowOf(compose.activity)
             val intent = requireNotNull(activity.nextStartedActivityForResult).intent

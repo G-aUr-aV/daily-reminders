@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
@@ -291,11 +292,12 @@ class ReminderImportFlowTest {
         }
 
         fun assertLibrary(query: String) {
-            await(hasText("Import reminders") and hasClickAction())
+            await(hasContentDescription("Schedule options") and hasClickAction())
             await(hasSetTextAction() and editableText(query))
         }
 
         fun openPicker() {
+            click(await(hasContentDescription("Schedule options") and hasClickAction()))
             show(await(hasText("Import reminders") and hasClickAction()))
                 .performSemanticsAction(SemanticsActions.OnClick)
             awaitPicker()

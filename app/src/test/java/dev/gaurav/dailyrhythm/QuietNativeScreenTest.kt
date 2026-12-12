@@ -6,8 +6,9 @@ import android.content.Intent
 import android.content.pm.ProviderInfo
 import android.net.Uri
 import androidx.compose.ui.test.*
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -464,9 +465,30 @@ class QuietNativeScreenTest {
         compose.onNodeWithContentDescription("Mark Take a walk done").assertIsDisplayed()
         compose.onNodeWithContentDescription("Mark Take a walk done").performClick()
         tab("History")
+        compose.onNodeWithText("Activity").assertIsSelected()
+        compose.onNodeWithText("Take a walk").assertIsDisplayed()
+        compose.onNodeWithText("1 of 1 completed").assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(4_500)
+        shot("history-activity-light")
+
+        val selection = compose.onNodeWithTag("history-tab-selection")
+        val activityPosition = selection.fetchSemanticsNode().boundsInRoot.left
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onNodeWithText("Week").performSemanticsAction(SemanticsActions.OnClick)
+            compose.mainClock.advanceTimeBy(112)
+            val duringSlide = selection.fetchSemanticsNode().boundsInRoot.left
+            assertTrue(duringSlide > activityPosition)
+            shot("history-tab-in-flight-light")
+            compose.mainClock.advanceTimeBy(380)
+            assertTrue(selection.fetchSemanticsNode().boundsInRoot.left > duringSlide)
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        compose.onNodeWithText("Week").assertIsSelected()
         compose.onNodeWithText("1 of 1 completed").assertIsDisplayed()
         shot("history-week-light")
-        compose.onNodeWithText("This week").performClick()
+        compose.onNodeWithText("View week details").performClick()
         compose.onNodeWithText("1 of 1 completed").assertIsDisplayed()
         shot("060-seven-day-history")
         val weekday = LocalDate.now().dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())
@@ -481,7 +503,18 @@ class QuietNativeScreenTest {
         compose.onNodeWithText("Export history").assertIsDisplayed()
         compose.onNodeWithText("Choose location").assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
-        compose.onNodeWithText("This week").assertIsDisplayed()
+        compose.onNodeWithText("Week").assertIsSelected()
+
+        compose.onNodeWithText("Activity").performClick().assertIsSelected()
+        compose.onNodeWithText("Search").performClick()
+        compose.onNodeWithText("Search history").performTextReplacement("walk")
+        compose.onNodeWithText("Take a walk").performClick()
+        compose.onNodeWithText("Back to history").performClick()
+        compose.onNodeWithText("Journal").performClick().assertIsSelected()
+        compose.onNodeWithText("Search journal").assertIsDisplayed()
+        compose.onNodeWithText("Activity").performClick().assertIsSelected()
+        compose.onNodeWithText("Search history").assertTextContains("walk")
+        compose.onNodeWithText("Take a walk").assertIsDisplayed()
     }
     @Test fun reminderSheetExpandsAndEditingCanDeleteWithoutLosingHistory() {
         RuntimeEnvironment.setQualifiers("w411dp-h891dp-night-mdpi")
@@ -614,44 +647,35 @@ class QuietNativeScreenTest {
             assertEquals(30, planner.state.items.values.single().versions.last().durationMinutes)
         }
     }
-    @Test fun boardOrderSurvivesReopenAndSwipeKeepsDeleteReversible() {
+    @Test fun todayUsesTimeOrderAndLibraryKeepsItsOwnOrderAcrossReopen() {
         compose.runOnIdle {
             val day = LocalDate.now()
-            val planner = FlexiblePlanner(Preferences(compose.activity)) { day }
-            planner.create(PlanVersion(day, "Alpha", time = LocalTime.of(8, 0)))
-            planner.create(PlanVersion(day, "Bravo", time = LocalTime.of(9, 0)))
+            val storage = Preferences(compose.activity)
+            val planner = FlexiblePlanner(storage) { day }
+            val first = planner.create(PlanVersion(day, "Alpha", time = LocalTime.of(8, 0)))
+            val second = planner.create(PlanVersion(day, "Bravo", time = LocalTime.of(9, 0)))
+            ReminderOrder(storage).save("today/$day", listOf(second, first).map { FlexiblePlanner.identity(it, day) })
         }
         compose.activityRule.scenario.recreate()
-        compose.onNodeWithText("Order").performClick()
+        compose.onNodeWithText("Order").assertDoesNotExist()
         val alpha = compose.onNodeWithText("Alpha")
         val bravo = compose.onNodeWithText("Bravo")
         fun ordered() = bravo.fetchSemanticsNode().positionInRoot.y < alpha.fetchSemanticsNode().positionInRoot.y
         assertFalse(ordered())
-        val moveDown = alpha.fetchSemanticsNode().config[SemanticsActions.CustomActions]
-            .single { it.label == "Move down" }
-        compose.runOnIdle { assertTrue(moveDown.action()) }
-        assertTrue(ordered())
-        val moveUp = alpha.fetchSemanticsNode().config[SemanticsActions.CustomActions]
-            .single { it.label == "Move up" }
-        compose.runOnIdle { assertTrue(moveUp.action()) }
-        assertFalse(ordered())
-        alpha.performTouchInput { down(center) }
-        compose.mainClock.advanceTimeBy(700)
-        alpha.performTouchInput {
-            moveBy(androidx.compose.ui.geometry.Offset(0f, 112f))
-            advanceEventTime(48)
-            up()
-        }
-        assertTrue("Holding and dragging moves Alpha below Bravo", ordered())
-        compose.activityRule.scenario.recreate()
-        assertTrue(ordered())
+        shot("010-today-time-order")
         tab("Reminders")
         assertFalse(ordered())
+        compose.onNodeWithText("Reorder").assertDoesNotExist()
+        compose.onNodeWithText("Import reminders").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Schedule options").performClick()
+        shot("020-schedule-options")
         compose.onNodeWithText("Reorder").performClick()
         compose.onNodeWithText("Reorder reminders").assertIsDisplayed()
         compose.onNodeWithContentDescription("Move Bravo up").performClick()
         assertTrue(ordered())
         compose.onNodeWithText("Done").performClick()
+        assertTrue(ordered())
+        compose.activityRule.scenario.recreate()
         assertTrue(ordered())
         compose.onNodeWithContentDescription("Move Bravo up").assertDoesNotExist()
         val tile = compose.onNodeWithText("Bravo")
@@ -675,7 +699,6 @@ class QuietNativeScreenTest {
         tile.assertDoesNotExist()
         compose.onNodeWithContentDescription("Filter reminders").performClick()
         compose.onNodeWithText("Archived").performClick()
-        compose.onNodeWithText("Reorder").assertDoesNotExist()
         tile.assertIsDisplayed()
         tile.performClick()
         compose.onNodeWithText("Manage reminder").performClick()
@@ -685,6 +708,89 @@ class QuietNativeScreenTest {
         compose.onNodeWithText("No archived reminders").assertIsDisplayed()
         compose.onNodeWithText("Clear filter").performClick()
         tile.assertIsDisplayed()
+        compose.onNodeWithContentDescription("Filter reminders").performClick()
+        compose.onNodeWithText("Archived").performClick()
+        compose.onNodeWithContentDescription("Schedule options").performClick()
+        compose.onNodeWithText("Reorder").assertDoesNotExist()
+        compose.onNodeWithText("Import reminders").assertIsDisplayed()
+    }
+
+    @Test fun bothFilterSheetsReachEveryDayTypeAtLargeTextAndHistoryUsesTheSelection() {
+        RuntimeEnvironment.setQualifiers("w320dp-h560dp-night-mdpi")
+        RuntimeEnvironment.setFontScale(2f)
+        val day = LocalDate.now().with(TemporalAdjusters.previous(DayOfWeek.THURSDAY))
+        compose.runOnIdle {
+            val planner = FlexiblePlanner(Preferences(compose.activity)) { day }
+            for (kind in listOf(RepeatKind.HOME, RepeatKind.LEAVE, RepeatKind.WEEKEND)) {
+                val id = planner.create(PlanVersion(day, "${kind.name} fixture", rule = RepeatRule(kind)))
+                planner.report(planner.addExtra(id, day, LocalTime.of(9, 0)), Entry(Outcome.DONE, LocalTime.of(9, 0)))
+            }
+        }
+        compose.activityRule.scenario.recreate()
+        fun choice(label: String) = compose.onNode(hasText(label) and
+            SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Selected))
+        fun checkChoices() {
+            for (filter in ReminderFilter.entries) choice(filter.label).performScrollTo().assertIsDisplayed()
+        }
+        tab("Reminders")
+        shot("020-schedules-320-font200")
+        compose.onNodeWithContentDescription("Filter reminders").performClick()
+        checkChoices()
+        shot("020-schedule-day-types-320-font200")
+        choice("Work from home").performScrollTo().performClick()
+        compose.onNodeWithText("HOME fixture").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("LEAVE fixture").assertDoesNotExist()
+
+        tab("History")
+        compose.onNodeWithText("Filters").performClick()
+        compose.onNodeWithText("Filter by type").performClick()
+        checkChoices()
+        choice("Weekend").performClick()
+        compose.onNodeWithText("WEEKEND fixture").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("HOME fixture").assertDoesNotExist()
+        compose.onNodeWithText("Week").performClick().assertIsSelected()
+        shot("history-week-320-font200-dark")
+        for (label in listOf("Activity", "Week", "Journal")) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(label, useUnmergedTree = true).assertIsDisplayed()
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            assertEquals("$label stays on one line at 200% text", 1, layout.lineCount)
+            assertEquals("$label is complete at 200% text", label.length, layout.getLineEnd(0, visibleEnd = true))
+        }
+        compose.onNodeWithText("Weekend", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("View week details", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+    }
+
+    @Suppress("DEPRECATION")
+    @Test fun notificationSettingsIsAnAlertsAndSoundsRow() {
+        compose.onNodeWithContentDescription("Settings").performClick()
+        compose.onNodeWithText("Notifications").assertDoesNotExist()
+        shot("040-settings-categories")
+        compose.onNodeWithText("Alerts & sounds").performClick()
+        compose.onNodeWithText("Notifications").performScrollTo().assertIsDisplayed()
+        shot("041-settings-alerts")
+        compose.runOnIdle {
+            val handler = android.content.pm.ResolveInfo().apply {
+                activityInfo = android.content.pm.ActivityInfo().apply {
+                    name = "fixture.android.NotificationSettings"
+                    packageName = "fixture.android"
+                    exported = true
+                    applicationInfo = android.content.pm.ApplicationInfo().apply {
+                        packageName = "fixture.android"
+                        flags = android.content.pm.ApplicationInfo.FLAG_SYSTEM
+                    }
+                }
+            }
+            Shadows.shadowOf(compose.activity.packageManager).addResolveInfoForIntent(
+                Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS), handler)
+        }
+        compose.onNodeWithText("Notifications").performClick()
+        compose.runOnIdle {
+            val intent = requireNotNull(Shadows.shadowOf(compose.activity).nextStartedActivity)
+            assertEquals(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS, intent.action)
+            assertEquals(compose.activity.packageName, intent.getStringExtra(android.provider.Settings.EXTRA_APP_PACKAGE))
+        }
     }
 
     @Test fun clonesAnEditableReminderFromTheDayTypeFilteredLibrary() {

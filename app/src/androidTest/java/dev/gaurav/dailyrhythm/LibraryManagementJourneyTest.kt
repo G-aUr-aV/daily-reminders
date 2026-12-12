@@ -96,6 +96,7 @@ class LibraryManagementJourneyTest {
                     try {
                         step = "enter Reorder and move the second schedule up"
                         label("Reminders")
+                        description("Schedule options")
                         label("Reorder")
                         show(await(hasText("Reorder reminders")))
                         description("Move $second up")
@@ -132,7 +133,9 @@ class LibraryManagementJourneyTest {
                         await(hasText("Filter reminders"))
                         label("Archived")
                         show(await(hasText(second)))
+                        description("Schedule options")
                         onNode(hasText("Reorder")).assertDoesNotExist()
+                        device.pressBack()
                         capture("02-archived")
                         label(second)
                         label("Manage reminder")

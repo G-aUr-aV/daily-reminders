@@ -47,17 +47,15 @@ internal fun shortDate(date: LocalDate) = date.format(DateTimeFormatter.ofPatter
 internal fun TodayAgenda(
     rows: List<PlannedOccurrence>, today: LocalDate, zone: ZoneId, live: LiveState,
     onOpen: (String) -> Unit, onDone: (String) -> Unit, onUndo: (String) -> Unit, onSnooze: (LiveAlert) -> Unit,
-    onReorder: (() -> Unit)? = null, added: String? = null, draftTime: LocalTime? = null,
+    added: String? = null, draftTime: LocalTime? = null,
     draft: (@Composable () -> Unit)? = null, journalIds: Set<String> = emptySet()
 ) {
     val (timed, anytime) = rows.partition { it.time != null }
     val colors = MaterialTheme.colorScheme
     if (draftTime == null) draft?.invoke()
     if (rows.isNotEmpty()) {
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Day schedule", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-            if (onReorder != null) TextButton(onClick = onReorder) { Text("Order") }
-        }
+        Text("Day schedule", Modifier.padding(top = 16.dp, bottom = 8.dp).semantics { heading() },
+            style = MaterialTheme.typography.titleLarge)
     }
     val draftIndex = draftTime?.let { time -> timed.indexOfFirst { requireNotNull(it.time) > time } }
         ?.takeIf { it >= 0 } ?: timed.size
