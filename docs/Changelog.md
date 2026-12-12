@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0
+
+- History has separate Activity, Week, and Journal tabs. Search and filters open on demand, and Week shows animated completion bars with a link to daily records.
+- Import and library reordering are in the **Reminders → Schedule options (⋮)** menu. Today lists reminders in time order.
+- All supported day-type filters are available in Reminders and History. Android notification settings are under **Settings → Alerts & sounds**.
+
 ## 1.3.0
 
 - Clone active or archived schedules into editable reminders with fresh activity and Journal history.

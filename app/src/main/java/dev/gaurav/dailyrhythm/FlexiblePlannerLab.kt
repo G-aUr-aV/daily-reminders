@@ -34,6 +34,9 @@ import androidx.compose.ui.semantics.*
 import java.time.format.TextStyle
 import java.util.Locale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
@@ -52,7 +55,7 @@ import androidx.navigation.toRoute
 import kotlinx.coroutines.delay
 
 /** Routes and shared state for the main reminder activity. */
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DailyRhythmApp(openOccurrence: String? = null,
                             openCreator: Intent? = null, notificationRequest: Intent? = null, onIntentOpened: () -> Unit = {},
@@ -145,11 +148,13 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
     var chooseReminderFilter by rememberSaveable { mutableStateOf(false) }
     var reorderLibrary by rememberSaveable { mutableStateOf(false) }
     var historyQuery by rememberSaveable { mutableStateOf("") }
-    var journalMode by rememberSaveable { mutableStateOf(false) }
+    var historySearchOpen by rememberSaveable { mutableStateOf(false) }
+    var historyPane by rememberSaveable { mutableStateOf(HistoryPane.ACTIVITY) }
+    val journalMode = historyPane == HistoryPane.JOURNAL
     val historyState = rememberSaveableStateHolder()
     var historyFilter by rememberSaveable { mutableStateOf(ReminderFilter.ALL) }
-    var reorderToday by rememberSaveable(date) { mutableStateOf(false) }
     var historyReminder by rememberSaveable { mutableStateOf<String?>(null) }
+    var chooseHistoryFilters by rememberSaveable { mutableStateOf(false) }
     var chooseHistoryReminder by rememberSaveable { mutableStateOf(false) }
     var chooseHistoryType by rememberSaveable { mutableStateOf(false) }
     var confirmHistoryExport by rememberSaveable { mutableStateOf(false) }
@@ -314,6 +319,8 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
         } else emptyList()
     }
     val historyItemLabel = historyCandidates.firstOrNull { it.first == historyReminder }?.second?.title ?: "All reminders"
+    val historyFilterLabel = historyFilter.takeUnless { it == ReminderFilter.ALL }?.label
+    val weekScope = listOfNotNull(historyItemLabel, historyFilterLabel).joinToString(" · ")
     val matchesHistory: (String) -> Boolean = { id ->
         historyMatches(planner, live, localToday, id, historyReminder, historyFilter)
     }
@@ -426,7 +433,6 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                 clearInline()
                 inlineDay = date.toString()
                 addedItem = null
-                reorderToday = false
             } else nav.editReminder(null, if (tab == 0) date.coerceAtLeast(localToday) else localToday)
         }
         val inlineDraft: (@Composable () -> Unit)? = if (inlineCreate) ({
@@ -468,7 +474,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                 }
                 val counts = habitWeek(weekRows.filter { it.date == selected }, now, localZone)
                 QuietRoute(shortDate(selected), ::backFromHistoryWeek, activeSession, { alarmOpen = true },
-                    largeHeader = true, supporting = "This week · $historyItemLabel", footer = {
+                    largeHeader = true, supporting = "This week · $weekScope", footer = {
                         Button(onClick = ::backFromHistoryWeek, modifier = Modifier.fillMaxWidth()) { Text("Back to week") }
                     }) {
                     Text("Day total", style = MaterialTheme.typography.titleMedium)
@@ -477,7 +483,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                         openHistoryRecord(it, selected)
                     }
                 }
-            } else HistoryWeekDetail(summaryEnd, weekRows, historyItemLabel, selected, now, localZone, activeSession,
+            } else HistoryWeekDetail(summaryEnd, weekRows, weekScope, selected, now, localZone, activeSession,
                 { alarmOpen = true }, { weekSelection = it.toString() }, { showWeekRecords = true }, ::closeWeek)
         } else if (activeDashboard && inlineCreate && inlinePicker) {
             val localNow = now.atZone(localZone).toLocalTime().withSecond(0).withNano(0)
@@ -535,21 +541,90 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                 Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     if (activeSession) AlertAccess { alarmOpen = true }
-                    if (tab == 2 && journalMode) {
-                        val records = remember(revision) { journalRecords(planner) }
-                        historyState.SaveableStateProvider("journal") {
-                            JournalHistory(records, localToday, onActivity = { journalMode = false },
-                                onSettings = { nav.navigate(SettingsRoute) },
-                                onToday = { dateString = null; nav.showTab(0) },
-                                onOpen = { openHistoryRecord(it.id, it.date) })
+                    if (tab == 2) {
+                        val keyboard = LocalSoftwareKeyboardController.current
+                        val focus = LocalFocusManager.current
+                        val chooseDate = {
+                            keyboard?.hide()
+                            pickDay(selectedHistory, isSelectable = { it <= localToday },
+                                unavailableMessage = "Choose today or an earlier date.", onPick = setDate)
+                        }
+                        val railGutter = if (LocalDensity.current.fontScale >= 1.5f) 16.dp else 24.dp
+                        Column(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
+                            Box(Modifier.padding(horizontal = 24.dp)) {
+                                AgendaMasthead(2, selectedHistory, localToday, onDate = chooseDate,
+                                    onSettings = { nav.navigate(SettingsRoute) },
+                                    onExport = if (!journalMode && latestActivityDay != null) ({ confirmHistoryExport = true }) else null)
+                            }
+                            Box(Modifier.padding(horizontal = railGutter)) {
+                                HistoryTabs(historyPane) { next ->
+                                    if (next != historyPane) {
+                                        keyboard?.hide()
+                                        focus.clearFocus()
+                                        historyPane = next
+                                    }
+                                }
+                            }
+                            HistoryPaneTransition(historyPane, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp)) { pane ->
+                                historyState.SaveableStateProvider(pane.name) {
+                                    when (pane) {
+                                        HistoryPane.ACTIVITY -> {
+                                            Column(Modifier.fillMaxSize().verticalScroll(historyScroll)
+                                                .padding(top = 8.dp, bottom = 20.dp)) {
+                                                HistoryActivityControls(selectedHistory, chooseDate,
+                                                    weekScope.takeIf { historyReminder != null || historyFilterLabel != null },
+                                                    onFilters = { chooseHistoryFilters = true },
+                                                    query = historyQuery, onQueryChange = { historyQuery = it },
+                                                    searchOpen = historySearchOpen, onSearchOpenChange = { historySearchOpen = it })
+                                                if (historyQuery.isNotBlank()) {
+                                                    val matches = remember(revision, historyQuery, historyFilter, historyReminder, localToday, localZone) {
+                                                        searchHistory(planner, live, preferences.legacyReportDates(), historyQuery,
+                                                            historyFilter, localZone, historyReminder)
+                                                    }
+                                                    if (matches.isEmpty()) EmptyLabel("No matching history", "Try another search or filter.")
+                                                    matches.forEach { match ->
+                                                        AgendaRow(match.title, match.label, shortDate(match.date)) {
+                                                            keyboard?.hide()
+                                                            focus.clearFocus()
+                                                            historyDate = match.date.toString()
+                                                            openHistoryRecord(match.id, match.date)
+                                                        }
+                                                    }
+                                                } else {
+                                                    HistoryRecords(planner, selectedHistory, localToday, localZone, historyRows, activity,
+                                                        matchesHistory) {
+                                                        keyboard?.hide()
+                                                        focus.clearFocus()
+                                                        historyDate = selectedHistory.toString()
+                                                        openHistoryRecord(it, selectedHistory)
+                                                    }
+                                                    if (selectedHistory != localToday) {
+                                                        TextButton(onClick = { setDate(localToday) }) { Text("Back to today") }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        HistoryPane.WEEK -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                                            .padding(top = 8.dp, bottom = 20.dp)) {
+                                            HistoryDateButton(selectedHistory, chooseDate)
+                                            HistoryWeekPreview(selectedHistory, weekRows, weekScope) {
+                                                historyDate = selectedHistory.toString()
+                                                weekEnd = selectedHistory.toString()
+                                                weekSelection = selectedHistory.toString()
+                                            }
+                                        }
+                                        HistoryPane.JOURNAL -> {
+                                            val records = remember(revision) { journalRecords(planner) }
+                                            JournalHistory(records, localToday, onToday = { dateString = null; nav.showTab(0) },
+                                                onOpen = { openHistoryRecord(it.id, it.date) })
+                                        }
+                                    }
+                                }
+                            }
                         }
                         return@Column
                     }
-                    val scroll = when (tab) {
-                        0 -> todayScroll
-                        1 -> if (reorderLibrary) libraryReorderScroll else planScroll
-                        else -> historyScroll
-                    }
+                    val scroll = if (tab == 0) todayScroll else if (reorderLibrary) libraryReorderScroll else planScroll
                     Column(Modifier.widthIn(max = 680.dp).fillMaxSize().onGloballyPositioned {
                         if (activeDashboard) boardViewport = it.boundsInRoot()
                     }
@@ -567,12 +642,13 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                                 modifier = Modifier.padding(bottom = 12.dp))
                         } else AgendaMasthead(tab, shown, localToday, onDate = { pickDay(shown, onPick = setDate) },
                             onSettings = { nav.navigate(SettingsRoute) },
-                            onExport = if (tab == 2 && latestActivityDay != null) {
-                                { confirmHistoryExport = true }
-                            } else null,
+                            onExport = null,
                             onReorder = if (canReorderLibrary) ({
                                 reorderLibrary = true
                                 scope.launch { libraryReorderScroll.scrollTo(0) }
+                            }) else null,
+                            onImport = if (tab == 1) ({
+                                nav.navigate(ReminderImportRoute) { launchSingleTop = true }
                             }) else null,
                             dayType = if (tab == 0) ({
                                 val type = planner.dayType(shown)
@@ -603,28 +679,15 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                             0 -> {
                                 DayOverview(agenda, past = date < localToday)
                                 Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-                                    val board = "today/$date"
-                                    val byId = agenda.associateBy { it.id }
-                                    val ordered = orderTiles(agenda.map { it.id }, boardOrder.read(board)).map(byId::getValue)
-                                    if (reorderToday) {
-                                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                                            TextButton(onClick = { reorderToday = false }) { Text("Finish reordering") }
-                                        }
-                                        val tiles = ordered.map { row -> ReminderTile(row.id, row.title, clockLabel(row.time), null, null, null,
-                                            onOpen = { detail = row.id }) }
-                                        ReminderBoard(tiles, board, boardOrder, scroll, boardViewport) { notice = "Couldn’t save this order." }
-                                    } else {
-                                        TodayAgenda(ordered, localToday, localZone, live,
-                                            onOpen = { detail = it }, onDone = { markDone(it) },
-                                            onUndo = { id -> mutate {
-                                                if (planner.entry(id).outcome in setOf(Outcome.DONE, Outcome.LATE)) planner.report(id, Entry())
-                                            } },
-                                            onSnooze = { snoozeAlert = it },
-                                            onReorder = if (agenda.size > 1 && !inlineCreate) ({ reorderToday = true }) else null,
-                                            added = addedItem.takeIf { addedDay == date.toString() },
-                                            draftTime = selectedTime.takeIf { inlineCreate }, draft = inlineDraft,
-                                            journalIds = planner.state.journalEntries.keys)
-                                    }
+                                    TodayAgenda(agenda, localToday, localZone, live,
+                                        onOpen = { detail = it }, onDone = { markDone(it) },
+                                        onUndo = { id -> mutate {
+                                            if (planner.entry(id).outcome in setOf(Outcome.DONE, Outcome.LATE)) planner.report(id, Entry())
+                                        } },
+                                        onSnooze = { snoozeAlert = it },
+                                        added = addedItem.takeIf { addedDay == date.toString() },
+                                        draftTime = selectedTime.takeIf { inlineCreate }, draft = inlineDraft,
+                                        journalIds = planner.state.journalEntries.keys)
                                     if (agenda.isEmpty() && date >= localToday && !inlineCreate) {
                                         TextButton(onClick = { showSamples = true }) { Text("Sample routines") }
                                     }
@@ -637,16 +700,12 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                                 }
                                 if (!reorderLibrary) {
                                     ReminderSearch(reminderQuery, { reminderQuery = it }, "Search reminders")
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        TextButton(onClick = { chooseReminderFilter = true },
-                                            contentPadding = PaddingValues(horizontal = 4.dp),
-                                            modifier = Modifier.semantics { contentDescription = "Filter reminders" }) {
-                                            Text(if (reminderFilter == ReminderFilter.ALL) "All schedules" else reminderFilter.label)
-                                            Spacer(Modifier.width(4.dp))
-                                            ReminderIcon(ReminderGlyph.EXPAND, Modifier.size(18.dp))
-                                        }
-                                        OutlinedButton(onClick = { nav.navigate(ReminderImportRoute) { launchSingleTop = true } },
-                                            modifier = Modifier.heightIn(min = 48.dp)) { Text("Import reminders") }
+                                    TextButton(onClick = { chooseReminderFilter = true },
+                                        contentPadding = PaddingValues(horizontal = 4.dp),
+                                        modifier = Modifier.semantics { contentDescription = "Filter reminders" }) {
+                                        Text(if (reminderFilter == ReminderFilter.ALL) "All schedules" else reminderFilter.label)
+                                        Spacer(Modifier.width(4.dp))
+                                        ReminderIcon(ReminderGlyph.EXPAND, Modifier.size(18.dp))
                                     }
                                     HorizontalDivider()
                                     if (matches.isEmpty()) {
@@ -695,51 +754,6 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                                     }
                                 }
                             }
-                            else -> {
-                                HistoryMode(journal = false) { if (it) journalMode = true }
-                                if (historyQuery.isBlank()) HistoryWeekPreview(selectedHistory, weekRows, historyItemLabel) {
-                                    historyDate = selectedHistory.toString()
-                                    weekEnd = selectedHistory.toString()
-                                    weekSelection = selectedHistory.toString()
-                                }
-                                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                    .clickable(role = Role.Button, onClickLabel = "Filter by reminder") { chooseHistoryReminder = true },
-                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                                        Text("Reminder", style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text(historyItemLabel, style = MaterialTheme.typography.titleSmall)
-                                    }
-                                    ReminderIcon(ReminderGlyph.EXPAND, Modifier.size(18.dp))
-                                }
-                                ReminderSearch(historyQuery, { historyQuery = it }, "Search history")
-                                TextButton(onClick = { chooseHistoryType = true }) {
-                                    Text(if (historyFilter == ReminderFilter.ALL) "Filter by type" else historyFilter.label)
-                                }
-                                if (historyQuery.isNotBlank()) {
-                                    val matches = remember(revision, historyQuery, historyFilter, historyReminder, localToday, localZone) {
-                                        searchHistory(planner, live, preferences.legacyReportDates(), historyQuery, historyFilter,
-                                            localZone, historyReminder)
-                                    }
-                                    if (matches.isEmpty()) EmptyLabel("No matching history", "Try another search or filter.")
-                                    matches.forEach { match ->
-                                        AgendaRow(match.title, match.label, shortDate(match.date)) {
-                                            historyDate = match.date.toString()
-                                            openHistoryRecord(match.id, match.date)
-                                        }
-                                    }
-                                } else {
-                                    Text(dayLabel(selectedHistory), Modifier.padding(top = 6.dp).semantics { heading() },
-                                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp, lineHeight = 27.sp))
-                                    HistoryRecords(planner, selectedHistory, localToday, localZone, historyRows, activity, matchesHistory) {
-                                        historyDate = selectedHistory.toString()
-                                        openHistoryRecord(it, selectedHistory)
-                                    }
-                                    if (selectedHistory != localToday) {
-                                        TextButton(onClick = { setDate(localToday) }) { Text("Back to today") }
-                                    }
-                                }
-                            }
                         }
                         Spacer(Modifier.height(20.dp))
                     }
@@ -749,10 +763,31 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
     }
     if (tab == 1 && chooseReminderFilter) {
         ChoiceSheet("Filter reminders", reminderFilter, ReminderFilter.entries.map { ReminderChoice(it, it.label) },
-            onDismiss = { chooseReminderFilter = false }, onPick = {
+            groupBreak = ReminderFilter.OFFICE.ordinal, onDismiss = { chooseReminderFilter = false }, onPick = {
                 reminderFilter = it
                 chooseReminderFilter = false
             })
+    }
+    if (tab == 2 && chooseHistoryFilters) {
+        ReminderDialog("Filters", onDismiss = { chooseHistoryFilters = false }, footer = {
+            if (historyReminder != null || historyFilter != ReminderFilter.ALL) {
+                TextButton(onClick = {
+                    historyReminder = null
+                    historyFilter = ReminderFilter.ALL
+                    chooseHistoryFilters = false
+                }) { Text("Clear filters") }
+            }
+            TextButton(onClick = { chooseHistoryFilters = false }) { Text("Done") }
+        }) {
+            SettingsRow("Filter by reminder", historyItemLabel) {
+                chooseHistoryFilters = false
+                chooseHistoryReminder = true
+            }
+            SettingsRow("Filter by type", historyFilter.label) {
+                chooseHistoryFilters = false
+                chooseHistoryType = true
+            }
+        }
     }
     if (tab == 2 && chooseHistoryReminder) {
         val historyChoices = historyCandidates.map { (id, version) ->
@@ -770,8 +805,8 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
     }
     if (tab == 2 && chooseHistoryType) {
         ChoiceSheet("Filter by type", historyFilter,
-            ReminderFilter.entries.filterNot { it.libraryOnly }.map { ReminderChoice(it, it.label) },
-            onDismiss = { chooseHistoryType = false }, onPick = {
+            ReminderFilter.entries.map { ReminderChoice(it, it.label) },
+            groupBreak = ReminderFilter.OFFICE.ordinal, onDismiss = { chooseHistoryType = false }, onPick = {
                 historyFilter = it
                 chooseHistoryType = false
             })
@@ -1042,7 +1077,6 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                 }
                 SettingsRow("Data & backup", "On this device") { nav.navigate(SettingsCategoryRoute(SettingsCategory.BACKUP)) }
             }
-            TextButton(onClick = { openSystem(context, notificationSettingsIntent(context, null)) }) { Text("Notifications") }
         }
     }
     val settingsCategoryScreen: @Composable (SettingsCategory) -> Unit = { category ->
@@ -1077,8 +1111,11 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                         SettingsSwitch("Show alarm names on lock screen", "Notes and checklist steps stay private.", showTitles) { enabled ->
                             AlarmTitlePrivacy.setShowOnLockScreen(preferences, enabled)
                         }
+                        SettingsRow("Notifications", if (notificationsAllowed) "Allowed in Android" else "Permission needed") {
+                            openSystem(context, notificationSettingsIntent(context, null))
+                        }
                         SettingsRow("Android alarm permissions",
-                            if (!notificationsAllowed || !exactAllowed || Build.VERSION.SDK_INT >= 34 && !manager.canUseFullScreenIntent())
+                            if (!exactAllowed || Build.VERSION.SDK_INT >= 34 && !manager.canUseFullScreenIntent())
                                 "Setup needed" else "Allowed") { showDelivery = true }
                         SettingsRow("Alarm diagnostics", "Setup and delivery history") { showDiagnostics = true }
                     }
@@ -1099,9 +1136,6 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                     }) {
                         if (Build.VERSION.SDK_INT >= 31) {
                             SettingsRow("Exact alarms", if (exactAllowed) "Allowed" else "Permission needed") { openAlarmAccess(context) }
-                        }
-                        SettingsRow("Notifications", if (notificationsAllowed) "Allowed" else "Permission needed") {
-                            openSystem(context, notificationSettingsIntent(context, null))
                         }
                         if (Build.VERSION.SDK_INT >= 34) {
                             SettingsRow("Lock-screen alarms", if (manager.canUseFullScreenIntent()) "Allowed" else "Permission needed") {

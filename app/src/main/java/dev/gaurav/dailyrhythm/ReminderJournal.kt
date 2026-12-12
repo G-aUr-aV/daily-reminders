@@ -45,22 +45,10 @@ internal fun searchJournal(records: List<JournalRecord>, query: String, reminder
 private fun journalDate(date: LocalDate, today: LocalDate): String =
     if (date.year == today.year) shortDate(date) else date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun HistoryMode(journal: Boolean, onSelect: (Boolean) -> Unit) {
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-        SegmentedButton(selected = !journal, onClick = { onSelect(false) },
-            shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("Activity") }
-        SegmentedButton(selected = journal, onClick = { onSelect(true) },
-            shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("Journal") }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun JournalHistory(
-    records: List<JournalRecord>, today: LocalDate, onActivity: () -> Unit, onSettings: () -> Unit,
-    onToday: () -> Unit, onOpen: (JournalRecord) -> Unit
+    records: List<JournalRecord>, today: LocalDate, onToday: () -> Unit, onOpen: (JournalRecord) -> Unit
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var reminderId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -83,10 +71,8 @@ internal fun JournalHistory(
     }
 
     LazyColumn(Modifier.widthIn(max = 680.dp).fillMaxSize(), state = listState,
-        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 20.dp)) {
+        contentPadding = PaddingValues(top = 12.dp, bottom = 20.dp)) {
         item {
-            AgendaMasthead(2, date ?: today, today, onDate = ::chooseDate, onSettings = onSettings, onExport = null)
-            HistoryMode(journal = true) { if (!it) onActivity() }
             ReminderSearch(query, { query = it }, "Search journal")
             FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {

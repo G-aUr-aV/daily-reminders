@@ -72,33 +72,30 @@ internal fun AgendaDock(tab: Int, onCreate: (() -> Unit)?, onSelect: (Int) -> Un
 @Composable
 internal fun AgendaMasthead(tab: Int, date: LocalDate, today: LocalDate, onDate: () -> Unit,
                            onSettings: () -> Unit, onExport: (() -> Unit)?, onReorder: (() -> Unit)? = null,
+                           onImport: (() -> Unit)? = null,
                            dayType: (@Composable () -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
     val skyButtonColors = ButtonDefaults.textButtonColors(contentColor = colors.onBackground)
     if (tab != 0) {
         val stackActions = LocalDensity.current.fontScale >= 1.35f
-        val action = onReorder ?: onExport
-        val label = if (tab == 1) "Reorder" else "Export"
+        val stackScheduleHeader = stackActions && onImport != null
+        val title: @Composable (Modifier) -> Unit = { modifier ->
+            Text(if (tab == 1) "Schedules" else "History", modifier.semantics { heading() },
+                style = if (stackActions) MaterialTheme.typography.headlineMedium
+                else MaterialTheme.typography.headlineLarge.copy(fontSize = 39.sp, lineHeight = 46.sp),
+                color = colors.onBackground)
+        }
         Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (tab == 1) "Schedules" else "History", Modifier.weight(1f).semantics { heading() },
-                    style = if (stackActions) MaterialTheme.typography.headlineMedium
-                    else MaterialTheme.typography.headlineLarge.copy(fontSize = 39.sp, lineHeight = 46.sp),
-                    color = colors.onBackground)
-                if (!stackActions && action != null) TextButton(onClick = action) { Text(label) }
+            if (stackScheduleHeader) title(Modifier.fillMaxWidth())
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                if (!stackScheduleHeader) title(Modifier.weight(1f))
+                if (!stackActions && onExport != null) TextButton(onClick = onExport) { Text("Export") }
                 IconButton(onClick = onSettings, modifier = Modifier.semantics { contentDescription = "Settings" }) {
                     ReminderIcon(ReminderGlyph.SETTINGS, Modifier.size(20.dp))
                 }
+                if (onImport != null) ScheduleActions(onImport, onReorder)
             }
-            if (stackActions && action != null) TextButton(onClick = action) { Text(label) }
-            if (tab == 2) {
-                TextButton(onClick = onDate, contentPadding = PaddingValues(horizontal = 2.dp),
-                    modifier = Modifier.semantics { contentDescription = "Choose date · ${dayLabel(date)}" }) {
-                    Text(dayLabel(date), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge)
-                    Spacer(Modifier.width(4.dp))
-                    ReminderIcon(ReminderGlyph.EXPAND, Modifier.size(16.dp))
-                }
-            }
+            if (stackActions && onExport != null) TextButton(onClick = onExport) { Text("Export") }
         }
         return
     }
@@ -160,6 +157,28 @@ internal fun AgendaMasthead(tab: Int, date: LocalDate, today: LocalDate, onDate:
                     if (onExport != null) TextButton(onClick = onExport, colors = skyButtonColors) { Text("Export") }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ScheduleActions(onImport: () -> Unit, onReorder: (() -> Unit)?) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }, modifier = Modifier.semantics {
+            contentDescription = "Schedule options"
+        }) {
+            ReminderIcon(ReminderGlyph.MORE, Modifier.size(20.dp))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(text = { Text("Import reminders") }, onClick = {
+                expanded = false
+                onImport()
+            })
+            if (onReorder != null) DropdownMenuItem(text = { Text("Reorder") }, onClick = {
+                expanded = false
+                onReorder()
+            })
         }
     }
 }

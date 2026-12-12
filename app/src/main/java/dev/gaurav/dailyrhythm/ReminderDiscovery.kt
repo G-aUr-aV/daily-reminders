@@ -21,11 +21,9 @@ import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 
 internal enum class ReminderFilter(val label: String, private val dayType: DayType? = null) {
-    ALL("All"), ALARMS("Alarms"), ROUTINES("Routines"), OFFICE("Office", DayType.OFFICE),
+    ALL("All"), ALARMS("Alarms"), ROUTINES("Routines"), ARCHIVED("Archived"), OFFICE("Office", DayType.OFFICE),
     HOME(DayType.HOME.label, DayType.HOME), LEAVE(DayType.LEAVE.label, DayType.LEAVE),
-    WEEKEND(DayType.WEEKEND.label, DayType.WEEKEND), ARCHIVED("Archived");
-
-    val libraryOnly get() = this in setOf(HOME, LEAVE, WEEKEND)
+    WEEKEND(DayType.WEEKEND.label, DayType.WEEKEND);
 
     fun matches(version: PlanVersion?, alarm: GentleConfig?, archived: Boolean = version?.archived == true) = when (this) {
         ALL -> !archived
@@ -42,7 +40,7 @@ internal fun PlanVersion?.matchesSearch(title: String, query: String): Boolean {
 }
 
 @Composable
-internal fun ReminderSearch(query: String, onQuery: (String) -> Unit, label: String) {
+internal fun ReminderSearch(query: String, onQuery: (String) -> Unit, label: String, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val keyboard = LocalSoftwareKeyboardController.current
     val showSearchIcon = LocalDensity.current.fontScale < 1.35f
@@ -51,7 +49,7 @@ internal fun ReminderSearch(query: String, onQuery: (String) -> Unit, label: Str
         onValueChange = { onQuery(it.take(128)) },
         label = { Text(label) },
         singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = TextFieldDefaults.colors(
             focusedContainerColor = colors.surfaceContainerHigh,

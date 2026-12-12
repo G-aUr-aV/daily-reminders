@@ -1,6 +1,6 @@
 # Development and sideloading
 
-The project uses Gradle 9.9.3, Android Gradle Plugin 9.5.3, Kotlin, Compose, and Room. The application ID is `dev.gaurav.dailyrhythm` and version 1.3.0 has version code 25. Follow the [README](../README.md#develop-and-verify) to set up the SDK and run the source checks.
+The project uses Gradle 9.9.3, Android Gradle Plugin 9.5.3, Kotlin, Compose, and Room. The application ID is `dev.gaurav.dailyrhythm` and version 1.4.0 has version code 26. Follow the [README](../README.md#develop-and-verify) to set up the SDK and run the source checks.
 
 ## Build an APK
 
@@ -60,4 +60,4 @@ The unsigned bundle at `app/build/outputs/bundle/release/app-release.aab` target
 
 Use a Play Console internal test track to verify delivery and an update under Play App Signing. Complete the store listing, privacy and Data safety declarations, full-screen intent and foreground service declarations, and any account-specific testing requirements before production submission. [Android app signing](https://developer.android.com/studio/publish/app-signing) · [Play target requirements](https://support.google.com/googleplay/android-developer/answer/11926878)
 
-Commit source, tests, and Room schema changes together. When preparing an update, increment the version code and update the expected version in the APK verifier and its fixtures. Use pull requests and check the Android workflow before merging future changes.
+Commit source, tests, and Room schema changes together. When preparing an update, set the release version name, increment the version code, and update both values in the APK verifier and its fixtures. Name the verified sideload file `Daily-Reminders-<versionName>.apk`. Use pull requests and check the Android workflow before merging future changes.
