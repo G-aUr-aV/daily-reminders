@@ -212,6 +212,23 @@ internal fun ForegroundAlarmOverlay() {
     }
 }
 
+@Composable
+internal fun AlarmWindowContent(window: android.view.Window, panel: AlarmPanel?) {
+    val context = LocalContext.current
+    val preferences = remember(context) { Preferences(context) }
+    val revision by preferences.changes.collectAsStateWithLifecycle()
+    val appearance = remember(revision) { runCatching { Appearance.read(preferences) }.getOrDefault(Appearance.SYSTEM) }
+    val dark = appearance.isDark(isSystemInDarkTheme())
+    val pureBlack = appearance.usesPureBlack(dark, preferences)
+    SideEffect {
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+    }
+    AgendaTheme(dark = dark, pureBlack = pureBlack) { panel?.Content() }
+}
+
 /** Opened by the current ringing notification. Automatic alarms may appear over keyguard. */
 class AlarmActivity : ComponentActivity() {
     private val handler = Handler(Looper.getMainLooper())
@@ -238,22 +255,7 @@ class AlarmActivity : ComponentActivity() {
         }
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_SECURE)
-        setContent {
-            val preferences = remember { Preferences(this@AlarmActivity) }
-            val revision by preferences.changes.collectAsStateWithLifecycle()
-            val appearance = remember(revision) { runCatching { Appearance.read(preferences) }.getOrDefault(Appearance.SYSTEM) }
-            val dark = appearance.isDark(isSystemInDarkTheme())
-            val pureBlack = appearance.usesPureBlack(dark, preferences)
-            SideEffect {
-                WindowCompat.getInsetsController(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = !dark
-                    isAppearanceLightNavigationBars = !dark
-                }
-            }
-            AgendaTheme(dark = dark, pureBlack = pureBlack) {
-                panel?.Content()
-            }
-        }
+        setContent { AlarmWindowContent(window, panel) }
     }
 
     override fun onNewIntent(intent: Intent) {

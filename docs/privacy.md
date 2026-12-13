@@ -7,10 +7,13 @@ Daily Reminders keeps reminders, completion history, settings, and imported soun
 | Notifications | Reminder alerts and controls for a ringing alarm |
 | Alarms & reminders | Exact scheduling for alerts configured to use it |
 | Full-screen notifications | Present a configured ringing alarm on the lock screen where Android allows it |
+| Display over other apps | Optional access to show controls for a ringing full-screen alarm over other apps while unlocked |
 | Calendar read and write | Select a calendar, reconcile app-owned events, and publish planned times and outcomes when enabled |
 | Boot broadcasts, foreground audio service, wake lock, vibration | Restore future schedules and deliver and control configured ringing alarms |
 
-The full-screen alarm shows the current reminder name by default. To hide it, turn off **Settings → Alerts → Show alarm names on lock screen**. Checklist contents stay private while locked. Android’s lock-screen settings control notification visibility. The redacted notification uses a generic title. A person holding the locked phone can complete or snooze the currently displayed routine if Android shows its controls.
+**Display over other apps** applies to all reminders set to **Full-screen alarm** on this device. Manage it in **Settings → Alerts & sounds → Android alarm permissions**. Without this access, Android handles the alarm notification while you use another app.
+
+The full-screen alarm shows the current reminder name by default. To hide it, turn off **Settings → Alerts & sounds → Show alarm names on lock screen**. Checklist contents stay private while locked. Android’s lock-screen settings control notification visibility. The redacted notification uses a generic title. A person holding the locked phone can complete or snooze the currently displayed routine if Android shows its controls.
 
 The Android file picker grants access to the selected sound, backup, or export file. Imported audio is copied to private app storage. Calendar integration writes to Android's Calendar Provider. If the selected calendar is attached to a synced account, its provider can upload the events to that account. Calendar integration is off on a fresh install.
 

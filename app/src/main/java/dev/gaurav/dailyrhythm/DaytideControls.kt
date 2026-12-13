@@ -298,7 +298,7 @@ internal enum class EditorAlert(val label: String, val help: String) {
     OFF("Off", "Keep it on your list"),
     NOTIFICATION("Notification", "A regular Android alert"),
     RINGING("Ringing notification", "Rings with a notification. Tap it for alarm controls."),
-    FULL_SCREEN("Full-screen alarm", "Opens while Daily Reminders is in use. On the lock screen, Android controls full-screen access. In other apps, tap the alarm banner.");
+    FULL_SCREEN("Full-screen alarm", "Opens in Daily Reminders and on the lock screen when allowed. In other apps, choose a banner or allow full-screen alarms.");
 
     companion object {
         fun from(config: GentleConfig) = when {

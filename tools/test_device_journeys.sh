@@ -61,6 +61,10 @@ if [[ $(adb shell getprop ro.build.version.sdk | tr -d '\r') == 35 ]]; then
         run_device_test reminder-import 3 -e class dev.gaurav.dailyrhythm.ReminderImportFlowTest -e reminderImportScenario true || journeys_ok=false
     fi
 fi
+adb shell appops set dev.gaurav.dailyrhythm SYSTEM_ALERT_WINDOW deny
+run_device_test alarm-banner 1 -e class dev.gaurav.dailyrhythm.AlarmOverlayTest -e overlayAllowed false || journeys_ok=false
+adb shell appops set dev.gaurav.dailyrhythm SYSTEM_ALERT_WINDOW allow
+run_device_test alarm-overlay 1 -e class dev.gaurav.dailyrhythm.AlarmOverlayTest -e overlayAllowed true || journeys_ok=false
 run_device_test foreground 1 -e class dev.gaurav.dailyrhythm.ForegroundReminderTest || journeys_ok=false
 if [[ $screen_timeout == null ]]; then
     adb shell settings delete system screen_off_timeout
