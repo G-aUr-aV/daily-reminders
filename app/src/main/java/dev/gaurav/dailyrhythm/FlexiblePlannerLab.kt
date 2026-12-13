@@ -1168,7 +1168,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                         AgendaPanelDivider()
                         val deliveryNeedsSetup = !exactAllowed || Build.VERSION.SDK_INT >= 34 && !manager.canUseFullScreenIntent()
                         SettingsRow("Android alarm permissions",
-                            if (deliveryNeedsSetup) "Setup needed" else "Exact alarms, lock screen and battery",
+                            if (deliveryNeedsSetup) "Setup needed" else "Exact alarms, display access and battery",
                             grouped = true) {
                             showDelivery = true
                         }
@@ -1197,6 +1197,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                                 openSystem(context, alarmAccessIntent(context, Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT))
                             }
                         }
+                        AlarmOverlayAccessRow()
                         val power = context.getSystemService(android.os.PowerManager::class.java)
                         SettingsRow("Battery optimization",
                             if (power.isIgnoringBatteryOptimizations(context.packageName)) "Unrestricted" else "Managed by Android") {

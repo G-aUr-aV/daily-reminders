@@ -418,6 +418,7 @@ class QuietNativeScreenTest {
         pickSuggestedTime()
         compose.onNodeWithText("Alert").performScrollTo().performClick()
         compose.onNodeWithText("Full-screen alarm").performClick()
+        compose.onNodeWithText("Display over other apps").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Create reminder").performClick()
         compose.onNodeWithText("Allow exact alarms").assertIsDisplayed()
         compose.onNodeWithText("Allow notifications").assertDoesNotExist()
@@ -619,6 +620,7 @@ class QuietNativeScreenTest {
         pickSuggestedTime()
         compose.onNodeWithText("Alert").performScrollTo().performClick()
         compose.onNodeWithText("Ringing notification").performClick()
+        compose.onNodeWithText("Display over other apps").assertDoesNotExist()
         compose.onNodeWithText("Sound & vibration").performScrollTo().performClick()
         compose.onNodeWithText("Chime").performClick()
         compose.onNodeWithText("Moonlight").performScrollTo().performClick()
@@ -935,6 +937,9 @@ class QuietNativeScreenTest {
         compose.runOnIdle { assertFalse(AlarmTitlePrivacy.showOnLockScreen(Preferences(compose.activity))) }
         switch.performClick().assertIsOn()
         compose.runOnIdle { assertTrue(AlarmTitlePrivacy.showOnLockScreen(Preferences(compose.activity))) }
+        compose.onNodeWithText("Android alarm permissions").performScrollTo().performClick()
+        compose.onNodeWithText("Display over other apps").performScrollTo().assertIsDisplayed()
+        shot("033-optional-overlay")
     }
 
     @Test fun filePickerImportsAndSavesASongWithoutOpeningPhoneTones() {

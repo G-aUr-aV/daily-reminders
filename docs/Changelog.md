@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.5
+
+- Full-screen alarms can open over other apps while your phone is unlocked. Grant **Display over other apps** in the reminder editor or under **Settings → Alerts & sounds → Android alarm permissions**. Leave it off to keep the banner. Regular ringing notifications and lock-screen alarms work as before.
+
 ## 1.5.4
 
 - Turn **Sync to calendar** off for individual reminders under **More settings**. Each reminder defaults to on once a calendar is connected.

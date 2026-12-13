@@ -209,6 +209,10 @@ internal fun ReminderEditorScreen(
                 AgendaPanelDivider()
                 EditorOption("Alert", EditorAlert.from(reminder).label, grouped = true) { closeKeyboard(); alertMenu = true }
                 if (reminder.enabled && reminder.ringing) {
+                    if (reminder.fullScreen) {
+                        AgendaPanelDivider()
+                        AlarmOverlayAccessRow(grouped = true)
+                    }
                     AgendaPanelDivider()
                     EditorOption("Sound & vibration", enabled = !importingSound, grouped = true) {
                         closeKeyboard(); sound = true
