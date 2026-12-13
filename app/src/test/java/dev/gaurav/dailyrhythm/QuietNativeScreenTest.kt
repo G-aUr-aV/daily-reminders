@@ -725,15 +725,57 @@ class QuietNativeScreenTest {
         compose.onNodeWithText("Import reminders").assertIsDisplayed()
     }
 
+    @Test fun schedulesUseTimeOrderWithAnytimeLastAndWeekendIncludesBothDays() {
+        compose.runOnIdle {
+            val day = LocalDate.now()
+            val planner = FlexiblePlanner(Preferences(compose.activity)) { day }
+            planner.create(PlanVersion(day, "Anytime note"))
+            planner.create(PlanVersion(day, "Breakfast", time = LocalTime.of(9, 0),
+                rule = RepeatRule(RepeatKind.WEEKDAYS, setOf(DayOfWeek.SATURDAY))))
+            planner.create(PlanVersion(day, "Contest", time = LocalTime.of(7, 59),
+                rule = RepeatRule(RepeatKind.WEEKDAYS, setOf(DayOfWeek.SUNDAY))))
+            planner.create(PlanVersion(day, "Wake", time = LocalTime.of(7, 0), rule = RepeatRule(RepeatKind.WEEKEND)))
+        }
+        tab("Reminders")
+        fun position(title: String) = compose.onNodeWithText(title).fetchSemanticsNode().positionInRoot.y
+        fun filter(label: String) {
+            compose.onNodeWithContentDescription("Filter reminders").performClick()
+            compose.onNode(hasText(label) and SemanticsMatcher.keyIsDefined(
+                androidx.compose.ui.semantics.SemanticsProperties.Selected)).performScrollTo().performClick()
+        }
+        assertTrue(position("Wake") < position("Contest"))
+        assertTrue(position("Contest") < position("Breakfast"))
+        assertTrue(position("Breakfast") < position("Anytime note"))
+        compose.onNodeWithContentDescription("Schedule options").performClick()
+        compose.onNodeWithText("Reorder").performClick()
+        compose.onNodeWithContentDescription("Move Contest up").performClick()
+        assertTrue(position("Contest") < position("Wake"))
+        compose.onNodeWithText("Sort by time").performClick()
+        compose.onNodeWithText("Done").performClick()
+        assertTrue(position("Wake") < position("Contest"))
+        filter("Saturday")
+        compose.onNodeWithText("Contest").assertDoesNotExist()
+        assertTrue(position("Wake") < position("Breakfast"))
+        filter("Sunday")
+        compose.onNodeWithText("Breakfast").assertDoesNotExist()
+        assertTrue(position("Wake") < position("Contest"))
+        filter("Weekend")
+        assertTrue(position("Contest") < position("Breakfast"))
+        shot("020-weekend-time-order")
+    }
+
     @Test fun bothFilterSheetsReachEveryDayTypeAtLargeTextAndHistoryUsesTheSelection() {
         RuntimeEnvironment.setQualifiers("w320dp-h560dp-night-mdpi")
         RuntimeEnvironment.setFontScale(2f)
-        val day = LocalDate.now().with(TemporalAdjusters.previous(DayOfWeek.THURSDAY))
+        val saturday = LocalDate.now().with(TemporalAdjusters.previous(DayOfWeek.SATURDAY))
+        val day = saturday.minusDays(2)
         compose.runOnIdle {
             val planner = FlexiblePlanner(Preferences(compose.activity)) { day }
             for (kind in listOf(RepeatKind.HOME, RepeatKind.LEAVE, RepeatKind.WEEKEND)) {
                 val id = planner.create(PlanVersion(day, "${kind.name} fixture", rule = RepeatRule(kind)))
-                planner.report(planner.addExtra(id, day, LocalTime.of(9, 0)), Entry(Outcome.DONE, LocalTime.of(9, 0)))
+                val occurrence = if (kind == RepeatKind.WEEKEND) FlexiblePlanner.identity(id, saturday)
+                    else planner.addExtra(id, day, LocalTime.of(9, 0))
+                planner.report(occurrence, Entry(Outcome.DONE, LocalTime.of(9, 0)))
             }
         }
         compose.activityRule.scenario.recreate()
@@ -755,7 +797,7 @@ class QuietNativeScreenTest {
         compose.onNodeWithText("Filters").performClick()
         compose.onNodeWithText("Filter by type").performClick()
         checkChoices()
-        choice("Weekend").performClick()
+        choice("Weekend").performScrollTo().performClick()
         compose.onNodeWithText("WEEKEND fixture").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("HOME fixture").assertDoesNotExist()
         compose.onNodeWithText("Week").performClick().assertIsSelected()

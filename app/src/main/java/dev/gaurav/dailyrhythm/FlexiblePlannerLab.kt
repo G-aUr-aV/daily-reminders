@@ -325,12 +325,12 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
     val historyItemLabel = historyCandidates.firstOrNull { it.first == historyReminder }?.second?.title ?: "All reminders"
     val historyFilterLabel = historyFilter.takeUnless { it == ReminderFilter.ALL }?.label
     val weekScope = listOfNotNull(historyItemLabel, historyFilterLabel).joinToString(" · ")
-    val matchesHistory: (String) -> Boolean = { id ->
-        historyMatches(planner, live, localToday, id, historyReminder, historyFilter)
+    val matchesHistory: (String, LocalDate) -> Boolean = { id, day ->
+        historyMatches(planner, live, localToday, id, historyReminder, historyFilter, day)
     }
     val weekRows = remember(revision, summaryEnd, tab, historyReminder, historyFilter) {
         if (tab == 2) (0L..6L).flatMap { planner.occurrences(summaryEnd.minusDays(it)) }
-            .filter { it.state != HistoryState.NOT_SCHEDULED && !it.version.legacyUnknownSchedule && matchesHistory(it.id) }
+            .filter { it.state != HistoryState.NOT_SCHEDULED && !it.version.legacyUnknownSchedule && matchesHistory(it.id, it.date) }
         else emptyList()
     }
 
@@ -701,7 +701,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                                 val matches = items.filter { (item, version) ->
                                     reminderFilter.matches(version, live.configs[item.id], planner.isArchived(item, version)) &&
                                         version.matchesSearch(version.title, reminderQuery)
-                                }
+                                }.sortedWith(compareBy(nullsLast()) { it.second.time })
                                 if (!reorderLibrary) {
                                     ReminderSearch(reminderQuery, { reminderQuery = it }, "Search reminders",
                                         Modifier.padding(top = 14.dp))
@@ -721,7 +721,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                                     val alert = live.configs[item.id]?.takeIf { it.enabled }?.let(ReminderDraft::label)
                                     val schedule = when {
                                         version.rule.kind == RepeatKind.ONCE -> version.rule.oneDate?.let(::shortDate) ?: "Once"
-                                        version.kind == ItemKind.RITUAL -> "Reading ritual"
+                                        version.kind == ItemKind.RITUAL -> "Reading ritual · ${ReminderDraft.repeat(version.rule)}"
                                         else -> ReminderDraft.repeat(version.rule)
                                     }
                                     val archived = planner.isArchived(item, version)

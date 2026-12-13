@@ -208,12 +208,36 @@ class FlexiblePlannerTest {
 
     @Test fun dayTypeFiltersMatchOnlyActiveSchedulesOfTheirType() {
         for ((filter, kind) in listOf(ReminderFilter.HOME to RepeatKind.HOME, ReminderFilter.LEAVE to RepeatKind.LEAVE,
-            ReminderFilter.WEEKEND to RepeatKind.WEEKEND)) {
+            ReminderFilter.OFFICE to RepeatKind.OFFICE)) {
             val matching = PlanVersion(day, "Schedule", rule = RepeatRule(kind))
             assertTrue(filter.matches(matching, null))
             assertFalse(filter.matches(matching.copy(archived = true), null))
             assertFalse(filter.matches(matching.copy(rule = RepeatRule(RepeatKind.DAILY)), null))
         }
+    }
+
+    @Test fun weekendFiltersIncludeSharedSchedulesAndUseActualDatesInHistory() {
+        val sat = monday.plusDays(5)
+        val sun = sat.plusDays(1)
+        val saturday = RepeatRule(RepeatKind.WEEKDAYS, setOf(DayOfWeek.FRIDAY, DayOfWeek.SATURDAY))
+        val sunday = RepeatRule(RepeatKind.WEEKDAYS, setOf(DayOfWeek.SUNDAY))
+        val shared = listOf(RepeatRule(RepeatKind.WEEKEND), RepeatRule(RepeatKind.DAILY),
+            RepeatRule(RepeatKind.MONTHLY, monthDays = setOf(15)))
+        val once = RepeatRule(RepeatKind.ONCE, oneDate = sun)
+        val all = shared + listOf(saturday, sunday, once, RepeatRule(RepeatKind.HOME),
+            RepeatRule(RepeatKind.WEEKDAYS, setOf(DayOfWeek.MONDAY)), once.copy(oneDate = monday))
+        fun results(filter: ReminderFilter) = all.filter { rule ->
+            val version = PlanVersion(day, "Schedule", rule = rule)
+            assertFalse(filter.matches(version.copy(archived = true), null))
+            filter.matches(version, null)
+        }
+        assertEquals(shared + saturday, results(ReminderFilter.SATURDAY))
+        assertEquals(shared + listOf(sunday, once), results(ReminderFilter.SUNDAY))
+        assertEquals(shared + listOf(saturday, sunday, once), results(ReminderFilter.WEEKEND))
+        val daily = PlanVersion(day, "Every day")
+        assertTrue(ReminderFilter.SATURDAY.matches(daily, null, occurrenceDate = sat))
+        assertFalse(ReminderFilter.SATURDAY.matches(daily, null, occurrenceDate = sun))
+        assertFalse(ReminderFilter.WEEKEND.matches(daily, null, occurrenceDate = monday))
     }
 
     @Test fun legacyHistoryDoesNotInventPastReminderTimes() {

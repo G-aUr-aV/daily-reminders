@@ -127,6 +127,12 @@ internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: Remi
     val largeText = LocalDensity.current.fontScale >= 1.35f
     val timeColumn = library && !explicitReorder && !largeText && LocalConfiguration.current.screenWidthDp >= 340
     val actionWidth = if (largeText) 132.dp else 112.dp
+    if (explicitReorder && saved.isNotEmpty()) {
+        TextButton(onClick = {
+            runCatching { store.save(board, emptyList()) }
+                .onSuccess { saved = emptyList() }.onFailure { onError() }
+        }) { Text("Sort by time") }
+    }
     Column(Modifier.fillMaxWidth().clip(listShape).background(listColor)) {
         ids.forEachIndexed { index, id -> key(id) {
             val tile = byId.getValue(id)
