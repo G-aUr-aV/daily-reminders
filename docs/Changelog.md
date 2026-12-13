@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.5.4
+
+- Turn **Sync to calendar** off for individual reminders under **More settings**. Each reminder defaults to on once a calendar is connected.
+- Upcoming events are removed on sync. Turning the switch back on starts with the next occurrence, including today if its start time is still ahead.
+- Calendar choices survive backup and reminder import. Local alarms and completion history remain independent.
+
+## 1.5.3
+
+- Reminders sorts by time by default, with Anytime last. To clear a custom order, choose **Schedule options → Reorder → Sort by time**.
+- Filter by Saturday, Sunday or the whole weekend. Reminders includes schedules that can run on those days, including daily and monthly repeats. History uses the date of each record.
+- Reading rituals now show their repeat schedule in the list.
+
 ## 1.5.2
 
 - Eight new built-in sounds are available under **System tones**. Choose Daybreak, First steps, Toast, Departure, Platform bell, Clock out, Starting line or Moonlight.

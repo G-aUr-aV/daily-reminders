@@ -7,6 +7,8 @@ import android.view.inspector.WindowInspector
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -101,6 +103,38 @@ class HorizonNativeScreenTest {
         tab("Today")
         compose.onNodeWithText("3 of 6 completed").assertIsDisplayed()
         undoCompletion.assertIsDisplayed()
+    }
+
+    @Test fun calendarChoiceSavesIndependentlyOfTheScheduleAndAlerts() {
+        val itemId = FlexiblePlanner.parts(addFixture(Appearance.DARK)).first
+        fun snapshot() = compose.runOnIdle {
+            val prefs = Preferences(compose.activity)
+            requireNotNull(prefs.planSnapshot()) to prefs.liveSnapshot()
+        }
+        fun openSettings() {
+            compose.onNodeWithText("Call the studio").performScrollTo().performClick()
+            compose.onNodeWithText("More settings").performScrollTo().performClick()
+        }
+        val before = snapshot()
+        tab("Reminders")
+        openSettings()
+        compose.onNodeWithText("Sync to calendar").performScrollTo().assertIsOn().performClick()
+        compose.onNodeWithText("Calendar duration").assertDoesNotExist()
+        capture("calendar-switch-off")
+        compose.onNodeWithText("Save changes").performClick()
+        val after = snapshot()
+        val updated = after.first.items.getValue(itemId)
+        assertTrue(!updated.calendar.enabled)
+        assertEquals(before.first.copy(items = before.first.items + (itemId to updated)), after.first)
+        assertEquals(before.first.items.getValue(itemId).versions, updated.versions)
+        assertEquals(before.second, after.second)
+        compose.activityRule.scenario.recreate()
+        openSettings()
+        compose.onNodeWithText("Sync to calendar").performScrollTo().assertIsOff().performClick()
+        compose.onNodeWithText("Calendar duration").performScrollTo().assertIsDisplayed()
+        capture("calendar-switch-resume")
+        compose.onNodeWithText("Save changes").performClick()
+        assertTrue(snapshot().first.items.getValue(itemId).calendar.resumedAt != null)
     }
 
     @Test fun themeAndLargeTextKeepReminderActionsReachable() {

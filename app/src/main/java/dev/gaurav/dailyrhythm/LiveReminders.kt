@@ -265,7 +265,8 @@ class LiveReminders(private val context:Context,private val now:()->Instant={Ins
     }
     fun createPlanned(version:PlanVersion,value:GentleConfig):CreatedPlan = savePlanned(version, value)
 
-    fun savePlanned(version: PlanVersion, value: GentleConfig, item: String? = null, enableFirstAlert: Boolean = false): CreatedPlan {
+    fun savePlanned(version: PlanVersion, value: GentleConfig, item: String? = null, enableFirstAlert: Boolean = false,
+                    calendar: CalendarSharing? = null): CreatedPlan {
         if (item == null && value.enabled && version.rule.kind == RepeatKind.ONCE && version.time != null) {
             val scheduled = requireNotNull(version.rule.oneDate).atTime(version.time).atZone(zone()).toInstant()
             require(scheduled > now()) { "Choose a future time for a one-time reminder." }
@@ -277,7 +278,7 @@ class LiveReminders(private val context:Context,private val now:()->Instant={Ins
             require(versionInUse == null || version.from <= today || value == config(requireNotNull(item))) {
                 "Save the future schedule with its current alert, then edit the alert separately."
             }
-            PlannedCreation.save(kv,state,version,value,today,item,enableFirstAlert)
+            PlannedCreation.save(kv,state,version,value,today,item,enableFirstAlert,calendar)
         }
         // A scheduling/health failure after the atomic save must not leave a retryable duplicate form.
         val error=runCatching {sync()}.exceptionOrNull()

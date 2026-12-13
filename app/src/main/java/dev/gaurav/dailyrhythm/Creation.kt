@@ -45,8 +45,10 @@ internal object PlannedCreation {
         save(kv, state, version, config, today)
 
     fun save(kv: AtomicKeyValue, state: LiveState, version: PlanVersion, config: GentleConfig, today: LocalDate,
-             item: String? = null, enableFirstAlert: Boolean = false): String {
+             item: String? = null, enableFirstAlert: Boolean = false, calendar: CalendarSharing? = null): String {
         ReminderDraft.validate(version,config)
+        fun stage(planner: FlexiblePlanner) = item?.also { planner.edit(it, version, calendar) }
+            ?: planner.create(version, calendar ?: CalendarSharing())
         if (kv is Preferences) {
             val initial = requireNotNull(kv.planSnapshot()) { "Initialize planning before creating a reminder." }
             val draft = object : KeyValue by kv, PlanSnapshots {
@@ -55,7 +57,7 @@ internal object PlannedCreation {
                 override fun savePlan(plan: FlexState) { this.plan = plan }
             }
             val planner = FlexiblePlanner(draft, persistMigration = false) { today }
-            val id = item?.also { planner.edit(it, version) } ?: planner.create(version)
+            val id = stage(planner)
             val switch = if (enableFirstAlert && config.enabled && kv.get(RhythmStore.REMINDERS_KEY) == null) {
                 mapOf(RhythmStore.REMINDERS_KEY to "true")
             } else emptyMap()
@@ -69,7 +71,7 @@ internal object PlannedCreation {
             override fun put(key:String,value:String?){writes[key]=value}
         }
         val staged=Staged();val p=FlexiblePlanner(staged,persistMigration=false,today={today})
-        val id=item?.also { p.edit(it, version) } ?: p.create(version)
+        val id = stage(p)
         LiveStore(staged).save(state.copy(configs=state.configs+(id to config)))
         check(staged.writes.keys==setOf(FlexiblePlanner.KEY,LiveStore.KEY))
         if (enableFirstAlert && config.enabled && kv.get(RhythmStore.REMINDERS_KEY) == null) {

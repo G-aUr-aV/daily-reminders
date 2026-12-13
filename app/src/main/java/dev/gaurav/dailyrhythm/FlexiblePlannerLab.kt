@@ -325,12 +325,12 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
     val historyItemLabel = historyCandidates.firstOrNull { it.first == historyReminder }?.second?.title ?: "All reminders"
     val historyFilterLabel = historyFilter.takeUnless { it == ReminderFilter.ALL }?.label
     val weekScope = listOfNotNull(historyItemLabel, historyFilterLabel).joinToString(" · ")
-    val matchesHistory: (String) -> Boolean = { id ->
-        historyMatches(planner, live, localToday, id, historyReminder, historyFilter)
+    val matchesHistory: (String, LocalDate) -> Boolean = { id, day ->
+        historyMatches(planner, live, localToday, id, historyReminder, historyFilter, day)
     }
     val weekRows = remember(revision, summaryEnd, tab, historyReminder, historyFilter) {
         if (tab == 2) (0L..6L).flatMap { planner.occurrences(summaryEnd.minusDays(it)) }
-            .filter { it.state != HistoryState.NOT_SCHEDULED && !it.version.legacyUnknownSchedule && matchesHistory(it.id) }
+            .filter { it.state != HistoryState.NOT_SCHEDULED && !it.version.legacyUnknownSchedule && matchesHistory(it.id, it.date) }
         else emptyList()
     }
 
@@ -357,8 +357,8 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
         CalendarSync.publishSoon(context)
     }
     fun saveReminder(version: PlanVersion, reminder: GentleConfig, itemId: String?, fromInline: Boolean,
-                     dateChanged: Boolean, close: () -> Unit) {
-        val result = bridge.savePlanned(version, reminder, itemId, enableFirstAlert = true)
+                     dateChanged: Boolean, calendar: CalendarSharing, close: () -> Unit) {
+        val result = bridge.savePlanned(version, reminder, itemId, enableFirstAlert = true, calendar = calendar)
         if (fromInline) clearInline()
         close()
         revision++
@@ -453,7 +453,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                         val version = PlanVersion(saveDay, inlineTitle.trim(), time = selectedTime,
                             rule = RepeatRule(RepeatKind.ONCE, oneDate = saveDay))
                         saveReminder(version, GentleConfig(enabled = selectedTime != null), null,
-                            fromInline = true, dateChanged = saveDay != scheduledDay) {}
+                            fromInline = true, dateChanged = saveDay != scheduledDay, calendar = CalendarSharing()) {}
                     } catch (e: IllegalArgumentException) {
                         inlineError = e.message ?: "Check the reminder details."
                     } catch (_: Exception) {
@@ -701,7 +701,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                                 val matches = items.filter { (item, version) ->
                                     reminderFilter.matches(version, live.configs[item.id], planner.isArchived(item, version)) &&
                                         version.matchesSearch(version.title, reminderQuery)
-                                }
+                                }.sortedWith(compareBy(nullsLast()) { it.second.time })
                                 if (!reorderLibrary) {
                                     ReminderSearch(reminderQuery, { reminderQuery = it }, "Search reminders",
                                         Modifier.padding(top = 14.dp))
@@ -721,7 +721,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                                     val alert = live.configs[item.id]?.takeIf { it.enabled }?.let(ReminderDraft::label)
                                     val schedule = when {
                                         version.rule.kind == RepeatKind.ONCE -> version.rule.oneDate?.let(::shortDate) ?: "Once"
-                                        version.kind == ItemKind.RITUAL -> "Reading ritual"
+                                        version.kind == ItemKind.RITUAL -> "Reading ritual · ${ReminderDraft.repeat(version.rule)}"
                                         else -> ReminderDraft.repeat(version.rule)
                                     }
                                     val archived = planner.isArchived(item, version)
@@ -1269,8 +1269,20 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                 }
             },
             onAndroidSound = itemId?.let { id -> { openSystem(context, notificationSettingsIntent(context, AndroidLivePlatform.channel(id))) } },
-            onSave = { version, reminder, dateChanged ->
-                saveReminder(version, reminder, itemId, fromInline, dateChanged) {
+            initialCalendar = source?.calendar ?: CalendarSharing(),
+            onSaveCalendar = { enabled, now ->
+                val id = requireNotNull(itemId)
+                planner.setCalendarSharing(id, enabled, now)
+                revision++
+                nav.popBackStack()
+                nav.currentBackStackEntry?.let {
+                    saveFeedback = ReminderSaveFeedback(it.id, ReminderSaveNotice.UPDATED, id, newDay)
+                }
+                runCatching { CalendarSync.publishSoon(context) }
+                    .onFailure { notice = "Saved. Calendar sync needs attention. Review Settings." }
+            },
+            onSave = { version, reminder, dateChanged, calendar ->
+                saveReminder(version, reminder, itemId, fromInline, dateChanged, calendar) {
                     nav.popBackStack()
                     if (route.cloneOf != null && nav.currentDestination?.hasRoute<EditReminderRoute>() == true) nav.popBackStack()
                 }
@@ -1472,7 +1484,7 @@ internal fun SettingsRow(title: String, supporting: String? = null, selection: B
 }
 
 @Composable
-private fun SettingsSwitch(title: String, supporting: String? = null, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SettingsSwitch(title: String, supporting: String? = null, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).toggleable(value = checked, role = Role.Switch,
         onValueChange = onChange).padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {

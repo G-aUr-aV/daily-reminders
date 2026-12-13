@@ -20,20 +20,38 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import java.time.DayOfWeek
 import java.time.LocalDate
 
-internal enum class ReminderFilter(val label: String, private val dayType: DayType? = null) {
+internal enum class ReminderFilter(
+    val label: String, private val dayType: DayType? = null, private val days: Set<DayOfWeek> = emptySet()
+) {
     ALL("All"), ALARMS("Alarms"), ROUTINES("Routines"), ARCHIVED("Archived"), OFFICE("Office", DayType.OFFICE),
     HOME(DayType.HOME.label, DayType.HOME), LEAVE(DayType.LEAVE.label, DayType.LEAVE),
-    WEEKEND(DayType.WEEKEND.label, DayType.WEEKEND);
+    WEEKEND(DayType.WEEKEND.label, days = setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)),
+    SATURDAY("Saturday", days = setOf(DayOfWeek.SATURDAY)),
+    SUNDAY("Sunday", days = setOf(DayOfWeek.SUNDAY));
 
-    fun matches(version: PlanVersion?, alarm: GentleConfig?, archived: Boolean = version?.archived == true) = when (this) {
+    fun matches(version: PlanVersion?, alarm: GentleConfig?, archived: Boolean = version?.archived == true,
+                occurrenceDate: LocalDate? = null) = when (this) {
         ALL -> !archived
         ALARMS -> !archived && alarm?.enabled == true && alarm.ringing
         ROUTINES -> !archived && version?.kind == ItemKind.ROUTINE
-        OFFICE, HOME, LEAVE, WEEKEND -> !archived && version?.rule?.kind == dayType?.repeat
+        OFFICE, HOME, LEAVE -> !archived && version?.rule?.kind == dayType?.repeat
+        WEEKEND, SATURDAY, SUNDAY -> !archived && if (occurrenceDate != null) {
+            occurrenceDate.dayOfWeek in days
+        } else version?.rule?.overlaps(days) == true
         ARCHIVED -> archived
     }
+}
+
+// A monthly date can fall on any weekday. History instead checks the actual record date.
+private fun RepeatRule.overlaps(days: Set<DayOfWeek>): Boolean = when (kind) {
+    RepeatKind.DAILY, RepeatKind.MONTHLY -> true
+    RepeatKind.WEEKEND -> days.any { it == DayOfWeek.SATURDAY || it == DayOfWeek.SUNDAY }
+    RepeatKind.WEEKDAYS -> weekdays.any { it in days }
+    RepeatKind.ONCE -> oneDate?.dayOfWeek in days
+    RepeatKind.OFFICE, RepeatKind.HOME, RepeatKind.LEAVE -> false
 }
 
 internal fun PlanVersion?.matchesSearch(title: String, query: String): Boolean {
@@ -151,7 +169,7 @@ internal fun searchHistory(planner: FlexiblePlanner, live: LiveState, legacyDate
             val record = state.items[item]
             val version = row?.version ?: record?.at(anchor)
             val title = row?.title ?: version?.title ?: "Reminder"
-            if (filter != ReminderFilter.ALL && !filter.matches(version, live.configs[item], planner.isArchived(item, today)) ||
+            if (filter != ReminderFilter.ALL && !filter.matches(version, live.configs[item], planner.isArchived(item, today), date) ||
                 !(version.matchesSearch(title, query) ||
                     record?.at(today)?.let { it.matchesSearch(it.title, query) } == true)) return@mapNotNull null
             HistorySearchResult(id, date, title, row?.let { QuietPresentation.stateLabel(it.state) } ?: activity[id]?.third)
@@ -167,22 +185,22 @@ internal fun historyReminderTitle(planner: FlexiblePlanner, id: String, occurren
     }.getOrNull() ?: "Reminder"
 
 internal fun historyMatches(planner: FlexiblePlanner, live: LiveState, today: LocalDate,
-                            id: String, identity: String?, filter: ReminderFilter): Boolean {
+                            id: String, identity: String?, filter: ReminderFilter, date: LocalDate): Boolean {
     if (identity == null && filter == ReminderFilter.ALL) return true
     val (item, anchor) = runCatching { FlexiblePlanner.parts(id) }.getOrNull() ?: return false
     if (identity != null && item != identity) return false
     val schedule = planner.state.items[item]
     return filter == ReminderFilter.ALL ||
-        filter.matches(schedule?.at(anchor), live.configs[item], planner.isArchived(item, today))
+        filter.matches(schedule?.at(anchor), live.configs[item], planner.isArchived(item, today), date)
 }
 
 @Composable
 internal fun HistoryRecords(
     planner: FlexiblePlanner, day: LocalDate, today: LocalDate, zone: java.time.ZoneId,
     rows: Map<String, PlannedOccurrence>, activity: Map<String, List<Pair<AlertEvent, String>>>,
-    matches: (String) -> Boolean, onOpen: (String) -> Unit
+    matches: (String, LocalDate) -> Boolean, onOpen: (String) -> Unit
 ) {
-    val entries = (activity.keys + rows.keys).filter(matches).sortedWith(compareByDescending { id ->
+    val entries = (activity.keys + rows.keys).filter { matches(it, day) }.sortedWith(compareByDescending { id ->
         val row = rows[id]
         row?.actual?.let { day.atTime(it).atZone(zone).toInstant() }
             ?: planner.entry(id).loggedAt ?: activity[id]?.firstOrNull()?.first?.at ?: row?.dueAt(zone)

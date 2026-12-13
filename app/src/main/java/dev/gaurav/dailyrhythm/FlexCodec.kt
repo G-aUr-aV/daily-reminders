@@ -10,7 +10,9 @@ internal object FlexCodec {
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { out ->
             val hasJournal = state.journalEntries.isNotEmpty()
-            out.writeUTF(if (hasJournal) "FLEX5" else "FLEX4"); out.date(state.migratedOn)
+            val hasSharing = state.items.values.any { it.calendar != CalendarSharing() }
+            out.writeUTF(if (hasSharing) "FLEX6" else if (hasJournal) "FLEX5" else "FLEX4")
+            out.date(state.migratedOn)
             out.writeInt(state.items.size)
             state.items.toSortedMap().forEach { (_, item) ->
                 out.writeUTF(item.id); out.date(item.created); out.writeInt(item.versions.size)
@@ -21,6 +23,10 @@ internal object FlexCodec {
                     out.writeUTF(v.rule.missing?.name ?: ""); out.writeUTF(v.rule.oneDate?.toString() ?: "")
                     out.writeBoolean(v.archived); out.lines(v.content); out.writeInt(v.target); out.writeBoolean(v.gentleEnabled); out.writeBoolean(v.legacyUnknownSchedule); out.writeInt(v.durationMinutes)
                     out.writeUTF(v.category?.name.orEmpty()); out.lines(v.checklist)
+                }
+                if (hasSharing) {
+                    out.writeUTF(item.calendar.pausedAt?.toString().orEmpty())
+                    out.writeUTF(item.calendar.resumedAt?.toString().orEmpty())
                 }
             }
             out.writeInt(state.office.size)
@@ -43,7 +49,7 @@ internal object FlexCodec {
             state.deleted.toSortedMap().forEach { (id, date) -> out.writeUTF(id); out.date(date) }
             out.writeInt(state.checkedSteps.size)
             state.checkedSteps.toSortedMap().forEach { (id, steps) -> out.writeUTF(id); out.lines(steps.sorted()) }
-            if (hasJournal) {
+            if (hasJournal || hasSharing) {
                 out.writeInt(state.journalEntries.size)
                 state.journalEntries.toSortedMap().forEach { (id, entry) ->
                     out.writeUTF(id)
@@ -59,8 +65,9 @@ internal object FlexCodec {
         require(encoded.length <= 8_000_000)
         DataInputStream(ByteArrayInputStream(Base64.getDecoder().decode(encoded))).use { input ->
             val format = input.readUTF()
-            require(format in setOf("FLEX1", "FLEX2", "FLEX3", "FLEX4", "FLEX5"))
-            val hasChecklists = format == "FLEX4" || format == "FLEX5"
+            require(format in setOf("FLEX1", "FLEX2", "FLEX3", "FLEX4", "FLEX5", "FLEX6"))
+            val hasJournal = format == "FLEX5" || format == "FLEX6"
+            val hasChecklists = format == "FLEX4" || hasJournal
             val migrated = input.date()
             val items = buildMap {
                 repeat(input.count()) {
@@ -78,7 +85,11 @@ internal object FlexCodec {
                         }
                     }
                     require(versions.isNotEmpty() && !containsKey(id))
-                    put(id, PlanItem(id, created, versions))
+                    val calendar = if (format == "FLEX6") CalendarSharing(
+                        input.readUTF().takeIf(String::isNotEmpty)?.let(Instant::parse),
+                        input.readUTF().takeIf(String::isNotEmpty)?.let(Instant::parse)
+                    ) else CalendarSharing()
+                    put(id, PlanItem(id, created, versions, calendar))
                 }
             }
             val office = buildList { repeat(input.count()) { add(OfficeVersion(input.date(), input.readUTF().ints().map(DayOfWeek::of).toSet())) } }
@@ -127,7 +138,7 @@ internal object FlexCodec {
                 }
             }
             val journalEntries = buildMap {
-                if (format == "FLEX5") repeat(input.count()) {
+                if (hasJournal) repeat(input.count()) {
                     val id = input.readUTF()
                     require(!containsKey(id))
                     put(id, input.journal())
