@@ -31,7 +31,7 @@ class ReminderImportTest {
                 checklist = listOf("Balcony", "Kitchen"), gentleEnabled = true
             )))
         }
-        val morning = item("Get the newspaper", LocalTime.of(8, 0))
+        val morning = item("Get the newspaper", LocalTime.of(8, 0)).copy(calendar = CalendarSharing(pausedAt = picked))
         val existing = item("Read ten pages", null)
         val id = FlexiblePlanner.identity(existing.id, day)
         val sourceOccurrence = FlexiblePlanner.identity(evening.id, day)
@@ -78,6 +78,8 @@ class ReminderImportTest {
         val eventId = FlexiblePlanner.identity(evening.id, day)
         val projected = calendarOccurrences(planner, day, zone, day, emptySet(), picked)
         assertEquals(day.atTime(18, 0).atZone(zone).toInstant().toEpochMilli(), projected.getValue(eventId).start)
+        assertFalse(stored.items.getValue(morning.id).calendar.enabled)
+        assertTrue(projected.keys.none { it.startsWith("${morning.id}@") })
 
         prefs.importReminders(source, picked, review.rows, { picked }, { zone })
         assertEquals(stored, prefs.planSnapshot())

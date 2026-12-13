@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZonedDateTime
@@ -31,7 +32,8 @@ import java.util.Locale
 internal fun ReminderEditorScreen(
     initial: PlanVersion?, editing: Boolean, newDay: LocalDate, initialReminder: GentleConfig, bridge: LiveReminders, alarmActive: Boolean,
     onAlarm: () -> Unit, onDismiss: () -> Unit, onArchive: (() -> Unit)?, onDelete: (() -> Unit)?, onRestore: (() -> Unit)?,
-    onAndroidSound: (() -> Unit)?, onSave: (PlanVersion, GentleConfig, Boolean) -> Unit,
+    onAndroidSound: (() -> Unit)?, initialCalendar: CalendarSharing,
+    onSaveCalendar: (Boolean, Instant) -> Unit, onSave: (PlanVersion, GentleConfig, Boolean, CalendarSharing) -> Unit,
     inlineTitle: String? = null, inlineTime: LocalTime? = null, now: () -> ZonedDateTime = ZonedDateTime::now,
     previewNow: ZonedDateTime = now(), archived: Boolean = initial?.archived == true, onClone: (() -> Unit)? = null
 ) {
@@ -62,6 +64,7 @@ internal fun ReminderEditorScreen(
     var content by rememberSaveable { mutableStateOf(initialContent) }
     var target by rememberSaveable { mutableStateOf(initialTarget) }
     var reminder by rememberSaveable(stateSaver = gentleDraftSaver) { mutableStateOf(initialReminder) }
+    var syncCalendar by rememberSaveable { mutableStateOf(initialCalendar.enabled) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var discard by rememberSaveable { mutableStateOf(false) }
     var more by rememberSaveable { mutableStateOf(false) }
@@ -82,17 +85,23 @@ internal fun ReminderEditorScreen(
         focus.clearFocus()
         keyboard?.hide()
     }
-    val dirty = title != startingTitle || note != initial?.note.orEmpty() ||
+    val reminderChanged = title != startingTitle || note != initial?.note.orEmpty() ||
         kind != (initial?.kind ?: ItemKind.ROUTINE) || repeat != initialRepeat ||
         time != startingTime || effective != initialDate || oneDate != initialOnce ||
         weekdays != initialWeekdays || monthly != initialMonths || missing != initial?.rule?.missing ||
         category != initial?.category || checklist != initial?.checklist.orEmpty().joinToString("\n") ||
         content != initialContent || target != initialTarget || reminder != initialReminder || duration != (initial?.durationMinutes ?: 15)
 
+    val dirty = reminderChanged || syncCalendar != initialCalendar.enabled
+
     fun save() {
         try {
             require(title.isNotBlank()) { "Give the reminder a title." }
             val saveNow = now()
+            if (editing && !reminderChanged && syncCalendar != initialCalendar.enabled) {
+                onSaveCalendar(syncCalendar, saveNow.toInstant())
+                return
+            }
             val chosenTime = time.takeIf(String::isNotBlank)?.let(LocalTime::parse)
             val requestedDay = if (repeat == RepeatKind.ONCE) LocalDate.parse(oneDate) else null
             val saveDay = requestedDay?.let { if (editing) it else oneTimeDateFor(it, chosenTime, saveNow) }
@@ -113,7 +122,7 @@ internal fun ReminderEditorScreen(
                 gentleEnabled = initial?.gentleEnabled ?: false, durationMinutes = duration, category = category,
                 checklist = if (kind == ItemKind.ROUTINE) checklist.lines().map(String::trim).filter(String::isNotEmpty) else emptyList())
             ReminderDraft.validate(version, reminder)
-            onSave(version, reminder, saveDay != requestedDay)
+            onSave(version, reminder, saveDay != requestedDay, initialCalendar.withEnabled(syncCalendar, saveNow.toInstant()))
         } catch (e: IllegalArgumentException) {
             error = e.message ?: "Check the reminder details."
         } catch (_: Exception) {
@@ -243,7 +252,13 @@ internal fun ReminderEditorScreen(
                                     label = { Text(option?.label ?: "None") })
                             }
                         }
-                        if (chosenTime != null) EditorButton("Calendar duration", "$duration min", Modifier.fillMaxWidth(), showChevron = true) {
+                        SettingsSwitch("Sync to calendar", when {
+                            !syncCalendar && editing && initialCalendar.enabled -> "Removes upcoming events. Past events stay on your calendar."
+                            !syncCalendar -> "This reminder stays off your calendar."
+                            !initialCalendar.enabled -> "Sync resumes with the next scheduled time."
+                            else -> "Uses the calendar you connect in Settings."
+                        }, syncCalendar) { syncCalendar = it }
+                        if (syncCalendar && chosenTime != null) EditorButton("Calendar duration", "$duration min", Modifier.fillMaxWidth(), showChevron = true) {
                             closeKeyboard(); durationMenu = true
                         }
                         if (repeat != RepeatKind.ONCE || editing) {

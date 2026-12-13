@@ -92,7 +92,22 @@ data class PlanVersion(
         require(kind != ItemKind.RITUAL || content.any { it.isNotBlank() }) { "Add ritual text or steps." }
     }
 }
-data class PlanItem(val id: String, val created: LocalDate, val versions: List<PlanVersion>) {
+// Item-wide so a scheduled version change cannot silently turn sharing back on.
+data class CalendarSharing(val pausedAt: Instant? = null, val resumedAt: Instant? = null) {
+    init { require(resumedAt == null || pausedAt != null) }
+    val enabled get() = pausedAt == null || resumedAt != null
+
+    fun withEnabled(value: Boolean, now: Instant): CalendarSharing = when {
+        value == enabled -> this
+        value -> copy(resumedAt = now)
+        else -> CalendarSharing(pausedAt = now)
+    }
+
+    fun includes(start: Instant): Boolean = enabled && (resumedAt == null || start > resumedAt)
+}
+
+data class PlanItem(val id: String, val created: LocalDate, val versions: List<PlanVersion>,
+                    val calendar: CalendarSharing = CalendarSharing()) {
     fun at(date: LocalDate): PlanVersion? = versions.filter { it.from <= date }.maxByOrNull { it.from }
 }
 data class OfficeVersion(val from: LocalDate, val weekdays: Set<DayOfWeek>)
@@ -235,20 +250,29 @@ class FlexiblePlanner(private val kv: KeyValue, private val persistMigration: Bo
         future(effective)
         commit(state.copy(office = state.office.filterNot { it.from == effective } + OfficeVersion(effective, weekdays)))
     }
-    fun create(version: PlanVersion): String {
+    fun create(version: PlanVersion, calendar: CalendarSharing = CalendarSharing()): String {
         refresh()
         future(version.from)
         val id = UUID.randomUUID().toString()
-        commit(state.copy(items = state.items + (id to PlanItem(id, version.from, listOf(version)))))
+        commit(state.copy(items = state.items + (id to PlanItem(id, version.from, listOf(version), calendar))))
         return id
     }
-    fun edit(id: String, version: PlanVersion) {
+    fun setCalendarSharing(id: String, enabled: Boolean, now: Instant) {
+        refresh()
+        val item = state.items.getValue(id)
+        require(id !in state.deleted) { "This reminder was deleted." }
+        val updated = item.copy(calendar = item.calendar.withEnabled(enabled, now))
+        commit(state.copy(items = state.items + (id to updated)))
+    }
+    fun edit(id: String, version: PlanVersion, calendar: CalendarSharing? = null) {
         refresh()
         future(version.from)
         val item = state.items.getValue(id)
         require(id !in state.deleted) { "This reminder was deleted." }
         require(version.from >= item.created)
-        commit(state.copy(items = state.items + (id to item.copy(versions = item.versions.filterNot { it.from == version.from } + version))))
+        commit(state.copy(items = state.items + (id to item.copy(
+            calendar = calendar ?: item.calendar,
+            versions = item.versions.filterNot { it.from == version.from } + version))))
     }
     fun archive(id: String, effective: LocalDate = today()) = setArchived(id, effective, true)
     fun restore(id: String, effective: LocalDate = today()) = setArchived(id, effective, false)

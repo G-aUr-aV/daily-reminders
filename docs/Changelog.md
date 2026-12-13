@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.4
+
+- Turn **Sync to calendar** off for individual reminders under **More settings**. Each reminder defaults to on once a calendar is connected.
+- Upcoming events are removed on sync. Turning the switch back on starts with the next occurrence, including today if its start time is still ahead.
+- Calendar choices survive backup and reminder import. Local alarms and completion history remain independent.
+
 ## 1.5.3
 
 - Reminders sorts by time by default, with Anytime last. To clear a custom order, choose **Schedule options → Reorder → Sort by time**.

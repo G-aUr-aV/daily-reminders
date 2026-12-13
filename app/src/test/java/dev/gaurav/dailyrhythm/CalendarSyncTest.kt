@@ -25,6 +25,94 @@ import java.time.ZoneOffset
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
 class CalendarSyncTest {
+    @Test fun sharingSwitchOnlyChangesUpcomingOwnedEventsAndResumesAtTheNextStart() {
+        val context = RuntimeEnvironment.getApplication()
+        val provider = CalendarFixture()
+        ShadowContentResolver.registerProviderInternal(CalendarContract.AUTHORITY, provider)
+        Shadows.shadowOf(context).grantPermissions(*CalendarSync.permissions)
+        val day = LocalDate.now()
+        val zone = ZoneId.systemDefault()
+        fun at(hour: Int) = day.atTime(hour, 0).atZone(zone).toInstant()
+        var now = at(8)
+        val sync = CalendarSync(context) { now }
+        val prefs = Preferences(context)
+        LiveReminders(context).initialize()
+        val planner = FlexiblePlanner(prefs) { day }
+        val item = planner.create(PlanVersion(day, "Read", time = LocalTime.NOON))
+        val other = planner.create(PlanVersion(day, "Walk", time = LocalTime.of(17, 0)))
+        val versions = planner.state.items.getValue(item).versions
+        val live = prefs.liveSnapshot()
+        val occurrence = FlexiblePlanner.identity(item, day)
+        fun readingStarts() = provider.events.values.filter { it.getAsString(Events.TITLE).startsWith("Read") }
+            .map { it.getAsLong(Events.DTSTART) }
+        sync.select(sync.calendars().last())
+        assertFalse(sync.reconcile())
+        assertEquals(30, readingStarts().size)
+        val unrelated = provider.events.filterValues { it.getAsString(Events.TITLE) != "Read" }.keys
+        planner.setCalendarSharing(item, false, now)
+        var next: java.time.Instant? = null
+        assertFalse(sync.reconcile { next = it })
+        assertEquals(at(17), next)
+        assertEquals(unrelated, provider.events.keys)
+        assertEquals(versions, planner.state.items.getValue(item).versions)
+        assertTrue(planner.state.items.getValue(other).calendar.enabled)
+        assertEquals(live, prefs.liveSnapshot())
+
+        // Saving before noon brings today's event back even if the provider runs later.
+        now = at(10)
+        planner.setCalendarSharing(item, true, now)
+        now = at(11)
+        assertFalse(sync.reconcile())
+        assertTrue(at(12).toEpochMilli() in readingStarts())
+        planner.setCalendarSharing(item, false, now)
+        // Simulate calendar access being unavailable throughout the pause.
+        now = at(12)
+        planner.setCalendarSharing(item, true, now)
+        planner.report(occurrence, Entry(Outcome.DONE, LocalTime.NOON))
+        assertFalse(sync.reconcile())
+        assertEquals(29, readingStarts().size)
+        assertFalse(at(12).toEpochMilli() in readingStarts())
+        assertEquals(Outcome.DONE, planner.entry(occurrence).outcome)
+
+        // Stopping after tomorrow's event has begun keeps that entry and freezes its status.
+        now = day.plusDays(1).atTime(13, 0).atZone(zone).toInstant()
+        assertFalse(sync.reconcile())
+        assertEquals(30, readingStarts().size)
+        planner.setCalendarSharing(item, false, now)
+        assertFalse(sync.reconcile())
+        assertEquals(listOf(day.plusDays(1).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()), readingStarts())
+        assertTrue(provider.events.keys.containsAll(unrelated))
+    }
+
+    @Test fun resumeUsesActualPlacementAndLocalMidnightWithoutInventingAnotherOneOff() {
+        val day = LocalDate.of(2026, 12, 13)
+        val zone = ZoneId.of("Asia/Kolkata")
+        val now = day.atTime(9, 0).atZone(zone).toInstant()
+        val prefs = Preferences(RuntimeEnvironment.getApplication())
+        val planner = FlexiblePlanner(prefs, includeLegacyRoutines = false) { day }
+        val paused = CalendarSharing().withEnabled(false, now.minusSeconds(3600))
+        val anytime = planner.create(PlanVersion(day, "Anytime"), paused)
+        val once = planner.create(PlanVersion(day, "One time", time = LocalTime.of(8, 0),
+            rule = RepeatRule(RepeatKind.ONCE, oneDate = day)), paused)
+        val weekly = planner.create(PlanVersion(day, "Weekly", time = LocalTime.of(7, 0),
+            rule = RepeatRule(RepeatKind.WEEKDAYS, weekdays = setOf(day.dayOfWeek))), paused)
+        val base = FlexiblePlanner.identity(weekly, day)
+        planner.move(base, day, LocalTime.NOON)
+        val extra = planner.addExtra(weekly, day, LocalTime.of(8, 30))
+        val far = planner.addExtra(weekly, day.plusDays(52), LocalTime.NOON)
+        assertTrue(calendarOccurrences(planner, day, zone, day, emptySet(), now).isEmpty())
+        for (id in listOf(anytime, once, weekly)) planner.setCalendarSharing(id, true, now)
+        val reloaded = FlexiblePlanner(prefs) { day }
+        val events = calendarOccurrences(reloaded, day, zone, day, emptySet(), now)
+        assertFalse(FlexiblePlanner.identity(anytime, day) in events)
+        assertTrue(events.getValue(FlexiblePlanner.identity(anytime, day.plusDays(1))).allDay)
+        assertFalse(events.keys.any { it.startsWith("$once@") })
+        assertFalse(extra in events)
+        assertTrue(base in events && far in events)
+        assertFalse(FlexiblePlanner.identity(weekly, day.plusDays(1)) in events)
+        assertTrue(FlexiblePlanner.identity(weekly, day.plusDays(7)) in events)
+    }
+
     @Test fun lifecycleOnlyWritesOwnedEventsInTheSelectedAccount() {
         val context = RuntimeEnvironment.getApplication()
         val provider = CalendarFixture()

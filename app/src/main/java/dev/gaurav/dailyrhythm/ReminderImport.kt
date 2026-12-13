@@ -97,7 +97,7 @@ internal class ReminderImport(
                 val tomorrow = earliest.plusDays(1)
                 val moved = onlyOneOff.copy(from = tomorrow, rule = RepeatRule(RepeatKind.ONCE, oneDate = tomorrow))
                 val needsMove = originalDate < earliest || onlyOneOff.time != null
-                return@mapNotNull Row(PlanItem(id, tomorrow, listOf(moved)), tomorrow, needsMove,
+                return@mapNotNull Row(item.copy(id = id, created = tomorrow, versions = listOf(moved)), tomorrow, needsMove,
                     alarm.takeIf { moved.time != null })
             }
             val importVersions = versions.map { version ->
@@ -105,7 +105,7 @@ internal class ReminderImport(
                 if (date != null && !availableOnce(version, date)) version.copy(archived = true) else version
             }.dropWhile { it.archived }
             val first = importVersions.firstOrNull() ?: return@mapNotNull skip("No active schedule")
-            Row(PlanItem(id, first.from, importVersions), firstDate,
+            Row(item.copy(id = id, created = first.from, versions = importVersions), firstDate,
                 alarm = alarm.takeIf { importVersions.any { version -> !version.archived && version.time != null } })
         }
         return Preview(rows.sortedWith(compareBy<Row> { it.firstDay == null }.thenBy { it.firstDay }
