@@ -91,6 +91,16 @@ class LiveRemindersTest {
     @Test fun unrelatedEditPreservesSnoozeChild(){bridge.sync();val a=pending("pack");fire(a);bridge.handle(op(a,"snooze10"));val child=bridge.state().pending.getValue(a.id);val p=planner();p.edit("bed",p.state.items.getValue("bed").at(a.day)!!.copy(note="Changed description"));bridge.sync();assertEquals(child,bridge.state().pending.getValue(a.id))}
     @Test fun notificationSkipInvalidatesOnlyItsOccurrenceAndUndoDoesNotReplayPastTime(){bridge.sync();val a=pending("pack");val depart=pending("depart");fire(a);bridge.handle(op(a,"skip"));assertEquals(HistoryState.SKIPPED,planner().occurrences(a.day).single{it.id==a.id}.state);assertEquals(depart,pending("depart"));planner().undoItem(a.id);bridge.sync();assertFalse(a.id in bridge.state().pending)}
     @Test fun dismissStopDoesNotCompleteOrReschedule(){bridge.sync();val a=pending("pack");fire(a);bridge.handle(op(a,"stop"));assertFalse(a.id in bridge.state().active);assertEquals(Entry(),planner().entry(a.id));bridge.handle(op(a,"snooze5"));assertFalse(a.id in bridge.state().pending)}
+    @Test fun doneAfterSnoozingUsesTheOriginalSchedule() {
+        bridge.sync()
+        val alert = pending("pack")
+        fire(alert)
+        bridge.handle(op(alert, "snooze5"))
+        val snoozed = pending("pack")
+        fire(snoozed)
+        bridge.handle(op(snoozed, "done"))
+        assertEquals(Entry(Outcome.LATE, loggedAt = clock), planner().entry(alert.id))
+    }
     @Test fun doneRecordsTheLogTimeOnceAndClearsOnlyTheCurrentOccurrence() {
         bridge.sync()
         val alert = pending("pack")

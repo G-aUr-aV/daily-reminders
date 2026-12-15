@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -32,10 +30,10 @@ internal fun journalRecords(planner: FlexiblePlanner): List<JournalRecord> =
     }.sortedWith(compareByDescending<JournalRecord> { it.date }.thenByDescending { it.time }
         .thenByDescending { it.entry.createdAt }.thenBy { it.id })
 
-internal fun searchJournal(records: List<JournalRecord>, query: String, reminderId: String?, date: LocalDate?): List<JournalRecord> {
+internal fun searchJournal(records: List<JournalRecord>, query: String, reminderId: String?, dates: DateWindow?): List<JournalRecord> {
     val terms = query.trim().split(Regex("\\s+")).filter(String::isNotEmpty)
     return records.filter { record ->
-        (reminderId == null || record.reminderId == reminderId) && (date == null || record.date == date) &&
+        (reminderId == null || record.reminderId == reminderId) && (dates == null || record.date in dates) &&
             terms.all { term ->
                 record.entry.titleAtSave.contains(term, ignoreCase = true) || record.entry.text.contains(term, ignoreCase = true)
             }
@@ -48,27 +46,21 @@ private fun journalDate(date: LocalDate, today: LocalDate): String =
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun JournalHistory(
-    records: List<JournalRecord>, today: LocalDate, onToday: () -> Unit, onOpen: (JournalRecord) -> Unit
+    records: List<JournalRecord>, today: LocalDate, dates: DateWindow?,
+    onDate: () -> Unit, onClearDate: () -> Unit, onToday: () -> Unit, onOpen: (JournalRecord) -> Unit
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var reminderId by rememberSaveable { mutableStateOf<String?>(null) }
-    var day by rememberSaveable { mutableStateOf<String?>(null) }
     var chooseReminder by rememberSaveable { mutableStateOf(false) }
-    val date = day?.let(LocalDate::parse)
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val pickDay = LocalPickDay.current
     val keyboard = LocalSoftwareKeyboardController.current
     val reminders = remember(records) {
         records.distinctBy { it.reminderId }.sortedBy { it.entry.titleAtSave.lowercase() }.map {
             ReminderChoice<String?>(it.reminderId, it.entry.titleAtSave)
         }
     }
-    val visible = remember(records, query, reminderId, date) { searchJournal(records, query, reminderId, date) }
-    fun chooseDate() = pickDay(date ?: today) {
-        day = it.toString()
-        scope.launch { listState.scrollToItem(0) }
-    }
+    val visible = remember(records, query, reminderId, dates) { searchJournal(records, query, reminderId, dates) }
 
     LazyColumn(Modifier.widthIn(max = 680.dp).fillMaxSize(), state = listState,
         contentPadding = PaddingValues(top = 12.dp, bottom = 20.dp)) {
@@ -80,19 +72,13 @@ internal fun JournalHistory(
                     shape = MaterialTheme.shapes.small, contentPadding = PaddingValues(horizontal = 8.dp),
                     modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(reminders.firstOrNull { it.value == reminderId }?.label ?: "All reminders",
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Modifier.weight(1f, fill = false))
                     Spacer(Modifier.width(6.dp))
                     ReminderIcon(ReminderGlyph.EXPAND, Modifier.size(16.dp))
                 }
-                TextButton(onClick = { keyboard?.hide(); chooseDate() },
-                    shape = MaterialTheme.shapes.small, contentPadding = PaddingValues(horizontal = 8.dp),
-                    modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(date?.let { journalDate(it, today) } ?: "Any date")
-                    Spacer(Modifier.width(6.dp))
-                    ReminderIcon(ReminderGlyph.EXPAND, Modifier.size(16.dp))
-                }
-                if (query.isNotEmpty() || reminderId != null || date != null) {
-                    TextButton(onClick = { query = ""; reminderId = null; day = null },
+                HistoryDateButton(dates, onDate)
+                if (query.isNotEmpty() || reminderId != null || dates != null) {
+                    TextButton(onClick = { query = ""; reminderId = null; onClearDate() },
                         modifier = Modifier.heightIn(min = 48.dp)) { Text("Clear filters") }
                 }
             }
@@ -174,8 +160,8 @@ internal fun JournalEditor(
     })
     ModalBottomSheet(onDismissRequest = ::close, sheetState = sheet,
         containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.fillMaxWidth().imePadding().padding(start = 24.dp, end = 24.dp, bottom = 16.dp)) {
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+        ScrollableForm(Modifier.fillMaxWidth().imePadding().padding(start = 24.dp, end = 24.dp, bottom = 16.dp)) { body ->
+            Column(Modifier.fillMaxWidth().then(body),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(if (entry == null) "Add journal entry" else "Edit journal entry",
                     Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)

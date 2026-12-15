@@ -31,6 +31,7 @@ class ReminderJournalVisualTest {
         click(title)
         click("Add entry")
         await(hasText("Add journal entry"))
+        compose.checkLayout("Journal editor")
         val editor = await(hasTestTag("journal-entry-editor"))
         editor.performScrollTo().performTextReplacement(text)
         await(hasText("Save entry") and hasClickAction()).assertIsDisplayed().assertIsEnabled().performClick()
@@ -40,6 +41,7 @@ class ReminderJournalVisualTest {
         click("Journal")
         await(hasSetTextAction()).performTextReplacement("mint perked")
         await(hasText("1 entry"))
+        compose.checkLayout("Journal search")
         click(title)
         await(hasTestTag("journal-entry-body") and hasText(text))
     }

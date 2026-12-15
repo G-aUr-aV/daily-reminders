@@ -91,7 +91,7 @@ class HorizonNativeScreenTest {
         compose.onNodeWithText("2 of 6 completed").performScrollTo().assertIsDisplayed()
 
         markDone.performScrollTo().performClick()
-        assertEquals(Outcome.DONE, savedOutcome(studioOccurrence))
+        assertTrue(savedOutcome(studioOccurrence) in setOf(Outcome.DONE, Outcome.LATE))
         tab("History")
         compose.onNodeWithText("Activity").assertIsSelected()
         compose.onNodeWithText("Call the studio").assertIsDisplayed()
@@ -267,6 +267,7 @@ class HorizonNativeScreenTest {
     }
 
     private fun capture(name: String) {
+        compose.checkLayout(name)
         compose.waitForIdle()
         compose.runOnIdle {
             val view = WindowInspector.getGlobalWindowViews().last { it.isShown }

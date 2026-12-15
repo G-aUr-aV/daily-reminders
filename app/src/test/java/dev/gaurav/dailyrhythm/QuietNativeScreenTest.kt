@@ -37,6 +37,7 @@ import java.time.temporal.TemporalAdjusters
 class QuietNativeScreenTest {
     @get:Rule val compose=createAndroidComposeRule<MainActivity>()
     private fun shot(name:String) {
+        if (!name.contains("in-flight")) compose.checkLayout(name)
         compose.waitForIdle()
         compose.runOnIdle {
             val root=android.view.inspector.WindowInspector.getGlobalWindowViews().last {it.isShown}
@@ -447,6 +448,110 @@ class QuietNativeScreenTest {
         compose.onNodeWithText("Water the plants").assertDoesNotExist()
         shot("032-outcomes-dark")
     }
+    @Test fun rangeSurvivesSearchDetailJournalAndWeek() {
+        RuntimeEnvironment.setQualifiers("w360dp-h800dp-night-mdpi")
+        val today = LocalDate.now()
+        val start = today.minusDays(2)
+        val dates = DateWindow(start, today)
+        compose.runOnIdle {
+            val prefs = Preferences(compose.activity)
+            val planner = FlexiblePlanner(prefs) { start.minusDays(10) }
+            fun record(day: LocalDate, title: String, done: Boolean) {
+                val item = planner.create(PlanVersion(day, title, rule = RepeatRule(RepeatKind.ONCE, oneDate = day)))
+                val id = FlexiblePlanner.identity(item, day)
+                if (done) planner.report(id, Entry(Outcome.DONE))
+                if (title.endsWith("walk")) FlexiblePlanner(prefs) { day }.saveJournalEntry(id, "Outside", java.time.Instant.now())
+            }
+            record(start.minusDays(10), "Earlier walk", true)
+            record(start, "Morning walk", true)
+            record(start, "Read", true)
+            repeat(8) { record(today.minusDays(1), "Monday $it", it < 7) }
+            record(today, "Evening walk", true)
+            repeat(7) { record(today, "Tuesday $it", it < 4) }
+        }
+        compose.activityRule.scenario.recreate()
+        tab("History")
+        compose.onNodeWithText("Week").performClick()
+        compose.onNodeWithText("14 of 18 completed").assertIsDisplayed()
+        shot("week-sparse-dark")
+        compose.onNodeWithText("Activity").performClick()
+        compose.onNodeWithText("Search").performClick()
+        compose.onNodeWithText("Search history").performTextReplacement("walk")
+        compose.onNodeWithText("Earlier walk").assertExists()
+        compose.onNodeWithText("Any date").performClick()
+        compose.onNode(hasText("Date range") and hasClickAction()).performClick()
+        compose.onNodeWithText("Type dates").performScrollTo().performClick()
+        compose.onNodeWithText("Start (YYYY-MM-DD)").performTextReplacement(start.toString())
+        compose.onNodeWithText("End (YYYY-MM-DD)").performTextReplacement(today.plusDays(1).toString())
+        compose.onNodeWithText("Apply range").assertIsNotEnabled()
+        compose.onNodeWithText("End (YYYY-MM-DD)").performTextReplacement(today.toString())
+        compose.onNodeWithText("Show calendar").performScrollTo().performClick()
+        shot("history-range-dark")
+        compose.onNodeWithText("Apply range").performClick()
+        compose.onNodeWithText("Earlier walk").assertDoesNotExist()
+        compose.onNodeWithText("Evening walk").assertIsDisplayed()
+        compose.onNodeWithText("Morning walk").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Back to history").performScrollTo().performClick()
+        compose.onNodeWithText("Search history").assertTextContains("walk")
+        compose.onNodeWithText(dates.label()).assertIsDisplayed()
+        shot("history-results-dark")
+        compose.onNodeWithText("Journal").performClick()
+        compose.onNodeWithText("2 entries").assertIsDisplayed()
+        compose.onNodeWithText("Earlier walk").assertDoesNotExist()
+        compose.onNodeWithText("Week").performClick()
+        compose.onNodeWithText("14 of 18 completed").assertIsDisplayed()
+        compose.onNodeWithText("View week details").performClick()
+        compose.onNodeWithText("14 of 18 completed").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Activity").performClick()
+        compose.onNodeWithText(dates.label()).performClick()
+        compose.onNode(hasText("Any date") and hasClickAction()).performClick()
+        compose.onNodeWithText("Earlier walk").assertExists()
+    }
+
+    @Test fun scheduleRangeIncludesBothEndpointsAndCanBeCleared() {
+        val today = LocalDate.now()
+        val nextMonth = today.plusMonths(1).withDayOfMonth(1)
+        compose.runOnIdle {
+            val planner = FlexiblePlanner(Preferences(compose.activity)) { today }
+            listOf("First" to 0L, "Last" to 4L, "Later" to 5L).forEach { (title, offset) ->
+                planner.create(PlanVersion(today, title, rule = RepeatRule(RepeatKind.ONCE, oneDate = nextMonth.plusDays(offset))))
+            }
+        }
+        compose.activityRule.scenario.recreate()
+        tab("Reminders")
+        compose.onNodeWithText("Any date").performClick()
+        compose.onNode(hasText("Date range") and hasClickAction()).performClick()
+        compose.onNodeWithContentDescription("Next month").performClick()
+        compose.onNodeWithContentDescription(dayLabel(nextMonth)).performClick()
+        compose.onNodeWithText("Apply range").assertIsNotEnabled()
+        compose.onNodeWithContentDescription(dayLabel(nextMonth.plusDays(4))).performClick()
+        compose.onNodeWithText("Apply range").performClick()
+        compose.onNodeWithText("First").assertExists()
+        compose.onNodeWithText("Last").assertExists()
+        compose.onNodeWithText("Later").assertDoesNotExist()
+        shot("schedule-range-light")
+        compose.onNodeWithText("Clear filter").performScrollTo().performClick()
+        compose.onNodeWithText("Later").assertExists()
+    }
+
+    @Test fun compactRangeAndEmptyResultsKeepRecoveryActionsReachable() {
+        RuntimeEnvironment.setQualifiers("w320dp-h560dp-night-mdpi")
+        RuntimeEnvironment.setFontScale(2f)
+        compose.activityRule.scenario.recreate()
+        tab("History")
+        compose.onNodeWithContentDescription("Choose date · ", substring = true).performScrollTo().performClick()
+        compose.onNode(hasText("Date range") and hasClickAction()).performScrollTo().performClick()
+        compose.onNodeWithText("Last 30 days").performScrollTo().performClick()
+        compose.onNodeWithText("Apply range").assertIsDisplayed()
+        shot("history-range-compact")
+        compose.onNodeWithText("Apply range").performClick()
+        compose.onNodeWithText("Clear dates").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText("Any date").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Week").performClick()
+        compose.onNodeWithText("View week details", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+    }
+
     @Test fun todayCompletionCanBeUndoneAndHistoryShowsTheLastSevenDays() {
         lateinit var id: String
         compose.runOnIdle {
@@ -564,7 +669,7 @@ class QuietNativeScreenTest {
             val today = LocalDate.now()
             val state = FlexiblePlanner(Preferences(compose.activity)) { today }.state
             assertEquals(today, state.deleted[itemId])
-            assertEquals(Outcome.DONE, state.reports.getValue(FlexiblePlanner.identity(itemId, today)).entry.outcome)
+            assertTrue(state.reports.getValue(FlexiblePlanner.identity(itemId, today)).entry.outcome in setOf(Outcome.DONE, Outcome.LATE))
         }
         tab("History")
         compose.onNodeWithText("Wake up").assertIsDisplayed()
@@ -612,6 +717,47 @@ class QuietNativeScreenTest {
             assertFalse(planner.occurrences(tomorrow).any { it.id == occurrence && it.scheduled })
             assertEquals(version, planner.state.items.getValue(FlexiblePlanner.parts(occurrence).first).at(today))
         }
+    }
+
+    @Test fun lateCompletionOpensWithDoneSelectedAndAcceptsAnEarlierTime() {
+        val day = LocalDate.now()
+        val logged = day.atTime(9, 30).atZone(java.time.ZoneId.systemDefault()).toInstant()
+        val id = compose.runOnIdle {
+            val planner = FlexiblePlanner(Preferences(compose.activity)) { day }
+            val item = planner.create(PlanVersion(day, "Morning walk", time = LocalTime.of(9, 0)))
+            FlexiblePlanner.identity(item, day).also { planner.report(it, Entry(Outcome.DONE, loggedAt = logged)) }
+        }
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Morning walk").performClick()
+        compose.onNodeWithText("Log outcome").performScrollTo().performClick()
+        compose.onNodeWithText("Done").assertIsSelected()
+        compose.onNode(hasText("Done late") and isSelectable()).assertDoesNotExist()
+        compose.onNodeWithText("Skipped").assertIsNotSelected()
+        shot("completion-outcome")
+        compose.onNodeWithText("Completed at").performClick()
+        compose.onNodeWithText("Type time").performClick()
+        compose.onNodeWithText("Hour").performTextReplacement("9")
+        compose.onNodeWithText("Minute").performTextReplacement("00")
+        if (compose.onAllNodesWithText("AM").fetchSemanticsNodes().isNotEmpty()) compose.onNodeWithText("AM").performClick()
+        compose.onNodeWithText("Set time").performClick()
+        compose.onNodeWithText("Save outcome").performClick()
+        compose.runOnIdle {
+            val saved = FlexiblePlanner(Preferences(compose.activity)) { day }.entry(id)
+            assertEquals(Entry(Outcome.DONE, LocalTime.of(9, 0), logged), saved)
+        }
+    }
+
+    @Test fun notificationExplainsExactTiming() {
+        add()
+        pickSuggestedTime()
+        compose.onNodeWithText("Alert").performScrollTo().performClick()
+        compose.onNode(hasText("Notification") and isSelectable()).performClick()
+        compose.onNodeWithText("More settings").performScrollTo().performClick()
+        compose.onNodeWithText("Android may delay this notification", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Exact timing").assertIsOff().performClick()
+        compose.onNodeWithText("Exact timing").assertIsOn()
+        compose.onNodeWithText("Android may delay this notification", substring = true).assertDoesNotExist()
+        shot("notification-exact-timing")
     }
 
     @Test fun alarmSoundHasBuiltInsAndKeepsDoneReachable() {
@@ -942,6 +1088,18 @@ class QuietNativeScreenTest {
         shot("033-optional-overlay")
     }
 
+    // receiveResult delivers the Intent but Robolectric does not install a URI permission.
+    @org.robolectric.annotation.Implements(className = "android.app.ContextImpl")
+    class PickerGrant : org.robolectric.shadows.ShadowContextImpl() {
+        @org.robolectric.annotation.Implementation
+        fun checkUriPermission(uri: Uri, pid: Int, uid: Int, flags: Int): Int =
+            if (uri.toString() == "content://downloads.fixture/document/downloaded" &&
+                pid == android.os.Process.myPid() && uid == android.os.Process.myUid() &&
+                flags == Intent.FLAG_GRANT_READ_URI_PERMISSION) android.content.pm.PackageManager.PERMISSION_GRANTED
+            else android.content.pm.PackageManager.PERMISSION_DENIED
+    }
+
+    @Config(shadows = [PickerGrant::class])
     @Test fun filePickerImportsAndSavesASongWithoutOpeningPhoneTones() {
         add()
         compose.onNodeWithText("Title").performTextInput("Choose tone")
@@ -976,6 +1134,7 @@ class QuietNativeScreenTest {
         compose.waitUntil(timeoutMillis = 8_000) {
             compose.onAllNodesWithText("Morning song.wav").fetchSemanticsNodes().isNotEmpty()
         }
+        compose.checkLayout("Imported sound")
         compose.onNodeWithText("Done").performClick()
         compose.onNodeWithText("Create reminder").performClick()
         compose.runOnIdle {

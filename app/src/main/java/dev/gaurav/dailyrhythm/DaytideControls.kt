@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -77,11 +78,11 @@ internal fun ReminderDialog(title: String, onDismiss: () -> Unit,
             val available = maxHeight
             Surface(Modifier.widthIn(max = 430.dp).fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                Column(Modifier.heightIn(max = available).padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ScrollableForm(Modifier.heightIn(max = available).padding(horizontal = 16.dp, vertical = 12.dp),
+                    arrangement = Arrangement.spacedBy(8.dp)) { body ->
                     Text(title, style = MaterialTheme.typography.headlineMedium,
-                        modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() })
-                    Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).semantics { heading() })
+                    Column(Modifier.fillMaxWidth().then(body),
                         verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                         verticalArrangement = Arrangement.spacedBy(4.dp)) { footer() }
@@ -92,15 +93,33 @@ internal fun ReminderDialog(title: String, onDismiss: () -> Unit,
 }
 
 @Composable
+internal fun DateFilterDialog(current: DateWindow?, initial: LocalDate, latest: LocalDate?,
+                              onDismiss: () -> Unit, onApply: (DateWindow?) -> Unit) {
+    ReminderCalendar(current?.end ?: initial, { latest == null || it <= latest }, "Choose today or an earlier date.",
+        onDismiss, { onApply(DateWindow(it)) }, current, onApply)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 private fun ReminderCalendar(initial: LocalDate, isSelectable: (LocalDate) -> Boolean, unavailableMessage: String,
-                             onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
-    var selected by remember { mutableStateOf(initial) }
-    var month by remember { mutableStateOf(YearMonth.from(initial)) }
-    var entering by remember { mutableStateOf(false) }
-    var text by remember { mutableStateOf(initial.toString()) }
+                             onDismiss: () -> Unit, onPick: (LocalDate) -> Unit,
+                             current: DateWindow? = null, onFilter: ((DateWindow?) -> Unit)? = null) {
+    var range by rememberSaveable { mutableStateOf(current?.single == false) }
+    var choosingStart by rememberSaveable { mutableStateOf(current?.single != false) }
+    var selected by rememberSaveable { mutableStateOf(current?.start ?: initial) }
+    var last by rememberSaveable { mutableStateOf(current?.end) }
+    var month by rememberSaveable { mutableStateOf(YearMonth.from(initial)) }
+    var entering by rememberSaveable { mutableStateOf(false) }
+    var text by rememberSaveable { mutableStateOf(selected.toString()) }
+    var endText by rememberSaveable { mutableStateOf(last?.toString().orEmpty()) }
     fun selectDay(day: LocalDate) {
         if (!isSelectable(day)) return
-        selected = day
+        if (range && !choosingStart && last == null && day >= selected) last = day
+        else {
+            selected = day
+            choosingStart = false
+            last = null
+        }
         month = YearMonth.from(day)
     }
     val locale = Locale.getDefault()
@@ -110,21 +129,66 @@ private fun ReminderCalendar(initial: LocalDate, isSelectable: (LocalDate) -> Bo
     val monthStart = month.atDay(1)
     val leading = (monthStart.dayOfWeek.value - first.value + 7) % 7
     val textDate = if (entering) runCatching { LocalDate.parse(text) }.getOrNull() else selected
-    val selectableDate = textDate?.takeIf(isSelectable)
-    ReminderDialog("Date", onDismiss, footer = {
+    val endDate = if (entering) runCatching { LocalDate.parse(endText) }.getOrNull() else last
+    val selectableDate = textDate?.takeUnless { range && choosingStart && !entering }?.takeIf(isSelectable)
+    val valid = selectableDate != null && (!range || endDate != null && endDate >= selectableDate && isSelectable(endDate))
+    val today = LocalDate.now()
+    ReminderDialog(if (range) "Date range" else "Date", onDismiss, footer = {
         TextButton(onClick = onDismiss) { Text("Cancel") }
-        Button(enabled = selectableDate != null, onClick = { selectableDate?.let(onPick) }) { Text("Choose date") }
+        Button(enabled = valid, onClick = {
+            if (range) onFilter?.invoke(DateWindow(requireNotNull(selectableDate), requireNotNull(endDate)))
+            else selectableDate?.let(onPick)
+        }) { Text(if (range) "Apply range" else "Choose date") }
     }) {
-        Text(if (compact) shortDate(textDate ?: selected) else dayLabel(textDate ?: selected),
+        if (onFilter != null) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !range, onClick = { range = false }, label = { Text("Single day") })
+                FilterChip(selected = range, onClick = {
+                    if (!range) {
+                        choosingStart = true
+                        last = null
+                        endText = ""
+                        range = true
+                    }
+                }, label = { Text("Date range") })
+                TextButton(onClick = { onFilter(null) }) { Text("Any date") }
+            }
+        }
+        if (!range) Text(if (compact) shortDate(textDate ?: selected) else dayLabel(textDate ?: selected),
             style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 4.dp))
+        else if (!entering) Text(
+            when {
+                choosingStart -> "Choose the first day"
+                last == null -> "${shortDate(selected)} · Choose the last day"
+                else -> DateWindow(selected, requireNotNull(last)).let { window ->
+                    window.label() + if (window.single) " · 1 day" else " · ${window.days} days"
+                }
+            },
+            style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         if (entering) {
             val unavailable = textDate != null && selectableDate == null
-            OutlinedTextField(text, { text = it.take(10) }, singleLine = true, label = { Text("Date (YYYY-MM-DD)") },
+            OutlinedTextField(text, { text = it.take(10) }, singleLine = true,
+                label = { Text(if (range) "Start (YYYY-MM-DD)" else "Date (YYYY-MM-DD)") },
                 modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions.Default, isError = unavailable,
                 supportingText = if (unavailable) ({ Text(unavailableMessage) }) else null)
+            if (range) {
+                val problem = when {
+                    endDate != null && !isSelectable(endDate) -> unavailableMessage
+                    endDate != null && textDate != null && endDate < textDate -> "End date must be on or after the start."
+                    else -> null
+                }
+                OutlinedTextField(endText, { endText = it.take(10) }, singleLine = true,
+                    label = { Text("End (YYYY-MM-DD)") }, modifier = Modifier.fillMaxWidth(), isError = problem != null,
+                    supportingText = problem?.let { { Text(it) } })
+            }
             TextButton(onClick = {
-                selectableDate?.let(::selectDay)
+                selectableDate?.let {
+                    selected = it
+                    choosingStart = false
+                    last = endDate.takeIf { valid && range }
+                    month = YearMonth.from(last ?: selected)
+                }
                 entering = false
             }) { Text("Show calendar") }
         } else {
@@ -154,18 +218,24 @@ private fun ReminderCalendar(initial: LocalDate, isSelectable: (LocalDate) -> Bo
                             if (day in 1..month.lengthOfMonth()) {
                                 val date = month.atDay(day)
                                 val available = isSelectable(date)
-                                val active = available && date == selected
+                                val active = available && if (range) !choosingStart && (date == selected || date == last) else date == selected
+                                val inside = range && available && date > selected && last?.let { date < it } == true
                                 val colors = MaterialTheme.colorScheme
                                 val shape = RoundedCornerShape(12.dp)
                                 Surface(Modifier.weight(1f).heightIn(min = 46.dp).padding(1.dp), shape = shape,
-                                    color = if (active) colors.primary else colors.surfaceContainerHigh,
+                                    color = when {
+                                        active -> colors.primary
+                                        inside -> androidx.compose.ui.graphics.lerp(colors.surfaceContainerHigh, colors.primary, .30f)
+                                        else -> colors.surfaceContainerHigh
+                                    },
                                     contentColor = when {
                                         active -> colors.onPrimary
+                                        inside -> colors.onSurface
                                         available -> colors.onSurface
                                         else -> colors.onSurface.copy(alpha = .4f)
                                     }) {
                                     Box(Modifier.clip(shape)
-                                        .selectable(selected = active, enabled = available,
+                                        .selectable(selected = active || inside, enabled = available,
                                             onClick = { selectDay(date) }, role = Role.RadioButton)
                                         .semantics { contentDescription = dayLabel(date) }, contentAlignment = Alignment.Center) {
                                         Text(day.toString(), style = MaterialTheme.typography.bodyMedium)
@@ -176,12 +246,25 @@ private fun ReminderCalendar(initial: LocalDate, isSelectable: (LocalDate) -> Bo
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                val today = LocalDate.now()
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(enabled = isSelectable(today), onClick = { selectDay(today) }) {
                     Text("Today")
                 }
-                TextButton(onClick = { text = selected.toString(); entering = true }) { Text("Type date") }
+                TextButton(onClick = {
+                    text = if (range && choosingStart) "" else selected.toString()
+                    endText = last?.toString().orEmpty()
+                    entering = true
+                }) { Text(if (range) "Type dates" else "Type date") }
+            }
+            if (onFilter != null && range) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(7L, 30L).forEach { count ->
+                    TextButton(onClick = {
+                        choosingStart = false
+                        selected = today.minusDays(count - 1)
+                        last = today
+                        month = YearMonth.from(today)
+                    }) { Text("Last $count days") }
+                }
             }
         }
     }

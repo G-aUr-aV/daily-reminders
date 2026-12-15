@@ -62,9 +62,9 @@ internal fun AlarmScreen(display: AlarmDisplay, onAction: (String) -> Unit, onSn
             val viewportHeight = maxHeight
             val compactText = LocalDensity.current.fontScale > 1.35f && (maxWidth < 360.dp || maxHeight < 600.dp)
             Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().verticalScroll(rememberScrollState())
-                .heightIn(min = viewportHeight).padding(horizontal = 24.dp, vertical = 24.dp),
+                .heightIn(min = viewportHeight).padding(horizontal = 24.dp, vertical = if (compactText) 8.dp else 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(if (compactText) 14.dp else 36.dp, Alignment.CenterVertically)) {
+                verticalArrangement = Arrangement.spacedBy(if (compactText) 8.dp else 36.dp, Alignment.CenterVertically)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!compactText) {
                         Surface(Modifier.size(54.dp), shape = CircleShape, color = colors.primaryContainer,
@@ -75,7 +75,9 @@ internal fun AlarmScreen(display: AlarmDisplay, onAction: (String) -> Unit, onSn
                     }
                     Text(display.time, textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.displayLarge.copy(
-                            fontSize = if (compactText) 40.sp else 60.sp, fontFeatureSettings = "tnum"))
+                            fontSize = if (compactText) 40.sp else 60.sp,
+                            lineHeight = if (compactText) 48.sp else MaterialTheme.typography.displayLarge.lineHeight,
+                            fontFeatureSettings = "tnum"))
                     Text(display.title, textAlign = TextAlign.Center, style = MaterialTheme.typography.headlineMedium,
                         modifier = Modifier.semantics { heading() })
                     if (!compactText) {
@@ -88,7 +90,7 @@ internal fun AlarmScreen(display: AlarmDisplay, onAction: (String) -> Unit, onSn
                     if (display.canComplete) AlarmDoneButton { onAction("done") }
                     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
                         color = colors.surfaceContainerLow) {
-                        Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                        Column(Modifier.padding(if (compactText) 8.dp else 12.dp), horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             if (!compactText) Text("Snooze", style = MaterialTheme.typography.titleMedium)
                             QuickAlarmSnoozes(onAction = onAction)

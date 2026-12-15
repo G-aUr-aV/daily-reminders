@@ -162,14 +162,17 @@ class ReminderImportVisualTest {
         return compose.onNodeWithText(text)
     }
 
-    private fun capture(name: String) = compose.runOnIdle {
-        val root = WindowInspector.getGlobalWindowViews().last { it.isShown }
-        val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
-        root.draw(Canvas(bitmap))
-        val target = File("build/reports/import-review/$name.png")
-        target.parentFile?.mkdirs()
-        target.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        bitmap.recycle()
+    private fun capture(name: String) {
+        compose.checkLayout(name)
+        compose.runOnIdle {
+            val root = WindowInspector.getGlobalWindowViews().last { it.isShown }
+            val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+            root.draw(Canvas(bitmap))
+            val target = File("build/reports/import-review/$name.png")
+            target.parentFile?.mkdirs()
+            target.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            bitmap.recycle()
+        }
     }
 
     private companion object {

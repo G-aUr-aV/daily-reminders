@@ -85,7 +85,7 @@ class ForegroundReminderTest {
                 assertNotNull("Expected the app's alarm completion control", done)
                 requireNotNull(done).click()
                 assertTrue("Expected completion and foreground notification removal", waitUntil(20_000) {
-                    FlexiblePlanner(storage) { LocalDate.now() }.entry(id).outcome == Outcome.DONE &&
+                    FlexiblePlanner(storage) { LocalDate.now() }.entry(id).outcome in setOf(Outcome.DONE, Outcome.LATE) &&
                         manager.activeNotifications.none { it.id == RingingService.NOTIFICATION }
                 })
                 assertFalse("Handling an unlocked alarm must not lock the device", keyguard.isDeviceLocked)

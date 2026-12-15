@@ -89,7 +89,7 @@ class RoutineReadingJourneyTest {
                     step = "complete the checklist and undo only its occurrence"
                     click(hasText(steps.last()))
                     await(hasText("Undo completion"))
-                    assertEquals(Outcome.DONE, planner().entry(checklist).outcome)
+                    assertTrue(planner().entry(checklist).outcome in setOf(Outcome.DONE, Outcome.LATE))
                     assertEquals(Outcome.DONE, planner().entry(preserved).outcome)
                     capture("routine-02-checklist-complete")
                     click(hasText("Undo completion"))

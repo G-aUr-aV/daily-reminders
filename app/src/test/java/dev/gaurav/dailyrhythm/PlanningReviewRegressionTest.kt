@@ -26,7 +26,7 @@ class PlanningReviewRegressionTest {
         assertTrue(error.message!!.contains("history"))
         assertEquals(before, kv.data)
         val restored = planner().occurrences(today).single { it.id == extra }
-        assertEquals(HistoryState.DONE, restored.state)
+        assertEquals(HistoryState.LATE, restored.state)
         assertEquals(LocalTime.of(12, 3), restored.actual)
     }
 
@@ -55,7 +55,7 @@ class PlanningReviewRegressionTest {
         p.undoItem(extra)
         val row = p.occurrences(today).single { it.id == extra }
         assertTrue(row.scheduled)
-        assertEquals(HistoryState.DONE, row.state)
+        assertEquals(HistoryState.LATE, row.state)
         assertEquals(LocalTime.NOON, row.time)
         assertThrows(IllegalArgumentException::class.java) { p.undoItem(extra) }
     }

@@ -20,7 +20,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -186,7 +185,7 @@ internal fun SoundControls(config: GentleConfig, bridge: LiveReminders, onChange
     }
     if (BuiltInAlarm.find(config.sound) == null && !showSaved) {
         Text(config.toneTitle.ifBlank { "Phone tone" }, style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     fun browseAudio() {
         stopPreview()
@@ -243,7 +242,7 @@ private fun SoundOption(title: String, selected: Boolean, enabled: Boolean, modi
     Row(modifier.fillMaxWidth().heightIn(min = 48.dp)
         .selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
         .padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         RadioButton(selected, onClick = null)
     }
 }

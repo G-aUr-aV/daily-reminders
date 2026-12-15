@@ -23,6 +23,23 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
 class DailyRemindersWidgetTest {
+    @Test fun minimumWidgetUsesTheSummaryInsteadOfClippingTheLastAction() {
+        val app: Application = RuntimeEnvironment.getApplication()
+        val manager = AppWidgetManager.getInstance(app)
+        val host = shadowOf(manager)
+        val id = host.createWidget(DailyRemindersWidget::class.java, R.layout.reminder_widget)
+        manager.updateAppWidgetOptions(id, android.os.Bundle().apply {
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 172)
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 118)
+        })
+        DailyRemindersWidget().onUpdate(app, manager, intArrayOf(id))
+        val view = host.getViewFor(id)
+        assertEquals(View.GONE, view.findViewById<View>(R.id.widget_footer).visibility)
+        assertEquals(View.GONE, view.findViewById<View>(R.id.widget_rule).visibility)
+        assertEquals("No plans", view.findViewById<TextView>(R.id.widget_header).text)
+        assertTrue(view.findViewById<View>(R.id.widget_add).performClick())
+    }
+
     @Test fun refreshAppliesTheSelectedAppearance() {
         val app: Application = RuntimeEnvironment.getApplication()
         val manager = AppWidgetManager.getInstance(app)

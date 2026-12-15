@@ -217,9 +217,9 @@ class CalendarSyncTest {
         val id = FlexiblePlanner.identity(item, yesterday)
         val pending = calendarOccurrences(planner, today, ZoneOffset.UTC, yesterday, setOf(id)).getValue(id)
         assertEquals("Stretch · No record", pending.title)
-        planner.report(id, Entry(Outcome.DONE, loggedAt = today.atStartOfDay().toInstant(ZoneOffset.UTC)))
+        planner.report(id, Entry(Outcome.DONE, loggedAt = today.atStartOfDay().toInstant(ZoneOffset.UTC)), ZoneOffset.UTC)
         val done = calendarOccurrences(planner, today, ZoneOffset.UTC, yesterday, setOf(id)).getValue(id)
-        assertEquals(pending.copy(title = "Stretch · Done"), done)
+        assertEquals(pending.copy(title = "Stretch · Done late"), done)
         val rows = (0L..6L).flatMap { planner.occurrences(today.minusDays(it)) }.filter { it.itemId == item }
         val now = today.atTime(9, 0).toInstant(ZoneOffset.UTC)
         assertEquals(HabitWeek(2, 1, 0, 0, 1), habitWeek(rows, now, ZoneOffset.UTC))

@@ -49,7 +49,7 @@ class CreationUsabilityTest {
         assertFalse(RhythmStore(kv).remindersEnabled)
         assertEquals(config, LiveStore(kv).read()!!.configs["wake"])
         val reopened = FlexiblePlanner(kv) { day }
-        assertEquals(Outcome.DONE, reopened.entry(id).outcome)
+        assertEquals(Outcome.LATE, reopened.entry(id).outcome)
         assertEquals("Earlier wake-up", reopened.state.items.getValue("wake").at(day)?.title)
     }
     @Test fun anytimeRequiresExplicitOffWithoutMutations(){val kv=storage();val before=kv.data.toMap();for(c in listOf(GentleConfig(true),GentleConfig(true,true,true)))assertThrows(IllegalArgumentException::class.java){PlannedCreation.create(kv,LiveStore(kv).read()!!,PlanVersion(day,"Anytime"),c,day)};assertEquals(before,kv.data);val id=PlannedCreation.create(kv,LiveStore(kv).read()!!,PlanVersion(day,"Anytime"),GentleConfig(false),day);assertNull(FlexiblePlanner(kv){day}.state.items.getValue(id).at(day)!!.time)}

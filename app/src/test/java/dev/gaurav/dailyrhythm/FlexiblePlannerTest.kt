@@ -134,13 +134,46 @@ class FlexiblePlannerTest {
         val p=planner(); day=day.plusDays(2); p.editOffice(setOf(DayOfWeek.TUESDAY))
         assertTrue(p.office(monday)); assertFalse(p.office(day)); assertTrue(p.office(monday.plusWeeks(1).plusDays(1)))
     }
+    @Test fun doneUsesTheScheduledMinuteUnlessAnActualTimeIsProvided() {
+        val p = planner()
+        val zone = ZoneId.of("Asia/Kolkata")
+        val wake = id("wake")
+        val due = day.atTime(6, 0).atZone(zone).toInstant()
+        fun mark(at: Instant, actual: LocalTime? = null) = p.report(wake, Entry(Outcome.DONE, actual, at), zone)
+        assertEquals(Outcome.DONE, mark(due.minusSeconds(60)).outcome)
+        assertEquals(Outcome.DONE, mark(due.plusSeconds(59)).outcome)
+        val late = mark(due.plusSeconds(60))
+        assertEquals(Entry(Outcome.LATE, loggedAt = due.plusSeconds(60)), late)
+        assertEquals(late, planner().entry(wake))
+        assertEquals(Outcome.DONE, mark(due.plusSeconds(60), LocalTime.of(6, 0)).outcome)
+        assertEquals(Outcome.LATE, mark(due, LocalTime.of(6, 1)).outcome)
+        p.report(wake, Entry())
+        assertEquals(Entry(), planner().entry(wake))
+    }
+
+    @Test fun doneRespectsMovesAnytimeExtrasAndMidnight() {
+        val p = planner()
+        val wake = id("wake")
+        val tomorrow = day.plusDays(1)
+        fun mark(id: String, date: LocalDate, time: LocalTime) = p.report(id,
+            Entry(Outcome.DONE, loggedAt = date.atTime(time).toInstant(ZoneOffset.UTC)), ZoneOffset.UTC).outcome
+        p.move(wake, tomorrow, LocalTime.NOON)
+        assertEquals(Outcome.DONE, mark(wake, tomorrow, LocalTime.of(11, 0)))
+        assertEquals(Outcome.LATE, mark(wake, tomorrow, LocalTime.of(12, 1)))
+        p.move(wake, tomorrow, null)
+        assertEquals(Outcome.DONE, mark(wake, tomorrow, LocalTime.of(23, 0)))
+        assertEquals(Outcome.DONE, mark(id("exercise"), tomorrow, LocalTime.MIDNIGHT))
+        val extra = p.addExtra("wake", day, LocalTime.of(23, 59))
+        assertEquals(Outcome.LATE, mark(extra, tomorrow, LocalTime.MIDNIGHT))
+    }
+
     @Test fun moveRetainsIdentityAndReportButSuppressesOriginalAndDoesNotDoubleCount() {
         val p=planner(); val old=id("pack"); p.report(old,Entry(Outcome.DONE,LocalTime.of(8,0)))
         p.move(old,day.plusDays(1),LocalTime.of(8,0))
         assertEquals(HistoryState.NOT_SCHEDULED,item(p,"pack").state)
         val moved=p.occurrences(day.plusDays(1)).single { it.id==old }
-        assertTrue(moved.scheduled); assertEquals(HistoryState.DONE,moved.state); assertEquals(LocalTime.of(8,0),moved.actual)
-        assertEquals(1,(p.occurrences(day)+p.occurrences(day.plusDays(1))).count { it.id==old && it.state==HistoryState.DONE })
+        assertTrue(moved.scheduled); assertEquals(HistoryState.LATE,moved.state); assertEquals(LocalTime.of(8,0),moved.actual)
+        assertEquals(1,(p.occurrences(day)+p.occurrences(day.plusDays(1))).count { it.id==old && it.state==HistoryState.LATE })
     }
     @Test fun moveToAnytimeDoesNotFallBackToOldTime() {
         val p=planner(); p.move(id("pack"),day.plusDays(1),null)

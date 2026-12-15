@@ -79,6 +79,7 @@ class QuietActiveWindowTest {
     }
     @After fun cleanup() {controller?.destroy();Shadows.shadowOf(Looper.getMainLooper()).idle()}
     private fun shot(name:String) {
+        compose.checkLayout(name)
         compose.waitForIdle();compose.runOnIdle {
             val view=WindowInspector.getGlobalWindowViews().last {it.isShown}
             val bitmap=android.graphics.Bitmap.createBitmap(view.width,view.height,android.graphics.Bitmap.Config.ARGB_8888)

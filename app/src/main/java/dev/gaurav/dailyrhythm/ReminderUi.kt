@@ -304,9 +304,10 @@ private fun CompletionBadge(progress: State<Float>) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun HistoryWeekDetail(
-    end: LocalDate, rows: List<PlannedOccurrence>, scopeLabel: String,
+    window: DateWindow, rows: List<PlannedOccurrence>, scopeLabel: String,
     selected: LocalDate, now: Instant, zone: ZoneId, alarmActive: Boolean, onAlarm: () -> Unit,
     onSelect: (LocalDate) -> Unit, onViewRecords: () -> Unit, onBack: () -> Unit
 ) {
@@ -314,28 +315,29 @@ internal fun HistoryWeekDetail(
     val byDate = remember(rows) { rows.groupBy { it.date } }
     val summary = habitWeek(rows, now, zone)
     val selectedDay = selected.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
-    QuietRoute("This week", onBack, alarmActive, onAlarm, largeHeader = true,
-        supporting = "${historyWeekRange(end)} · $scopeLabel", footer = {
+    QuietRoute(if (window.days == 7) "This week" else "Selected dates", onBack, alarmActive, onAlarm, largeHeader = true,
+        supporting = "${historyWeekRange(window)} · $scopeLabel", footer = {
             Button(onClick = onViewRecords, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text("View $selectedDay’s records")
             }
         }) {
         Text("${summary.done} of ${summary.planned} completed", style = MaterialTheme.typography.headlineMedium)
         Column {
-            (6L downTo 0L).forEach { offset ->
-                val date = end.minusDays(offset)
+            repeat(window.days) { offset ->
+                val date = window.start.plusDays(offset.toLong())
                 val counts = habitWeek(byDate[date].orEmpty(), now, zone)
                 val color = if (date == selected) colors.primaryContainer else colors.background
                 Surface(color = color, shape = MaterialTheme.shapes.medium) {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                    FlowRow(Modifier.fillMaxWidth().heightIn(min = 52.dp)
                         .selectable(selected = date == selected, onClick = { onSelect(date) }, role = Role.RadioButton)
                         .semantics {
                             contentDescription = "${dayLabel(date)}, ${counts.done} of ${counts.planned} completed"
                         }.padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault()), Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.Center) {
+                        Text(date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault()), Modifier.padding(end = 10.dp),
                             style = MaterialTheme.typography.titleMedium)
-                        Text("${counts.done} of ${counts.planned}", style = MaterialTheme.typography.labelLarge)
+                        Text("${counts.done} of ${counts.planned}", Modifier.align(Alignment.CenterVertically),
+                            style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -427,7 +429,7 @@ internal fun SetupAction(message: String, action: String, onClick: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ReminderTimePicker(
-    initial: LocalTime, onDismiss: () -> Unit, onAnytime: () -> Unit,
+    initial: LocalTime, onDismiss: () -> Unit, onAnytime: () -> Unit, anytimeLabel: String = "Anytime",
     day: LocalDate? = null, rollElapsed: Boolean = false, onChangeDay: (() -> Unit)? = null,
     alarmActive: Boolean = false, onAlarm: () -> Unit = {},
     now: () -> ZonedDateTime = ZonedDateTime::now,
@@ -517,7 +519,7 @@ internal fun ReminderTimePicker(
     }
     if (day == null) {
         ReminderDialog(if (type) "Enter time" else "Choose time", onDismiss, footer = {
-            TextButton(onClick = onAnytime) { Text("Anytime") }
+            TextButton(onClick = onAnytime) { Text(anytimeLabel) }
             Button(onClick = { selected?.let(onTime) }, enabled = selected != null) { Text("Set time") }
         }) { pickerContent() }
     } else {

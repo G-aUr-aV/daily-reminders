@@ -14,13 +14,12 @@ internal data class CalendarRecord(
 )
 
 internal fun calendarHistory(
-    planner: FlexiblePlanner, events: List<AlertEvent>, legacyDates: Set<LocalDate>, zone: ZoneId
+    planner: FlexiblePlanner, events: List<AlertEvent>, legacyDates: Set<LocalDate>, zone: ZoneId, dates: DateWindow? = null
 ): Sequence<CalendarRecord> {
     val activity = events.asReversed().filter { QuietPresentation.activityLabel(it) != null }
         .groupBy { it.at.atZone(zone).toLocalDate() }
-    val reportDates = planner.state.reports.asSequence().filter { it.value.entry.outcome != Outcome.UNLOGGED }
-        .map { (id, _) -> planner.state.changes[id]?.lastOrNull()?.date ?: FlexiblePlanner.parts(id).second }
-    val days = (activity.keys.asSequence() + reportDates + legacyDates.asSequence()).distinct().sorted()
+    val days = (activity.keys.asSequence() + planner.state.outcomeDates() + legacyDates.asSequence())
+        .filter { dates == null || it in dates }.distinct().sorted()
     return days.flatMap { day ->
         val alerts = activity[day].orEmpty().groupBy { it.id }
         val reports = planner.occurrences(day).filter { it.state in setOf(HistoryState.DONE, HistoryState.LATE, HistoryState.SKIPPED) }

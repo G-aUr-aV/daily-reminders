@@ -36,6 +36,7 @@ class ReviewerAlarmVisualTest {
                 })
             }
             compose.waitForIdle()
+            compose.checkLayout(name)
             compose.runOnIdle {
                 val window = WindowInspector.getGlobalWindowViews().last { it.isShown }
                 val bitmap = Bitmap.createBitmap(window.width, window.height, Bitmap.Config.ARGB_8888)
@@ -73,7 +74,8 @@ class ReviewerAlarmVisualTest {
         show("320-font200-dark", dark = true)
         compose.onNodeWithText("Done").assertIsDisplayed()
         compose.onNodeWithText("Snooze 5 min").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Slide to stop").performScrollTo().assertIsDisplayed()
+        val slider = compose.onNodeWithContentDescription("Slide to stop").assertIsDisplayed().fetchSemanticsNode()
+        assertEquals("Stop slider fits before scrolling", slider.size.height.toFloat(), slider.boundsInRoot.height, 1f)
         compose.onNodeWithText("More snooze options").performScrollTo().performClick()
         compose.onNodeWithText("30 minutes").performScrollTo().assertIsDisplayed()
     }

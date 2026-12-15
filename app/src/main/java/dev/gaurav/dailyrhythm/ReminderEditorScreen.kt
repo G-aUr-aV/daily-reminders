@@ -270,11 +270,11 @@ internal fun ReminderEditorScreen(
                             EditorButton("Starts", shortDate(start)) { pickDay(start) { effective = it.toString() } }
                         }
                         if (reminder.enabled && !reminder.ringing) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Exact timing", Modifier.weight(1f))
-                                Switch(reminder.precise, onCheckedChange = { reminder = reminder.copy(precise = it) },
-                                    modifier = Modifier.semantics { contentDescription = "Exact timing" })
-                            }
+                            SettingsSwitch("Exact timing", when {
+                                !reminder.precise -> "Android may delay this notification to save battery."
+                                !bridge.exactAllowed() -> "Allow Alarms & reminders in Android settings or this notification won’t be scheduled."
+                                else -> "Request delivery at the scheduled time, even when the phone is idle."
+                            }, reminder.precise) { reminder = reminder.copy(precise = it) }
                             onAndroidSound?.let { LabeledRow("Notification sound", onClick = it) }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -354,9 +354,10 @@ internal fun ReminderEditorScreen(
             timePicker = false
         }
     )
-    if (discard) AlertDialog(onDismissRequest = { discard = false }, title = { Text("Discard changes?") },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Discard") } },
-        dismissButton = { TextButton(onClick = { discard = false }) { Text("Keep editing") } })
+    if (discard) ReminderDialog("Discard changes?", onDismiss = { discard = false }, footer = {
+        TextButton(onClick = { discard = false }) { Text("Keep editing") }
+        TextButton(onClick = onDismiss) { Text("Discard") }
+    }) {}
 }
 
 private fun repeatLabel(kind: RepeatKind) = when (kind) {

@@ -67,7 +67,7 @@ class RedesignJourneysTest {
             captureScreen("today-populated")
             click(markDone)
             await(markedDone)
-            assertEquals(Outcome.DONE, planner().entry(occurrenceId).outcome)
+            assertTrue(planner().entry(occurrenceId).outcome in setOf(Outcome.DONE, Outcome.LATE))
             assertTrue(planner().isArchived(item.id, today))
             step = "undo the completion"
             click(hasText("Undo"))
@@ -79,7 +79,7 @@ class RedesignJourneysTest {
             click(markDone)
             await(markedDone)
             awaitGone(markedDone, timeoutMillis = 15_000)
-            assertEquals(Outcome.DONE, planner().entry(occurrenceId).outcome)
+            assertTrue(planner().entry(occurrenceId).outcome in setOf(Outcome.DONE, Outcome.LATE))
         }
     }
 
