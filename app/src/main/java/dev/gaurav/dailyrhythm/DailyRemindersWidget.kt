@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.format.DateFormat
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
@@ -115,13 +116,29 @@ class DailyRemindersWidget : AppWidgetProvider() {
             val agenda = rows.getOrDefault(emptyList())
             val done = agenda.count { it.state == HistoryState.DONE || it.state == HistoryState.LATE }
             val pending = agenda.filter { it.state == HistoryState.UNLOGGED }
-            val fit = ((height - 72) / 48).coerceIn(0, 8)
+            // Reserve the 12 dp insets, divider and text lines before allocating touch targets.
+            val scale = context.resources.configuration.fontScale.coerceAtLeast(1f)
+            val compact = width < 220 * scale
+            val headerHeight = if (compact) 48 else 70 // One count line or up to two dated lines
+            val rowHeight = maxOf(48, kotlin.math.ceil(42 * scale).toInt())
+            val fit = ((height - 24 - 7 - headerHeight * scale) / rowHeight).toInt().coerceIn(0, 8)
+            val summaryOnly = fit == 0
+            val fullSummary = "${shortDate(today)} · $done of ${agenda.size} completed"
+            val summary = when {
+                rows.isFailure -> "Open app"
+                (compact || summaryOnly) && agenda.isEmpty() -> "No plans"
+                compact || summaryOnly -> "$done / ${agenda.size}"
+                else -> fullSummary
+            }
             val visible = pending.take(if (pending.size > fit) (fit - 1).coerceAtLeast(0) else fit)
             val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java),
                 PendingIntent.FLAG_IMMUTABLE)
             val add = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java)
                 .setAction(OPEN_CREATOR).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
-            layout.setTextViewText(R.id.widget_header, "${shortDate(today)} · $done of ${agenda.size} completed")
+            layout.setTextViewTextSize(R.id.widget_heading, TypedValue.COMPLEX_UNIT_SP, if (compact) 18f else 25f)
+            layout.setTextViewText(R.id.widget_header, summary)
+            layout.setContentDescription(R.id.widget_open_today, if (rows.isFailure) "Open Daily Reminders" else fullSummary)
+            layout.setViewVisibility(R.id.widget_rule, if (summaryOnly) View.GONE else View.VISIBLE)
             layout.setOnClickPendingIntent(R.id.widget_open_today, open)
             layout.setOnClickPendingIntent(R.id.widget_add, add)
             layout.removeAllViews(R.id.widget_rows)
@@ -131,7 +148,8 @@ class DailyRemindersWidget : AppWidgetProvider() {
                 child.applyColor(R.id.widget_time, "setTextColor", R.color.widget_muted, palette.onSurfaceVariant.toArgb(), followSystem)
                 child.applyColor(R.id.widget_done, "setTextColor", R.color.widget_accent, palette.primary.toArgb(), followSystem)
                 val time = row.time?.format(timeFormat) ?: "Anytime"
-                child.setTextViewText(R.id.widget_title, row.title)
+                child.setTextViewText(R.id.widget_title, if (compact) "$time · ${row.title}" else row.title)
+                child.setViewVisibility(R.id.widget_time, if (compact) View.GONE else View.VISIBLE)
                 child.setTextViewText(R.id.widget_time, time)
                 child.setContentDescription(R.id.widget_open_row, "${row.title}, $time")
                 val openRow = Intent(context, MainActivity::class.java).setAction(OPEN_OCCURRENCE)
@@ -147,14 +165,17 @@ class DailyRemindersWidget : AppWidgetProvider() {
                         .setData(Uri.Builder().scheme("dailyrhythm").authority("widget").appendPath(row.id).build())
                         .putExtra(ITEM, row.id)
                     child.setContentDescription(R.id.widget_done, "Mark ${row.title} done")
-                    child.setTextViewText(R.id.widget_done, if (width >= 240) "✓  Done" else "✓")
+                    child.setTextViewText(R.id.widget_done, if (width >= 240 * scale) "✓  Done" else "✓")
                     child.setOnClickPendingIntent(R.id.widget_done,
                         PendingIntent.getBroadcast(context, 0, action, PendingIntent.FLAG_IMMUTABLE))
                 }
                 layout.addView(R.id.widget_rows, child)
             }
             val footer = when {
+                summaryOnly -> null
                 rows.isFailure -> "Open Daily Reminders"
+                compact && pending.isEmpty() -> "All done".takeIf { agenda.isNotEmpty() }
+                compact && pending.size > visible.size -> if (visible.isEmpty()) "${pending.size} left" else "${pending.size - visible.size} more"
                 pending.isEmpty() -> if (agenda.isEmpty()) "Nothing scheduled" else "All caught up"
                 visible.isEmpty() -> "${pending.size} pending"
                 pending.size > visible.size -> "${pending.size - visible.size} more · Open Today"

@@ -107,7 +107,7 @@ internal fun ReminderSearch(query: String, onQuery: (String) -> Unit, label: Str
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun LibraryToolbar(filter: ReminderFilter, count: Int, onFilter: () -> Unit) {
+internal fun LibraryToolbar(filter: ReminderFilter, count: Int, dates: DateWindow?, onDate: () -> Unit, onFilter: () -> Unit) {
     FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween) {
         TextButton(onClick = onFilter, shape = MaterialTheme.shapes.small,
@@ -119,6 +119,7 @@ internal fun LibraryToolbar(filter: ReminderFilter, count: Int, onFilter: () -> 
             Spacer(Modifier.width(6.dp))
             ReminderIcon(ReminderGlyph.EXPAND, Modifier.size(16.dp))
         }
+        HistoryDateButton(dates, onDate)
         if (count > 0) {
             Text(if (count == 1) "1 schedule" else "$count schedules",
                 Modifier.align(Alignment.CenterVertically).semantics { heading() },
@@ -149,16 +150,14 @@ internal data class HistorySearchResult(val id: String, val date: LocalDate, val
 
 internal fun searchHistory(planner: FlexiblePlanner, live: LiveState, legacyDates: Set<LocalDate>,
                            query: String, filter: ReminderFilter, zone: java.time.ZoneId,
-                           itemId: String? = null): List<HistorySearchResult> {
+                           itemId: String? = null, dates: DateWindow? = null): List<HistorySearchResult> {
     val state = planner.state
     val today = LocalDate.now(zone)
     val events = live.events.mapNotNull { event ->
         QuietPresentation.activityLabel(event)?.let { label -> Triple(event.id, event.at.atZone(zone).toLocalDate(), label) }
     }.groupBy { it.second }
-    val reportDates = state.reports.filterValues { it.entry.outcome != Outcome.UNLOGGED }.keys.map { id ->
-        state.changes[id]?.lastOrNull()?.date ?: FlexiblePlanner.parts(id).second
-    }
-    return (events.keys + reportDates + legacyDates).filter { it <= today }.sortedDescending().flatMap { date ->
+    return (events.keys + state.outcomeDates() + legacyDates)
+        .filter { it <= today && (dates == null || it in dates) }.sortedDescending().flatMap { date ->
         val rows = planner.occurrences(date).filter { it.state in setOf(HistoryState.DONE, HistoryState.LATE, HistoryState.SKIPPED) }
             .associateBy { it.id }
         val activity = events[date].orEmpty().associateBy { it.first }

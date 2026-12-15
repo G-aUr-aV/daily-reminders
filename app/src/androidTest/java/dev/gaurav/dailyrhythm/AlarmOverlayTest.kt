@@ -59,7 +59,7 @@ class AlarmOverlayTest {
             while (notification() != null && SystemClock.elapsedRealtime() < end) SystemClock.sleep(200)
             assertNull(notification())
             assertFalse(bridge.state().active.containsKey(id))
-            assertEquals(overlay && fullScreen, FlexiblePlanner(Preferences(context)) { date }.entry(id).outcome == Outcome.DONE)
+            assertEquals(overlay && fullScreen, FlexiblePlanner(Preferences(context)) { date }.entry(id).outcome in setOf(Outcome.DONE, Outcome.LATE))
         }
     }
 }

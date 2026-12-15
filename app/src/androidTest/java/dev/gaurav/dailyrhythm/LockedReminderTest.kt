@@ -90,7 +90,7 @@ class LockedReminderTest {
         assertNotNull(done)
         requireNotNull(done).click()
         assertTrue("The locked action should write the outcome and end the session", waitUntil(20_000) {
-            FlexiblePlanner(storage) { LocalDate.now() }.entry(id).outcome == Outcome.DONE &&
+            FlexiblePlanner(storage) { LocalDate.now() }.entry(id).outcome in setOf(Outcome.DONE, Outcome.LATE) &&
                 id !in bridge.state().active && RingingService.snapshot() == null
         })
         assertTrue("Completing the reminder must leave the device locked", keyguard.isDeviceLocked)

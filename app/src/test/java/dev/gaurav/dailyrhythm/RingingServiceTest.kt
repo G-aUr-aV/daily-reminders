@@ -223,7 +223,7 @@ class RingingServiceTest {
         Shadows.shadowOf(Looper.getMainLooper()).idle()
         supplied.handle(intent)
         val plan = FlexiblePlanner(kv) { first.day }
-        assertEquals(Outcome.DONE, plan.entry(first.id).outcome)
+        assertEquals(Outcome.LATE, plan.entry(first.id).outcome)
         assertEquals(Entry(), plan.entry(second.id))
         assertTrue(RingingService.contains(second.token))
     }
@@ -353,7 +353,7 @@ class RingingServiceTest {
         Shadows.shadowOf(Looper.getMainLooper()).idle()
         assertTrue(supplied.state().active.isEmpty())
         assertTrue(supplied.state().pending.values.none { FlexiblePlanner.parts(it.id).first in setOf("pack", "depart") })
-        assertEquals(Outcome.DONE, planner.entry(a.id).outcome)
+        assertEquals(Outcome.LATE, planner.entry(a.id).outcome)
     }
 
     @Test fun notificationOnlyAlarmKeepsControlsAndDoesNotRequestFullScreen() {

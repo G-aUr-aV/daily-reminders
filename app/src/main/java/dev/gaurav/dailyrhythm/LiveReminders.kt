@@ -424,7 +424,7 @@ class LiveReminders(private val context:Context,private val now:()->Instant={Ins
             }
             "done" -> {
                 if (r.version.kind != ItemKind.ROUTINE) return
-                p.report(id, Entry(Outcome.DONE, loggedAt = now()))
+                p.report(id, Entry(Outcome.DONE, loggedAt = now()), zone())
                 store.save(state.copy(active = state.active - id, pending = state.pending - id))
                 platform.dismiss(id)
                 platform.cancel(a)

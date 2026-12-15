@@ -51,9 +51,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 internal enum class HistoryPane(val label: String) {
     ACTIVITY("Activity"), WEEK("Week"), JOURNAL("Journal")
@@ -140,10 +137,9 @@ internal fun HistoryPaneTransition(selected: HistoryPane, modifier: Modifier = M
 }
 
 @Composable
-internal fun HistoryDateButton(date: LocalDate, onClick: () -> Unit) {
-    val fullLabel = dayLabel(date)
-    val label = if (date.year == LocalDate.now().year) shortDate(date)
-        else date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+internal fun HistoryDateButton(dates: DateWindow?, onClick: () -> Unit) {
+    val label = dates?.label() ?: "Any date"
+    val fullLabel = if (dates?.single == true) dayLabel(dates.start) else label
     TextButton(onClick = onClick, shape = MaterialTheme.shapes.small,
         contentPadding = PaddingValues(end = 6.dp, top = 4.dp, bottom = 4.dp),
         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
@@ -158,7 +154,7 @@ internal fun HistoryDateButton(date: LocalDate, onClick: () -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun HistoryActivityControls(
-    date: LocalDate, onDate: () -> Unit, filterLabel: String?, onFilters: () -> Unit,
+    dates: DateWindow?, onDate: () -> Unit, filterLabel: String?, onFilters: () -> Unit,
     query: String, onQueryChange: (String) -> Unit, searchOpen: Boolean, onSearchOpenChange: (Boolean) -> Unit
 ) {
     val searchFocus = remember { FocusRequester() }
@@ -166,11 +162,8 @@ internal fun HistoryActivityControls(
     val keyboard = LocalSoftwareKeyboardController.current
     var focusSearch by remember { mutableStateOf(false) }
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        AnimatedVisibility(!searchOpen, modifier = Modifier.align(Alignment.CenterVertically),
-            enter = expandVertically(tween(180)), exit = shrinkVertically(tween(150))) {
-            HistoryDateButton(date, onDate)
-        }
-        Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically) {
+        HistoryDateButton(dates, onDate)
+        FlowRow(Modifier.align(Alignment.CenterVertically)) {
             TextButton(onClick = { keyboard?.hide(); onFilters() }, shape = MaterialTheme.shapes.small,
                 contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.heightIn(min = 48.dp)) {
                 Text("Filters")

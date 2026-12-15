@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.5.8
+
+- Short windows let the editor, dialogs and journal scroll through their actions. Search makes room for the keyboard on small screens.
+- Long sound names and journal filter labels wrap. Checklist and weekly totals move to a second line when needed.
+- The home screen widget switches to a compact summary when there is too little room for a reminder row.
+
+## 1.5.7
+
+- Choose **Date range** from the date above History or from **Filters → Filter by date**. Tap the first and last days, type both dates, or pick the last 7 or 30 days. **Any date** clears the date filter.
+- Activity search, Journal, Week and history export use the selected dates, including both endpoints. Longer ranges appear in weekly groups, newest first. Open a week to inspect individual days.
+- Week shows daily completion counts and the share completed. A dash means nothing was planned that day.
+- Use the date menu in Reminders to find schedules with occurrences in a period, including future dates. Alarm diagnostics can filter recent activity by date.
+
+## 1.5.6
+
+- Tap **Done** once. Completions after the scheduled minute show as **Done late**. Anytime reminders always count as done. To correct a time, open **Log outcome → Completed at**.
+- **Exact timing** in the reminder editor explains when Android may delay a notification and when alarm access is required.
+
 ## 1.5.5
 
 - Full-screen alarms can open over other apps while your phone is unlocked. Grant **Display over other apps** in the reminder editor or under **Settings → Alerts & sounds → Android alarm permissions**. Leave it off to keep the banner. Regular ringing notifications and lock-screen alarms work as before.

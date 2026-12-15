@@ -14,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -76,7 +77,33 @@ internal fun AgendaPanelDivider() {
     HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = MaterialTheme.colorScheme.outlineVariant)
 }
 
-/** A full-height route with fixed navigation and actions around the scrollable content. */
+@Composable
+internal fun LoadError(message: String) {
+    Surface(Modifier.fillMaxSize()) {
+        Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp)) {
+            Text(message)
+        }
+    }
+}
+
+/** Keep actions pinned when space permits. In a short window give the entire form
+ * one scroll range so the header and actions cannot leave a zero-height body. */
+@Composable
+internal fun ScrollableForm(
+    modifier: Modifier, fillBody: Boolean = false,
+    arrangement: Arrangement.Vertical = Arrangement.Top,
+    content: @Composable ColumnScope.(body: Modifier) -> Unit
+) {
+    BoxWithConstraints(modifier) {
+        val scrollAll = maxHeight < if (LocalDensity.current.fontScale >= 1.35f) 360.dp else 240.dp
+        val scroll = rememberScrollState()
+        Column(if (scrollAll) Modifier.fillMaxWidth().verticalScroll(scroll) else Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = arrangement) {
+            content(if (scrollAll) Modifier else Modifier.weight(1f, fill = fillBody).verticalScroll(scroll))
+        }
+    }
+}
+
 @Composable internal fun QuietRoute(
     title: String, onBack: () -> Unit, alarmActive: Boolean, onAlarm: () -> Unit,
     footer: (@Composable () -> Unit)? = null, largeHeader: Boolean = false,
@@ -84,7 +111,7 @@ internal fun AgendaPanelDivider() {
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val safeInsets = WindowInsets.safeDrawing.union(WindowInsets.safeGestures.only(WindowInsetsSides.Bottom))
-        Column(Modifier.fillMaxSize().windowInsetsPadding(safeInsets), horizontalAlignment = Alignment.CenterHorizontally) {
+        ScrollableForm(Modifier.fillMaxSize().windowInsetsPadding(safeInsets), fillBody = true) { body ->
             val routeWidth = Modifier.widthIn(max = 560.dp).fillMaxWidth()
             Row(routeWidth.heightIn(min = 56.dp).padding(start = 6.dp, end = 16.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -96,7 +123,7 @@ internal fun AgendaPanelDivider() {
             if (!largeHeader) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             if (alarmActive) AlertAccess(onAlarm)
             val sides = if (largeHeader) 24.dp else 16.dp
-            Column(routeWidth.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = sides, vertical = 16.dp),
+            Column(routeWidth.then(body).padding(horizontal = sides, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(if (largeHeader) 20.dp else 12.dp)) {
                 if (largeHeader) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(title, Modifier.semantics { heading() },

@@ -74,8 +74,9 @@ class MainActivity:ComponentActivity() {
                 }
             }
             AgendaTheme(dark = dark, pureBlack = pureBlack) {
-                if(startup.isFailure) Surface {Text("Daily Reminders could not load reminders. Existing data was not reset. ${startup.exceptionOrNull()?.message}")}
-                else ReminderDateHost {
+                if (startup.isFailure) {
+                    LoadError("Daily Reminders could not load reminders. Existing data was not reset. ${startup.exceptionOrNull()?.message}")
+                } else ReminderDateHost {
                     val navigation = incomingIntent
                     DailyRhythmApp(navigation?.let {
                         validatedNotificationOpen(this, it) ?: DailyRemindersWidget.validatedOpen(this, it)

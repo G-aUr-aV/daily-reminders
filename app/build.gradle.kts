@@ -14,8 +14,8 @@ android {
         applicationId = "dev.gaurav.dailyrhythm"
         minSdk = 26
         targetSdk = 36
-        versionCode = 32
-        versionName = "1.5.5"
+        versionCode = 35
+        versionName = "1.5.8"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {

@@ -62,7 +62,7 @@ class ReminderJournalTest {
         val records = journalRecords(planner)
         assertEquals(listOf(walkOccurrence, base), records.map { it.id })
         assertEquals(listOf(base), searchJournal(records, "  BALCONY   mint ", null, null).map { it.id })
-        assertEquals(listOf(walkOccurrence), searchJournal(records, "", null, day).map { it.id })
+        assertEquals(listOf(walkOccurrence), searchJournal(records, "", null, DateWindow(day)).map { it.id })
         assertEquals(listOf(base), searchJournal(records, "", reminder, null).map { it.id })
         assertTrue(searchJournal(records, "instructions", null, null).isEmpty())
         assertTrue(searchJournal(records, "mint", walk, null).isEmpty())

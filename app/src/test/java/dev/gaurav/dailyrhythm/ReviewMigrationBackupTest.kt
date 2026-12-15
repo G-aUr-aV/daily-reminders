@@ -70,8 +70,8 @@ class ReviewMigrationBackupTest {
         val id = planner.create(PlanVersion(day, "Pack bag", time = LocalTime.of(8, 0),
             category = ReminderCategory.WORK, checklist = listOf("Charger", "Keys")))
         val record = FlexiblePlanner.identity(id, day)
-        assertFalse(planner.setStep(record, "Charger", true, completion))
-        assertTrue(planner.setStep(record, "Keys", true, completion))
+        assertFalse(planner.setStep(record, "Charger", true, completion, java.time.ZoneOffset.UTC))
+        assertTrue(planner.setStep(record, "Keys", true, completion, java.time.ZoneOffset.UTC))
         assertTrue(planner.state.checkedSteps[FlexiblePlanner.identity(id, day.plusDays(1))].isNullOrEmpty())
 
         val soundId = UUID.randomUUID().toString()
@@ -95,7 +95,7 @@ class ReviewMigrationBackupTest {
         assertThrows(Exception::class.java) {
             LocalBackup.read(app, ByteArrayInputStream(bytes.copyOf(bytes.size - 1)), password)
         }
-        assertEquals(Outcome.DONE, planner.entry(record).outcome)
+        assertEquals(Outcome.LATE, planner.entry(record).outcome)
 
         storage.putAll(mapOf(FlexiblePlanner.KEY to null, LiveStore.KEY to null))
         AlarmTitlePrivacy.setShowOnLockScreen(storage, true)
@@ -108,7 +108,7 @@ class ReviewMigrationBackupTest {
         }
         val restored = FlexiblePlanner(storage) { day }
         assertEquals(ReminderCategory.WORK, restored.state.items[id]?.at(day)?.category)
-        assertEquals(Entry(Outcome.DONE, loggedAt = completion), restored.entry(record))
+        assertEquals(Entry(Outcome.LATE, loggedAt = completion), restored.entry(record))
         assertEquals(setOf("Charger", "Keys"), restored.state.checkedSteps[record])
         assertEquals(config, LiveStore(storage).read()?.configs?.get(id))
         assertEquals("My alarm sound", SoundLibrary(app).entries().single().name)
