@@ -191,7 +191,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
 
     fun markDone(id: String): Boolean {
         lateinit var logged: Entry
-        if (!mutate { logged = planner.report(id, Entry(Outcome.DONE, loggedAt = Instant.now())) }) return false
+        if (!mutate { logged = planner.report(id, Entry(Outcome.DONE, loggedAt = Instant.now()), localZone) }) return false
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
             if (snackbar.showSnackbar("Marked done", "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) {

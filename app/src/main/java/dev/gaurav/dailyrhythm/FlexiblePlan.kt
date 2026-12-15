@@ -378,7 +378,12 @@ class FlexiblePlanner(private val kv: KeyValue, private val persistMigration: Bo
         return entry.copy(outcome = if (late) Outcome.LATE else Outcome.DONE)
     }
 
-    fun report(id: String, entry: Entry, zone: ZoneId = ZoneId.systemDefault()): Entry {
+    // The upgrade test also runs against 0.7.0, whose two-argument report returns Unit.
+    fun report(id: String, entry: Entry) {
+        report(id, entry, ZoneId.systemDefault())
+    }
+
+    fun report(id: String, entry: Entry, zone: ZoneId): Entry {
         refresh()
         val (item, anchor) = parts(id)
         val version = requireNotNull(state.items.getValue(item).at(anchor))
