@@ -1,7 +1,7 @@
 <resources>
-    <color name="widget_surface">#11121C</color>
-    <color name="widget_ink">#F4F2FF</color>
-    <color name="widget_accent">#C2B6FF</color>
+    <color name="widget_surface">#111329</color>
+    <color name="widget_ink">#FAF8FF</color>
+    <color name="widget_accent">#FFB98B</color>
     <color name="widget_muted">#B0B3CA</color>
     <color name="widget_divider">#343648</color>
 </resources>

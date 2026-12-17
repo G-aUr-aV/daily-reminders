@@ -12,6 +12,7 @@ import kotlinx.serialization.Serializable
 @Serializable internal object HistoryRoute
 @Serializable internal object SettingsRoute
 @Serializable internal data class SettingsCategoryRoute(val category: SettingsCategory)
+@androidx.annotation.Keep
 @Serializable internal enum class SettingsCategory(val title: String) {
     APPEARANCE("Appearance"),
     ALERTS("Alerts & sounds"),

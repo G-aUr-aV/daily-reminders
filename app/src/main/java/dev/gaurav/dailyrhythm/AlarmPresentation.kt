@@ -218,6 +218,7 @@ internal fun AlarmWindowContent(window: android.view.Window, panel: AlarmPanel?)
     val preferences = remember(context) { Preferences(context) }
     val revision by preferences.changes.collectAsStateWithLifecycle()
     val appearance = remember(revision) { runCatching { Appearance.read(preferences) }.getOrDefault(Appearance.SYSTEM) }
+    val edition = remember(revision) { runCatching { Edition.read(preferences) }.getOrDefault(Edition.ROOFTOPS) }
     val dark = appearance.isDark(isSystemInDarkTheme())
     val pureBlack = appearance.usesPureBlack(dark, preferences)
     SideEffect {
@@ -226,7 +227,7 @@ internal fun AlarmWindowContent(window: android.view.Window, panel: AlarmPanel?)
             isAppearanceLightNavigationBars = !dark
         }
     }
-    AgendaTheme(dark = dark, pureBlack = pureBlack) { panel?.Content() }
+    AgendaTheme(dark = dark, pureBlack = pureBlack, edition = edition) { panel?.Content() }
 }
 
 /** Opened by the current ringing notification. Automatic alarms may appear over keyguard. */

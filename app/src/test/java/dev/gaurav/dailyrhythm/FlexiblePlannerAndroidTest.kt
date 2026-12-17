@@ -3,7 +3,6 @@ package dev.gaurav.dailyrhythm
 import android.app.Application
 import android.content.Context
 import androidx.activity.compose.setContent
-import androidx.compose.material3.MaterialTheme
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -39,7 +38,7 @@ class FlexiblePlannerAndroidTest {
         val controller=Robolectric.buildActivity(MainActivity::class.java).setup()
         // Use a fresh ComposeView rather than asynchronously replacing the existing home composition.
         val preview=androidx.compose.ui.platform.ComposeView(controller.get())
-        preview.setContent { MaterialTheme { FlexiblePlannerLab(onExit={}) } }
+        preview.setContent { AgendaTheme { ReminderDateHost { DailyRhythmApp() } } }
         controller.get().setContentView(preview)
         preview.createComposition()
         shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(100))

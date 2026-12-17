@@ -20,6 +20,10 @@ import org.robolectric.annotation.GraphicsMode
 
 /** Check laid-out nodes, including content below the fold. Scroll viewports may clip along their own axis. */
 internal fun ComposeTestRule.checkLayout(screen: String) {
+    // Image decoding runs off the Compose test clock. Capture a settled illustration.
+    waitUntil(timeoutMillis = 10_000) {
+        onAllNodesWithTag(SCENE_LOADING, useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
+    }
     val nodes = onAllNodes(SemanticsMatcher("text or control") {
         SemanticsActions.GetTextLayoutResult in it.config || SemanticsActions.OnClick in it.config
     }, useUnmergedTree = true).fetchSemanticsNodes()

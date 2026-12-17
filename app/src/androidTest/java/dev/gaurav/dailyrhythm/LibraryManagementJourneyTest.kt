@@ -96,7 +96,7 @@ class LibraryManagementJourneyTest {
                     try {
                         step = "enter Reorder and move the second schedule up"
                         label("Reminders")
-                        description("Schedule options")
+                        description("Reminder options")
                         label("Reorder")
                         show(await(hasText("Reorder reminders")))
                         description("Move $second up")
@@ -107,7 +107,7 @@ class LibraryManagementJourneyTest {
 
                         step = "recreate the app and verify the saved visual order"
                         scenario.recreate()
-                        await(hasText("Schedules"))
+                        await(hasText("Reminders") and !hasClickAction())
                         val firstRow = show(await(hasText(first)))
                         val secondRow = show(await(hasText(second)))
                         assertTrue(secondRow.fetchSemanticsNode().positionInRoot.y < firstRow.fetchSemanticsNode().positionInRoot.y)
@@ -122,7 +122,7 @@ class LibraryManagementJourneyTest {
                         await(hasText("Manage reminder") and !hasClickAction())
                         label("Archive reminder")
                         label("Archive")
-                        await(hasText("Schedules"))
+                        await(hasText("Reminders") and !hasClickAction())
                         onNode(hasText(second)).assertDoesNotExist()
                         planner.refresh()
                         assertTrue(requireNotNull(planner.state.items[secondId]?.at(today)).archived)
@@ -133,7 +133,7 @@ class LibraryManagementJourneyTest {
                         await(hasText("Filter reminders"))
                         label("Archived")
                         show(await(hasText(second)))
-                        description("Schedule options")
+                        description("Reminder options")
                         onNode(hasText("Reorder")).assertDoesNotExist()
                         device.pressBack()
                         capture("02-archived")
@@ -141,7 +141,7 @@ class LibraryManagementJourneyTest {
                         label("Manage reminder")
                         await(hasText("Archived reminder"))
                         label("Restore reminder")
-                        await(hasText("Schedules"))
+                        await(hasText("Reminders") and !hasClickAction())
                         await(hasText("Archived") and hasClickAction())
                         onNode(hasText(second)).assertDoesNotExist()
                         label("Clear filter")

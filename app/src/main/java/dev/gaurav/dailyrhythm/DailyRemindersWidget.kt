@@ -16,6 +16,8 @@ import android.text.format.DateFormat
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
+import androidx.compose.material3.ColorScheme
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import java.time.Instant
 import java.time.LocalDate
@@ -83,73 +85,83 @@ class DailyRemindersWidget : AppWidgetProvider() {
         val systemDark = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
             Configuration.UI_MODE_NIGHT_YES
         val dark = appearance.isDark(systemDark)
-        val pureBlack = appearance.usesPureBlack(dark, storage)
-        val palette = agendaColors(dark, pureBlack)
-        val followSystem = appearance == Appearance.SYSTEM && storage.get(Appearance.AMOLED_KEY) != "true"
-        val background = when {
-            followSystem -> R.drawable.reminder_widget_background
-            pureBlack -> R.drawable.reminder_widget_background_black
-            dark -> R.drawable.reminder_widget_background_dark
-            else -> R.drawable.reminder_widget_background_light
+        val edition = runCatching { Edition.read(storage) }.getOrDefault(Edition.ROOFTOPS)
+        val blackAtNight = appearance.usesPureBlack(true, storage)
+        // A launcher may change night mode without restarting the app.
+        fun RemoteViews.tint(view: Int, method: String, value: (Boolean) -> Color) {
+            if (appearance == Appearance.SYSTEM && Build.VERSION.SDK_INT >= 31) {
+                setColorInt(view, method, value(false).toArgb(), value(true).toArgb())
+            } else setInt(view, method, value(dark).toArgb())
+        }
+        fun RemoteViews.paint(view: Int, method: String, role: (ColorScheme) -> Color) {
+            tint(view, method) { night -> role(edition.colors(night, blackAtNight)) }
         }
         val rows = runCatching {
             if (storage.planSnapshot() == null) emptyList()
             else {
-                val planner = FlexiblePlanner(storage) { today }
-                planner.occurrences(today).filter { row ->
-                    row.state != HistoryState.SKIPPED && row.visibleOnAgenda(planner.state.deleted[row.itemId])
-                }
+                FlexiblePlanner(storage) { today }.agenda(today)
             }
         }
         val timeFormat = DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a")
+        val agenda = rows.getOrDefault(emptyList())
+        val progress = agenda.progress(past = false)
+        val pending = agenda.filter { it.state == HistoryState.UNLOGGED }
+        val fullSummary = "${shortDate(today)} · ${progress.summary}"
+        val scale = context.resources.configuration.fontScale.coerceAtLeast(1f)
         ids.forEach { widget ->
             val options = manager.getAppWidgetOptions(widget)
             val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 150)
             val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 240)
             val layout = RemoteViews(context.packageName, R.layout.reminder_widget)
-            layout.setInt(R.id.widget_background, "setBackgroundResource", background)
-            layout.applyColor(R.id.widget_heading, "setTextColor", R.color.widget_ink, palette.onBackground.toArgb(), followSystem)
-            layout.applyColor(R.id.widget_header, "setTextColor", R.color.widget_muted, palette.onSurfaceVariant.toArgb(), followSystem)
-            layout.applyColor(R.id.widget_footer, "setTextColor", R.color.widget_ink, palette.onBackground.toArgb(), followSystem)
-            layout.applyColor(R.id.widget_add, "setColorFilter", R.color.widget_accent, palette.primary.toArgb(), followSystem)
-            layout.applyColor(R.id.widget_rule, "setBackgroundColor", R.color.widget_divider, palette.outlineVariant.toArgb(), followSystem)
-            val agenda = rows.getOrDefault(emptyList())
-            val done = agenda.count { it.state == HistoryState.DONE || it.state == HistoryState.LATE }
-            val pending = agenda.filter { it.state == HistoryState.UNLOGGED }
-            // Reserve the 12 dp insets, divider and text lines before allocating touch targets.
-            val scale = context.resources.configuration.fontScale.coerceAtLeast(1f)
-            val compact = width < 220 * scale
-            val headerHeight = if (compact) 48 else 70 // One count line or up to two dated lines
-            val rowHeight = maxOf(48, kotlin.math.ceil(42 * scale).toInt())
-            val fit = ((height - 24 - 7 - headerHeight * scale) / rowHeight).toInt().coerceIn(0, 8)
-            val summaryOnly = fit == 0
-            val fullSummary = "${shortDate(today)} · $done of ${agenda.size} completed"
+            layout.paint(R.id.widget_background, "setBackgroundColor") { it.background }
+            layout.paint(R.id.widget_heading, "setTextColor") { it.onBackground }
+            layout.paint(R.id.widget_header, "setTextColor") { it.onSurfaceVariant }
+            layout.paint(R.id.widget_footer, "setTextColor") { it.onBackground }
+            layout.paint(R.id.widget_add, "setColorFilter") { it.primary }
+            val space = WidgetSpace(width, height, scale)
+            val visible = pending.take(space.rowsFor(pending.size))
             val summary = when {
                 rows.isFailure -> "Open app"
-                (compact || summaryOnly) && agenda.isEmpty() -> "No plans"
-                compact || summaryOnly -> "$done / ${agenda.size}"
+                (space.compact || space.summaryOnly) && agenda.isEmpty() -> "No plans"
+                space.compact || space.summaryOnly -> "${progress.done} / ${progress.total}"
+                progress.skipped > 0 -> progress.summary
                 else -> fullSummary
             }
-            val visible = pending.take(if (pending.size > fit) (fit - 1).coerceAtLeast(0) else fit)
+            layout.removeAllViews(R.id.widget_rule)
+            val segments = progress.total.coerceAtMost(DayProgress.MAX_SEGMENTS)
+            val filled = if (segments == 0) 0 else (progress.done.toLong() * segments / progress.total).toInt()
+            layout.setViewVisibility(R.id.widget_rule, if (space.summaryOnly || segments == 0) View.GONE else View.VISIBLE)
+            if (!space.summaryOnly) repeat(segments) { index ->
+                val segment = RemoteViews(context.packageName, R.layout.widget_segment)
+                segment.paint(R.id.widget_segment, "setColorFilter") {
+                    if (index < filled) it.primary else it.outlineVariant
+                }
+                layout.addView(R.id.widget_rule, segment)
+            }
             val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java),
                 PendingIntent.FLAG_IMMUTABLE)
             val add = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java)
                 .setAction(OPEN_CREATOR).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
-            layout.setTextViewTextSize(R.id.widget_heading, TypedValue.COMPLEX_UNIT_SP, if (compact) 18f else 25f)
+            layout.setTextViewTextSize(R.id.widget_heading, TypedValue.COMPLEX_UNIT_SP, if (space.compact) 18f else 25f)
             layout.setTextViewText(R.id.widget_header, summary)
             layout.setContentDescription(R.id.widget_open_today, if (rows.isFailure) "Open Daily Reminders" else fullSummary)
-            layout.setViewVisibility(R.id.widget_rule, if (summaryOnly) View.GONE else View.VISIBLE)
             layout.setOnClickPendingIntent(R.id.widget_open_today, open)
             layout.setOnClickPendingIntent(R.id.widget_add, add)
             layout.removeAllViews(R.id.widget_rows)
             visible.forEach { row ->
                 val child = RemoteViews(context.packageName, R.layout.reminder_widget_row)
-                child.applyColor(R.id.widget_title, "setTextColor", R.color.widget_ink, palette.onBackground.toArgb(), followSystem)
-                child.applyColor(R.id.widget_time, "setTextColor", R.color.widget_muted, palette.onSurfaceVariant.toArgb(), followSystem)
-                child.applyColor(R.id.widget_done, "setTextColor", R.color.widget_accent, palette.primary.toArgb(), followSystem)
+                child.paint(R.id.widget_title, "setTextColor") { it.onBackground }
+                child.paint(R.id.widget_time, "setTextColor") { it.onSurfaceVariant }
+                child.paint(R.id.widget_done, "setTextColor") { it.primary }
+                child.setViewVisibility(R.id.widget_symbol, if (space.showSymbols) View.VISIBLE else View.GONE)
+                if (space.showSymbols) {
+                    val symbol = ReminderSymbol.forReminder(row.title, row.version.category,
+                        row.version.kind == ItemKind.RITUAL, row.version.checklist.isNotEmpty())
+                    child.setImageViewResource(R.id.widget_symbol, symbol.icon)
+                    child.tint(R.id.widget_symbol, "setColorFilter") { night -> symbol.tint(edition.inks(night)) }
+                }
                 val time = row.time?.format(timeFormat) ?: "Anytime"
-                child.setTextViewText(R.id.widget_title, if (compact) "$time · ${row.title}" else row.title)
-                child.setViewVisibility(R.id.widget_time, if (compact) View.GONE else View.VISIBLE)
+                child.setTextViewText(R.id.widget_title, row.title)
                 child.setTextViewText(R.id.widget_time, time)
                 child.setContentDescription(R.id.widget_open_row, "${row.title}, $time")
                 val openRow = Intent(context, MainActivity::class.java).setAction(OPEN_OCCURRENCE)
@@ -165,19 +177,19 @@ class DailyRemindersWidget : AppWidgetProvider() {
                         .setData(Uri.Builder().scheme("dailyrhythm").authority("widget").appendPath(row.id).build())
                         .putExtra(ITEM, row.id)
                     child.setContentDescription(R.id.widget_done, "Mark ${row.title} done")
-                    child.setTextViewText(R.id.widget_done, if (width >= 240 * scale) "✓  Done" else "✓")
+                    child.setTextViewText(R.id.widget_done, if (space.showSymbols) "✓  Done" else "✓")
                     child.setOnClickPendingIntent(R.id.widget_done,
                         PendingIntent.getBroadcast(context, 0, action, PendingIntent.FLAG_IMMUTABLE))
                 }
                 layout.addView(R.id.widget_rows, child)
             }
             val footer = when {
-                summaryOnly -> null
+                visible.size == space.capacity -> null
                 rows.isFailure -> "Open Daily Reminders"
-                compact && pending.isEmpty() -> "All done".takeIf { agenda.isNotEmpty() }
-                compact && pending.size > visible.size -> if (visible.isEmpty()) "${pending.size} left" else "${pending.size - visible.size} more"
+                pending.isEmpty() && progress.skipped > 0 -> "${progress.skipped} skipped"
+                space.compact && pending.isEmpty() -> "All done".takeIf { agenda.isNotEmpty() }
+                space.compact && pending.size > visible.size -> "${pending.size - visible.size} more"
                 pending.isEmpty() -> if (agenda.isEmpty()) "Nothing scheduled" else "All caught up"
-                visible.isEmpty() -> "${pending.size} pending"
                 pending.size > visible.size -> "${pending.size - visible.size} more · Open Today"
                 else -> null
             }
@@ -192,7 +204,15 @@ class DailyRemindersWidget : AppWidgetProvider() {
         onUpdate(context, manager, intArrayOf(id))
 }
 
-private fun RemoteViews.applyColor(viewId: Int, method: String, colorResource: Int, color: Int, followSystem: Boolean) {
-    if (followSystem && Build.VERSION.SDK_INT >= 31) setColor(viewId, method, colorResource)
-    else setInt(viewId, method, color)
+/** Reserve insets, two header lines and the meter before assigning 48 dp touch targets.
+ * Only show an overflow footer when at least one actionable reminder fits above it. */
+private class WidgetSpace(width: Int, height: Int, scale: Float) {
+    val compact = width < 220 * scale
+    val showSymbols = width >= 266 * scale
+    private val headerHeight = if (compact) 48 else 70
+    private val rowHeight = maxOf(48, kotlin.math.ceil(42 * scale).toInt())
+    val capacity = ((height - 24 - 8 - headerHeight * scale) / rowHeight).toInt().coerceIn(0, 8)
+    val summaryOnly get() = capacity == 0
+
+    fun rowsFor(pending: Int) = if (pending > capacity && capacity > 1) capacity - 1 else capacity
 }

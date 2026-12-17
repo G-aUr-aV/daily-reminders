@@ -247,7 +247,7 @@ class ReminderScheduler(
         if (availability() != null) return
         val title = if (id == TEST) "Your test reminder" else Routines.byId(id)?.title ?: return
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val accent = context.getColor(R.color.system_accent)
+        val accent = context.notificationAccent()
         val hidden = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_rhythm)
             .setColor(accent).setContentTitle("Daily Reminders").setContentText("A routine reminder").build()
         val notification = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_rhythm)

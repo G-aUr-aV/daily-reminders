@@ -292,12 +292,12 @@ class ReminderImportFlowTest {
         }
 
         fun assertLibrary(query: String) {
-            await(hasContentDescription("Schedule options") and hasClickAction())
+            await(hasContentDescription("Reminder options") and hasClickAction())
             await(hasSetTextAction() and editableText(query))
         }
 
         fun openPicker() {
-            click(await(hasContentDescription("Schedule options") and hasClickAction()))
+            click(await(hasContentDescription("Reminder options") and hasClickAction()))
             show(await(hasText("Import reminders") and hasClickAction()))
                 .performSemanticsAction(SemanticsActions.OnClick)
             awaitPicker()

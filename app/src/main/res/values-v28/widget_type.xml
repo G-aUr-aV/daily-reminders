@@ -1,0 +1,18 @@
+<resources>
+    <style name="WidgetHeading">
+        <item name="android:fontFamily">@font/outfit</item>
+        <item name="android:fontVariationSettings">\'wght\' 600</item>
+    </style>
+    <style name="WidgetAction">
+        <item name="android:fontFamily">@font/outfit</item>
+        <item name="android:fontVariationSettings">\'wght\' 550</item>
+    </style>
+    <style name="WidgetLabel">
+        <item name="android:fontFamily">@font/outfit</item>
+        <item name="android:fontVariationSettings">\'wght\' 500</item>
+    </style>
+    <style name="WidgetMetadata">
+        <item name="android:fontFamily">@font/outfit</item>
+        <item name="android:fontVariationSettings">\'wght\' 450</item>
+    </style>
+</resources>

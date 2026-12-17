@@ -1,7 +1,7 @@
 <resources>
-    <color name="widget_surface">#F7F7FC</color>
-    <color name="widget_ink">#202138</color>
-    <color name="widget_accent">#5542B9</color>
+    <color name="widget_surface">#FFF8F3</color>
+    <color name="widget_ink">#30243D</color>
+    <color name="widget_accent">#A43A21</color>
     <color name="widget_muted">#5B6079</color>
     <color name="widget_divider">#E4E4F0</color>
     <string name="widget_today">Today</string>

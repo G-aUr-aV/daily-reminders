@@ -1,184 +1,200 @@
 package dev.gaurav.dailyrhythm
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import kotlin.math.sin
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.time.temporal.WeekFields
+import java.util.Locale
 
 @Composable
-internal fun DayOverview(rows: List<PlannedOccurrence>, past: Boolean, horizontalPadding: Dp = 24.dp) {
-    val done = rows.count { it.state == HistoryState.DONE || it.state == HistoryState.LATE }
-    val skipped = rows.count { it.state == HistoryState.SKIPPED }
-    val fraction = if (rows.isEmpty()) 0f else done.toFloat() / rows.size
-    val progress = animateFloatAsState(fraction, tween(360), label = "Day completion")
+internal fun DayOverview(
+    date: LocalDate, today: LocalDate, progress: DayProgress, onDate: () -> Unit,
+    expanded: Boolean, onToggleWeek: () -> Unit, selectDay: (LocalDate) -> Unit, onSettings: () -> Unit,
+    weekProgress: (LocalDate) -> List<DayProgress>
+) {
+    var replay by remember { mutableIntStateOf(0) }
+    val toggle: () -> Unit = {
+        onToggleWeek()
+        replay++
+    }
     val colors = MaterialTheme.colorScheme
-    val landscape = if (colors.background.luminance() < .35f) DuskLandscape else DaylightLandscape
-    val count = "$done of ${rows.size}"
-    val detail = if (skipped > 0) "completed · $skipped skipped" else "completed"
-    val summary = when {
-        rows.isEmpty() && past -> "No reminders were planned for this day."
-        rows.isEmpty() -> "Nothing scheduled"
-        else -> "$count $detail"
+    val title = when (date) {
+        today -> "Today"
+        today.plusDays(1) -> "Tomorrow"
+        today.minusDays(1) -> "Yesterday"
+        else -> "Day plan"
     }
-
-    BoxWithConstraints(
-        Modifier.fillMaxWidth().padding(horizontal = horizontalPadding)
-            .clip(RoundedCornerShape(24.dp)).heightIn(min = 122.dp)
-    ) {
-        val compact = maxWidth < 285.dp || LocalDensity.current.fontScale >= 1.35f
-        Canvas(Modifier.matchParentSize()) {
-            drawLandscape(landscape, progress.value, compact)
-            // Keep room for enlarged text while retaining the progress marker beneath it.
-            val coverage = when {
-                compact -> .77f
-                rows.isEmpty() || skipped > 0 -> .35f
-                else -> 0f
+    val fullDate = dayLabel(date)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val large = LocalDensity.current.fontScale >= 1.25f || maxWidth < 350.dp
+        val sceneHeight = (maxWidth * 9 / 16).coerceAtLeast(180.dp)
+        Box(Modifier.fillMaxWidth().heightIn(min = sceneHeight)) {
+            key(date) {
+                SceneArt(Modifier.matchParentSize(), fraction = progress.fraction, replay = replay,
+                    protectText = large || progress.past || title.length > 6 || progress.skipped > 0)
             }
-            if (coverage > 0f) {
-                drawRect(
-                    Brush.horizontalGradient(
-                        listOf(landscape.sky.copy(alpha = coverage), landscape.sky.copy(alpha = if (compact) .35f else 0f)),
-                        endX = size.width * if (compact) 1f else .62f
-                    )
-                )
-            }
-        }
-        Column(
-            Modifier.fillMaxWidth(if (compact) 1f else if (rows.isEmpty() || skipped > 0) .56f else .43f)
-                .padding(start = 18.dp, top = 16.dp, end = 12.dp, bottom = 14.dp)
-                .clearAndSetSemantics { this[SemanticsProperties.Text] = listOf(AnnotatedString(summary)) }
-        ) {
-            if (rows.isEmpty()) {
-                Text(summary, style = MaterialTheme.typography.titleLarge, color = landscape.ink)
-            } else if (compact) {
-                Text(summary, style = MaterialTheme.typography.titleMedium, color = landscape.ink)
-            } else {
-                Text(count, style = MaterialTheme.typography.headlineMedium.copy(letterSpacing = (-.7).sp), color = landscape.ink)
-                Text(detail, style = MaterialTheme.typography.labelLarge, color = landscape.ink)
+            // The entire illustration opens the strip. The visible progress control owns its semantics.
+            Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { toggle() } })
+            Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp, top = 12.dp,
+                bottom = if (large) 22.dp else 30.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, Modifier.weight(1f).semantics { heading() },
+                        style = if (large || title.length > 6) MaterialTheme.typography.headlineMedium
+                            else MaterialTheme.typography.displayMedium)
+                    IconButton(onClick = onSettings, modifier = Modifier.semantics { contentDescription = "Settings" },
+                        colors = IconButtonDefaults.iconButtonColors(
+                            containerColor = colors.background.copy(alpha = .76f), contentColor = colors.onBackground)) {
+                        ReminderIcon(ReminderGlyph.SETTINGS, Modifier.size(22.dp))
+                    }
+                }
+                Row(Modifier.heightIn(min = 48.dp).clip(MaterialTheme.shapes.small)
+                    .clickable(role = Role.Button, onClick = onDate)
+                    .semantics { contentDescription = "Choose date · $fullDate" },
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(shortDate(date) + if (date.year != today.year) " ${date.year}" else "",
+                        Modifier.weight(1f, fill = false).clearAndSetSemantics { text = AnnotatedString(fullDate) },
+                        style = MaterialTheme.typography.titleMedium)
+                    ReminderIcon(ReminderGlyph.EXPAND, Modifier.padding(start = 6.dp).size(16.dp))
+                }
+                DayMeter(progress, expanded, toggle)
             }
         }
     }
+    AnimatedVisibility(expanded) {
+        WeekStrip(date, today, selectDay, weekProgress)
+    }
 }
 
-private data class LandscapePalette(
-    val sky: Color,
-    val horizon: Color,
-    val distantHills: Color,
-    val middleHills: Color,
-    val nearHills: Color,
-    val meadow: Color,
-    val trees: Color,
-    val sun: Color,
-    val ink: Color
-)
-
-private val DaylightLandscape = LandscapePalette(
-    sky = Color(0xFFE0E3FF), horizon = Color(0xFFFFCCAE), distantHills = Color(0xFFB6AEED),
-    middleHills = Color(0xFF938EDD), nearHills = Color(0xFF7373BE), meadow = Color(0xFF514C94),
-    trees = Color(0xFF323267), sun = Color(0xFFFFF5D8), ink = Color(0xFF23203F)
-)
-
-private val DuskLandscape = LandscapePalette(
-    sky = Color(0xFF252654), horizon = Color(0xFFB47288), distantHills = Color(0xFF7A649E),
-    middleHills = Color(0xFF574F8C), nearHills = Color(0xFF393A70), meadow = Color(0xFF242647),
-    trees = Color(0xFF161A34), sun = Color(0xFFFFE5BB), ink = Color(0xFFFFF9FF)
-)
-
-private const val LandscapeWidth = 363f
-private const val LandscapeHeight = 122f
-private val SkySize = Size(LandscapeWidth, LandscapeHeight)
-// Convert the SVG's 22% / 100% gradient from bounding-box to viewport coordinates.
-private val GradientDirection = Offset(.22f / LandscapeWidth, 1f / LandscapeHeight)
-private val GradientEnd = GradientDirection * ((.22f * .22f + 1f) /
-    (GradientDirection.x * GradientDirection.x + GradientDirection.y * GradientDirection.y))
-
-// The paths use the design's 363 × 122 viewport and stay sharp at every device density.
-private val Hills by lazy {
-    listOf(
-        "M0 74 Q40 45 100 69 T213 75 T300 58 T363 60 V122 H0Z",
-        "M0 67 Q50 57 142 89 T282 76 T363 74 V122 H0Z",
-        "M0 104 Q85 68 181 94 T363 82 V122 H0Z",
-        "M0 89 Q65 106 161 108 T363 81 V122 H0Z",
-        "M0 110 Q98 99 193 116 T363 100 V122 H0Z"
-    ).map { PathParser().parsePathString(it).toPath() }
+@Composable
+internal fun DayMeter(progress: DayProgress, expanded: Boolean = false, onClick: (() -> Unit)? = null) {
+    val colors = MaterialTheme.colorScheme
+    val fill = animateFloatAsState(progress.fraction, tween(460), label = "Reminders completed")
+    val action = if (onClick == null) Modifier else Modifier.clip(MaterialTheme.shapes.small)
+        .clickable(onClickLabel = if (expanded) "Hide week" else "Show week", role = Role.Button, onClick = onClick)
+    Column(Modifier.heightIn(min = 48.dp).then(action).padding(vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(progress.summary, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge)
+            if (onClick != null) {
+                Spacer(Modifier.width(7.dp))
+                Icon(painterResource(if (expanded) R.drawable.ic_reminder_chevron_up else R.drawable.ic_reminder_calendar_days),
+                    if (expanded) "Hide week" else "Show week", Modifier.size(17.dp))
+            }
+        }
+        if (progress.total > 0) {
+            Canvas(Modifier.width(146.dp).height(5.dp)) {
+                val count = if (progress.total <= DayProgress.MAX_SEGMENTS) progress.total else 1
+                val gap = 4.dp.toPx()
+                val width = (size.width - (count - 1) * gap) / count
+                repeat(count) { i ->
+                    val origin = Offset(i * (gap + width), 0f)
+                    val radius = CornerRadius(size.height / 2)
+                    val part = (fill.value * count - i).coerceIn(0f, 1f)
+                    drawRoundRect(colors.onBackground.copy(alpha = .32f), origin, Size(width, size.height), radius)
+                    if (part > 0f) drawRoundRect(colors.primary, origin, Size(width * part, size.height), radius)
+                }
+            }
+        }
+    }
 }
 
-private val Pine by lazy {
-    PathParser().parsePathString(
-        "M0 -100 L16 -54 L9 -55 L22 -28 L14 -29 L27 -11 Q0 -3 -26 -10 L-14 -30 L-20 -26 L-8 -55 L-16 -51Z M-2 -20 H2 V0 H-2Z"
-    ).toPath()
+@Composable
+private fun WeekStrip(
+    date: LocalDate, today: LocalDate, onSelect: (LocalDate) -> Unit,
+    weekProgress: (LocalDate) -> List<DayProgress>
+) {
+    val locale = Locale.getDefault()
+    val first = date.with(WeekFields.of(locale).dayOfWeek(), 1L)
+    val days = remember(first, weekProgress) { weekProgress(first) }
+    Column(Modifier.padding(bottom = 8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(date.format(DateTimeFormatter.ofPattern("MMMM yyyy", locale)), Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium)
+            IconButton(onClick = { onSelect(date.minusWeeks(1)) },
+                modifier = Modifier.semantics { contentDescription = "Previous week" }) {
+                ReminderIcon(ReminderGlyph.PREVIOUS, Modifier.size(20.dp))
+            }
+            IconButton(onClick = { onSelect(date.plusWeeks(1)) },
+                modifier = Modifier.semantics { contentDescription = "Next week" }) {
+                ReminderIcon(ReminderGlyph.NEXT, Modifier.size(20.dp))
+            }
+        }
+        WeekDates(date, today, first, days, onSelect)
+    }
 }
 
-private data class Tree(val x: Float, val y: Float, val height: Float)
-
-private val Forest = listOf(
-    Tree(15f, 115f, 24f), Tree(23f, 115f, 15f), Tree(44f, 113f, 10f),
-    Tree(268f, 109f, 12f), Tree(281f, 108f, 22f), Tree(292f, 106f, 14f), Tree(301f, 106f, 29f),
-    Tree(314f, 105f, 18f), Tree(325f, 104f, 39f), Tree(339f, 101f, 29f), Tree(349f, 100f, 44f),
-    Tree(360f, 99f, 20f)
-)
-
-private fun arc(progress: Float) =
-    Offset(156f + 177f * progress, 63f - 36f * sin(Math.PI * progress).toFloat())
-
-private fun DrawScope.drawLandscape(colors: LandscapePalette, progress: Float, compact: Boolean) {
-    val horizontalScale = size.width / LandscapeWidth
-    val verticalScale = size.height / LandscapeHeight
-    scale(horizontalScale, verticalScale, pivot = Offset.Zero) {
-        drawRect(
-            brush = Brush.linearGradient(0f to colors.sky, .80f to colors.horizon, end = GradientEnd),
-            size = SkySize
-        )
-    }
-    val radiusScale = minOf(horizontalScale, verticalScale)
-    fun position(progress: Float): Offset {
-        val point = arc(progress)
-        return Offset(point.x * horizontalScale, (point.y + if (compact) 12f else 0f) * verticalScale)
-    }
-    for (mark in 0..29) {
-        drawCircle(colors.sun.copy(alpha = .55f), radiusScale * if (mark % 5 == 0) 1.6f else 1f, position(mark / 29f))
-    }
-    val sun = position(progress)
-    drawCircle(colors.sun.copy(alpha = .09f), 31f * radiusScale, sun)
-    drawCircle(colors.sun.copy(alpha = .09f), 23f * radiusScale, sun)
-    drawCircle(colors.sun.copy(alpha = .09f), 16f * radiusScale, sun)
-    drawCircle(colors.sun, 11f * radiusScale, sun)
-    scale(horizontalScale, verticalScale, pivot = Offset.Zero) {
-        drawPath(Hills[0], colors.distantHills)
-        drawPath(Hills[1], colors.middleHills)
-        drawPath(Hills[2], colors.nearHills)
-        drawPath(Hills[3], colors.meadow)
-        drawPath(Hills[4], colors.trees)
-        Forest.forEach { tree ->
-            translate(tree.x, tree.y) {
-                scale(tree.height / 100f, pivot = Offset.Zero) { drawPath(Pine, colors.trees) }
+@Composable
+private fun WeekDates(
+    date: LocalDate, today: LocalDate, first: LocalDate, days: List<DayProgress>, onSelect: (LocalDate) -> Unit
+) {
+    val locale = Locale.getDefault()
+    val colors = MaterialTheme.colorScheme
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+        val width = maxOf(maxWidth / 7, (36 * LocalDensity.current.fontScale).dp, 48.dp)
+        val ringSize = (32 * LocalDensity.current.fontScale.coerceAtLeast(1f)).dp
+        val scroll = rememberScrollState()
+        val density = LocalDensity.current
+        LaunchedEffect(date, width, maxWidth) {
+            val offset = width * (date.toEpochDay() - first.toEpochDay()).toInt() - (maxWidth - width) / 2
+            scroll.scrollTo(with(density) { offset.roundToPx() }.coerceAtLeast(0))
+        }
+        Row(Modifier.horizontalScroll(scroll).selectableGroup()) {
+            repeat(7) { index ->
+                val day = first.plusDays(index.toLong())
+                val selected = date == day
+                val progress = days[index]
+                val ink = if (selected) colors.onPrimary else if (today == day) colors.primary else colors.onSurface
+                Column(Modifier.width(width).clip(MaterialTheme.shapes.large)
+                    .background(if (selected) colors.primary else colors.background)
+                    .selectable(selected, role = Role.RadioButton, onClick = { onSelect(day) })
+                    .semantics {
+                        contentDescription = "View ${dayLabel(day)}"
+                        stateDescription = (if (day == today) "Today. " else "") + progress.summary
+                    }
+                    .padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(day.dayOfWeek.getDisplayName(TextStyle.NARROW, locale), color = ink,
+                        style = MaterialTheme.typography.labelMedium)
+                    Box(Modifier.size(ringSize), contentAlignment = Alignment.Center) {
+                        if (progress.total > 0) Canvas(Modifier.matchParentSize()) {
+                            val line = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                            drawCircle(ink.copy(alpha = .24f), style = line)
+                            if (progress.done > 0) drawArc(if (selected) ink else colors.tertiary,
+                                -90f, progress.fraction * 360f, useCenter = false, style = line)
+                        }
+                        Text(day.dayOfMonth.toString(), color = ink, style = MaterialTheme.typography.titleMedium)
+                    }
+                    Box(Modifier.size(4.dp).then(if (today == day) Modifier.background(ink, CircleShape) else Modifier))
+                }
             }
         }
     }

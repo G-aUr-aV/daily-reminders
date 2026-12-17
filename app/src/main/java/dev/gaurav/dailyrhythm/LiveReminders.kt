@@ -6,7 +6,6 @@ import android.content.*
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -178,7 +177,7 @@ class AndroidLivePlatform(private val context:Context):LivePlatform {
             }
         }
         fun notificationBody() = NotificationCompat.Builder(context, channel(item))
-            .setSmallIcon(R.drawable.ic_rhythm).setColor(context.getColor(R.color.system_accent))
+            .setSmallIcon(R.drawable.ic_rhythm).setColor(context.notificationAccent())
             .setContentIntent(open).setAutoCancel(true)
             .setDeleteIntent(requireNotNull(pending(alert, "dismiss", PendingIntent.FLAG_UPDATE_CURRENT)))
             .apply { controls.forEach { addAction(it) } }

@@ -2,6 +2,7 @@ package dev.gaurav.dailyrhythm
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.provider.Settings
 import android.view.inspector.WindowInspector
 import androidx.compose.ui.semantics.SemanticsActions
@@ -9,6 +10,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -34,7 +36,7 @@ import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
 
-/** Exercises the normal Android app routes with the six reminders from the Horizon Figma frame. */
+/** Real Compose destinations on a consistent six-reminder day, using synthetic local data. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "en-rUS-w411dp-h891dp-night-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -174,7 +176,7 @@ class HorizonNativeScreenTest {
         compose.onNodeWithText("Discard").performClick()
         compose.onNodeWithText("Call the studio").assertIsDisplayed()
 
-        compose.onNodeWithContentDescription("Schedule options").performClick()
+        compose.onNodeWithContentDescription("Reminder options").performClick()
         compose.onNodeWithText("Import reminders").performClick()
         compose.onNodeWithText("Keep your existing reminders").assertIsDisplayed()
         compose.onNodeWithText("Choose backup").assertIsDisplayed()
@@ -191,15 +193,18 @@ class HorizonNativeScreenTest {
         compose.activityRule.scenario.recreate()
         compose.onNodeWithContentDescription("Add reminder").assertIsDisplayed()
         compose.onNodeWithText("2 of 6 completed").performScrollTo().assertIsDisplayed()
-        for (label in listOf("Reminders", "History")) {
+        capture("horizon-compact-pure-black")
+        for (label in listOf("Today", "Reminders", "History")) {
             val layouts = mutableListOf<TextLayoutResult>()
-            compose.onNodeWithText(label, useUnmergedTree = true).assertIsDisplayed()
-                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            compose.onNode(hasText(label) and hasAnyAncestor(hasClickAction()), useUnmergedTree = true)
+                .assertIsDisplayed().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             val layout = layouts.single()
             assertEquals("$label stays on one line at 200% text", 1, layout.lineCount)
             assertEquals("$label is complete at 200% text", label.length, layout.getLineEnd(0, visibleEnd = true))
         }
-        capture("horizon-compact-pure-black")
+        val firstTarget = compose.onNodeWithContentDescription("Undo completion of Morning walk")
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("The first reminder stays above the dock at double size", firstTarget.height >= 48f)
 
         val markDone = compose.onNodeWithContentDescription("Mark Call the studio done")
         markDone.performScrollTo().assertIsDisplayed()
@@ -211,17 +216,249 @@ class HorizonNativeScreenTest {
         compose.onNodeWithContentDescription("Mark Call the studio done").assertExists()
     }
 
-    private fun addFixture(appearance: Appearance): String {
+    @Test fun wideDigitsStayTogetherBeforeTodayStacksTheTime() {
+        compose.runOnIdle {
+            val today = LocalDate.now()
+            FlexiblePlanner(Preferences(compose.activity)) { today }
+                .create(PlanVersion(today, "Walk", time = LocalTime.of(8, 8)))
+            Settings.System.putString(compose.activity.contentResolver, Settings.System.TIME_12_24, "24")
+        }
+        RuntimeEnvironment.setFontScale(1.3f)
+        compose.activityRule.scenario.recreate()
+        val bounds = compose.onNodeWithText("08:08", useUnmergedTree = true)
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("The four digits must fit one line", bounds.height < 2 * 19f)
+        capture("living-clock-24-1.3")
+    }
+
+    @Test fun anytimeStaysWholeInAMixedLibrary() {
+        compose.runOnIdle {
+            val today = LocalDate.now()
+            val planner = FlexiblePlanner(Preferences(compose.activity)) { today }
+            planner.create(PlanVersion(today, "Morning reset", checklist = listOf("Open the curtains")))
+            planner.create(PlanVersion(today, "Call the studio", time = LocalTime.of(22, 58)))
+        }
+        compose.activityRule.scenario.recreate()
+        tab("Reminders")
+        for ((scale, systemClock, time) in listOf(
+            Triple(1f, "12", "10:58 PM"), Triple(1.15f, "24", "22:58"), Triple(2f, "12", "10:58 PM")
+        )) {
+            Settings.System.putString(compose.activity.contentResolver, Settings.System.TIME_12_24, systemClock)
+            RuntimeEnvironment.setFontScale(scale)
+            compose.activityRule.scenario.recreate()
+            compose.onNodeWithText(time, substring = true, useUnmergedTree = true).assertExists()
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText("Anytime", substring = true, useUnmergedTree = true)
+                .performScrollTo().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            val start = layout.layoutInput.text.text.indexOf("Anytime")
+            assertEquals("Anytime must fit at font scale $scale", layout.getLineForOffset(start),
+                layout.getLineForOffset(start + "Anytime".lastIndex))
+            capture("living-library-$systemClock-$scale")
+        }
+    }
+
+    @Test fun everyEditionChangesItsPictureWhileThePickerStaysOpen() {
+        addFixture(Appearance.DARK)
+        compose.onNodeWithContentDescription("Settings").performClick()
+        compose.onNodeWithText("Appearance").performClick()
+        compose.onNodeWithText(Edition.ROOFTOPS.label).assertIsSelected()
+
+        // The selected state and buttons can be correct even with the previous light scene
+        // behind white text. Sample the unobstructed sky beside the progress label.
+        fun sky(edition: Edition, mode: Appearance): List<Int> {
+            compose.onNodeWithText(mode.label).performClick().assertIsSelected()
+            compose.checkLayout("appearance-${edition.id}-${mode.name}")
+            val y = compose.onNodeWithText("2 of 6 completed").fetchSemanticsNode().boundsInRoot.center.y.toInt()
+            return withFrame { bitmap ->
+                (64..84).flatMap { x ->
+                    val pixel = bitmap.getPixel(bitmap.width * x / 100, y)
+                    listOf(Color.red(pixel), Color.green(pixel), Color.blue(pixel))
+                }
+            }
+        }
+
+        fun distance(a: List<Int>, b: List<Int>) = a.zip(b).sumOf { (x, y) -> kotlin.math.abs(x - y) }
+        for (edition in Edition.entries) {
+            compose.onNodeWithText(edition.label).performScrollTo().performClick().assertIsSelected()
+            compose.onNodeWithText("Today").performScrollTo()
+            val night = sky(edition, Appearance.DARK)
+            val day = sky(edition, Appearance.LIGHT)
+            val black = sky(edition, Appearance.PURE_BLACK)
+            assertTrue("$edition should change at night", distance(day, night) > 0)
+            assertTrue("$edition must show its night scene in Pure black", distance(black, night) < distance(black, day))
+        }
+    }
+
+    @Test fun chooseAnEditionIndependentlyAndBrowseTheWeek() {
+        val studio = addFixture(Appearance.DARK, includePast = true)
+        val today = LocalDate.now()
+        compose.onNodeWithContentDescription("Show week").performClick()
+        capture("living-week")
+        val neighbor = today.plusDays(if (today.dayOfWeek.value == 6) -1 else 1)
+        compose.onNodeWithContentDescription("View ${dayLabel(neighbor)}").performClick().assertIsSelected()
+        compose.onNodeWithText("Back to today").performClick()
+        compose.onNodeWithContentDescription("View ${dayLabel(today)}").assertIsSelected()
+        compose.onNodeWithContentDescription("Hide week").performClick()
+        for (mode in listOf(Appearance.DARK, Appearance.LIGHT, Appearance.PURE_BLACK)) {
+            for (edition in Edition.entries) {
+                compose.onNodeWithContentDescription("Settings").performScrollTo().performClick()
+                compose.onNodeWithText("Appearance").performClick()
+                compose.onNodeWithText(mode.label).performScrollTo().performClick().assertIsSelected()
+                compose.onNodeWithText(edition.label).performScrollTo().performClick().assertIsSelected()
+                if (edition == Edition.CHRISTMAS && mode == Appearance.DARK) {
+                    compose.activityRule.scenario.recreate()
+                    compose.onNodeWithText(edition.label).assertIsSelected()
+                    compose.onNodeWithText(mode.label).assertIsSelected()
+                    capture("living-appearance")
+                }
+                compose.onNodeWithContentDescription("Back").performClick()
+                compose.onNodeWithContentDescription("Back").performClick()
+                compose.onNodeWithText("2 of 6 completed").assertIsDisplayed()
+                compose.runOnIdle {
+                    val preferences = Preferences(compose.activity)
+                    assertEquals(mode, Appearance.read(preferences))
+                    assertEquals(edition, Edition.read(preferences))
+                }
+                val frame = "living-${edition.id}-${mode.name.lowercase()}"
+                capture(frame)
+                compose.onNodeWithContentDescription("Show week").performClick()
+                compose.onNodeWithContentDescription("View ${dayLabel(today)}").assertIsSelected()
+                capture("$frame-week")
+                compose.onNodeWithContentDescription("Hide week").performClick()
+                compose.onNodeWithContentDescription("Mark Call the studio done").performClick()
+                compose.onNodeWithText("3 of 6 completed").assertIsDisplayed()
+                capture("$frame-complete")
+                compose.onNodeWithText("Undo").performClick()
+                compose.onNodeWithText("2 of 6 completed").assertIsDisplayed()
+                assertEquals(Outcome.UNLOGGED, savedOutcome(studio))
+            }
+        }
+        assertEquals(Outcome.UNLOGGED, savedOutcome(studio))
+    }
+
+    @Test fun browsingOtherDaysKeepsTheUnfinishedDraftAndCanGoBackAWeek() {
+        addFixture(Appearance.DARK)
+        val today = LocalDate.now()
+        compose.onNodeWithContentDescription("Add reminder").performClick()
+        compose.onNodeWithText("Reminder title").performTextInput("Bring the library book")
+        compose.onNodeWithContentDescription("Show week").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Previous week").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("View ${dayLabel(today.minusWeeks(1))}").assertIsSelected()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Resume draft for ${shortDate(today)}").performScrollTo().performClick()
+        compose.onNodeWithText("Bring the library book").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("View ${dayLabel(today)}").performScrollTo().assertIsSelected()
+        compose.onNodeWithText("Cancel").performScrollTo().performClick()
+        compose.onNodeWithText("2 of 6 completed").assertExists()
+        compose.runOnIdle { assertEquals(6, FlexiblePlanner(Preferences(compose.activity)) { today }.state.items.size) }
+    }
+
+    @Test fun starterChecklistIsEditableAndDoesNotInstallAScheduleByItself() {
+        compose.onNodeWithText("Pack your bag").performScrollTo().performClick()
+        compose.onNodeWithText("Checklist").assertIsSelected()
+        compose.onNodeWithText("Wallet").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { assertTrue(Preferences(compose.activity).planSnapshot()!!.items.isEmpty()) }
+    }
+
+    @Test fun theWeekChartOpensTheTappedDay() {
+        addFixture(Appearance.DARK, includePast = true)
+        val today = LocalDate.now()
+        val yesterday = today.minusDays(1)
+        val range = historyWeekRange(DateWindow(today.minusDays(6), today))
+        tab("History")
+        compose.onNodeWithText("Week").performClick()
+        compose.onNodeWithText("15 of 24 completed").assertIsDisplayed()
+        compose.onNodeWithText(range).assertIsDisplayed()
+        capture("living-history-week")
+        compose.onNodeWithText("This week").assertDoesNotExist()
+        val day = compose.onNodeWithContentDescription("View ${dayLabel(yesterday)}")
+        val bounds = day.fetchSemanticsNode().boundsInRoot
+        assertTrue("A chart day needs a 48 dp target", bounds.width >= 48f && bounds.height >= 48f)
+        day.performClick()
+        val weekday = yesterday.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())
+        compose.onNodeWithText("View $weekday’s records").performClick()
+        compose.onNodeWithText("Day total").assertIsDisplayed()
+        compose.onNodeWithText("2 of 3 completed").assertIsDisplayed()
+        compose.onNodeWithText("$range · All reminders").assertIsDisplayed()
+        compose.onNodeWithText("Back to week").performClick()
+        compose.onNodeWithText("View $weekday’s records").assertIsDisplayed()
+    }
+
+    @Test fun focusedReadingPersistsThePageAndSizeWithoutLoggingEarly() {
+        val today = LocalDate.now()
+        val id = compose.runOnIdle {
+            val prefs = Preferences(compose.activity)
+            val item = FlexiblePlanner(prefs) { today }.create(PlanVersion(today, "Morning pages",
+                kind = ItemKind.RITUAL, content = listOf("Take a breath.", "Begin again.")))
+            FlexiblePlanner.identity(item, today)
+        }
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Morning pages").performClick()
+        compose.onNodeWithText("Open reading").performScrollTo().performClick()
+        compose.onNodeWithText("Reading settings").performScrollTo().performClick()
+        compose.onNodeWithText("One passage at a time").performClick().assertIsOn()
+        compose.onNodeWithContentDescription("Larger reading text").performClick()
+        compose.onNodeWithText("Back to reading").performClick()
+        compose.onNodeWithText("Take a breath.").assertIsDisplayed()
+        compose.onNodeWithText("Begin again.").assertDoesNotExist()
+        compose.onNodeWithText("Next passage").performClick()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Begin again.").assertIsDisplayed()
+        compose.onNodeWithText("Take a breath.").assertDoesNotExist()
+        capture("living-reading")
+        compose.runOnIdle {
+            val preferences = Preferences(compose.activity)
+            assertEquals("24", preferences.get(READER_SIZE))
+            assertEquals("true", preferences.get(READER_FOCUS))
+            assertEquals(0, FlexiblePlanner(preferences) { today }.ritual(id).rounds)
+        }
+        compose.onNodeWithText("Previous passage").performClick()
+        compose.onNodeWithText("Next passage").performClick()
+        compose.onNodeWithText("I read this round").performClick()
+        compose.onNodeWithText("Reading complete").assertIsDisplayed()
+        capture("living-reading-complete")
+        assertEquals(Outcome.UNLOGGED, savedOutcome(id))
+    }
+
+    @Test fun tallerAndWiderScreensKeepTheDayControlsReachable() {
+        addFixture(Appearance.DARK)
+        for ((name, size) in listOf("tablet" to "w800dp-h1100dp", "landscape" to "w844dp-h390dp")) {
+            RuntimeEnvironment.setQualifiers("en-rUS-$size-night-mdpi")
+            compose.activityRule.scenario.recreate()
+            compose.onNodeWithContentDescription("Add reminder").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Show week").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Morning walk").assertIsDisplayed()
+            capture("living-$name")
+            if (name == "tablet") {
+                val add = compose.onNodeWithContentDescription("Add reminder").fetchSemanticsNode().boundsInRoot
+                val history = dockTab("History").fetchSemanticsNode().boundsInRoot
+                assertTrue("Tablet navigation lives in one rail", add.right < 120f && history.right < 120f && history.top > add.bottom)
+                tab("Reminders")
+                compose.onNodeWithText("Search reminders").assertIsDisplayed()
+                tab("Today")
+            }
+            compose.onNodeWithContentDescription("Mark Call the studio done").performScrollTo().assertIsDisplayed()
+                .performClick()
+            compose.onNodeWithContentDescription("Undo completion of Call the studio").assertExists()
+            compose.onNodeWithText("Undo").performClick()
+            compose.onNodeWithContentDescription("Mark Call the studio done").performScrollTo().assertIsDisplayed()
+        }
+    }
+
+    private fun addFixture(appearance: Appearance, includePast: Boolean = false): String {
         val studioOccurrence = compose.runOnIdle {
             val prefs = Preferences(compose.activity)
             val today = LocalDate.now()
-            val planner = FlexiblePlanner(prefs) { today }
+            val start = if (includePast) today.minusDays(6) else today
+            val planner = FlexiblePlanner(prefs) { start }
             val daily = RepeatRule(RepeatKind.DAILY)
             val once = RepeatRule(RepeatKind.ONCE, oneDate = today)
 
             fun add(title: String, hour: Int, minute: Int, rule: RepeatRule): String {
                 val time = LocalTime.of(hour, minute)
-                val item = planner.create(PlanVersion(today, title, time = time, rule = rule))
+                val firstDate = if (rule == daily) start else today
+                val item = planner.create(PlanVersion(firstDate, title, time = time, rule = rule))
                 return FlexiblePlanner.identity(item, today)
             }
 
@@ -230,7 +467,16 @@ class HorizonNativeScreenTest {
             val studio = add("Call the studio", 10, 0, once)
             add("Send the revised proposal", 13, 30, once)
             add("Pick up groceries", 18, 0, once)
-            add("Read before bed", 21, 30, daily)
+            val read = add("Read before bed", 21, 30, daily)
+            if (includePast) {
+                val recurring = listOf(walk, plants, read).map { FlexiblePlanner.parts(it).first }
+                listOf(2, 3, 2, 1, 3, 2).forEachIndexed { offset, count ->
+                    val day = start.plusDays(offset.toLong())
+                    recurring.take(count).forEach { item ->
+                        planner.report(FlexiblePlanner.identity(item, day), Entry(Outcome.DONE, LocalTime.of(7, 0)))
+                    }
+                }
+            }
             planner.report(walk, Entry(Outcome.DONE, LocalTime.of(7, 0)))
             planner.report(plants, Entry(Outcome.DONE, LocalTime.of(8, 30)))
             if (today.dayOfWeek.value <= 5) planner.setDayType(today, DayType.HOME)
@@ -266,14 +512,20 @@ class HorizonNativeScreenTest {
 
     private fun capture(name: String) {
         compose.checkLayout(name)
-        compose.waitForIdle()
-        compose.runOnIdle {
-            val view = WindowInspector.getGlobalWindowViews().last { it.isShown }
-            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-            view.draw(Canvas(bitmap))
+        withFrame { bitmap ->
             val file = File("build/reports/quiet-native/$name.png")
             file.parentFile?.mkdirs()
             file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    private fun <T> withFrame(read: (Bitmap) -> T): T = compose.runOnIdle {
+        val view = WindowInspector.getGlobalWindowViews().last { it.isShown }
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        try {
+            view.draw(Canvas(bitmap))
+            read(bitmap)
+        } finally {
             bitmap.recycle()
         }
     }
