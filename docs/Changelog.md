@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.9
+
+- **Reading** replaces Ritual. Add multiline passages, choose 1 to 10 rounds, and mark the reminder done from the reader.
+- **Duration** sets the calendar event length and completion deadline. Timed reminders count as late after their scheduled time plus the duration. Past logs stay as recorded.
+- Find **Sync to calendar** beside the schedule. The editor no longer shows Checklist & notes or Display over other apps. Existing checklists and notes remain in reminder details. Manage display access in **Settings → Alerts & sounds → Android alarm permissions**.
+
 ## 1.5.8
 
 - Short windows let the editor, dialogs and journal scroll through their actions. Search makes room for the keyboard on small screens.

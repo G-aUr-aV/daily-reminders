@@ -111,15 +111,14 @@ class HorizonNativeScreenTest {
             val prefs = Preferences(compose.activity)
             requireNotNull(prefs.planSnapshot()) to prefs.liveSnapshot()
         }
-        fun openSettings() {
+        fun openEditor() {
             compose.onNodeWithText("Call the studio").performScrollTo().performClick()
-            compose.onNodeWithText("More settings").performScrollTo().performClick()
         }
         val before = snapshot()
         tab("Reminders")
-        openSettings()
+        openEditor()
         compose.onNodeWithText("Sync to calendar").performScrollTo().assertIsOn().performClick()
-        compose.onNodeWithText("Calendar duration").assertDoesNotExist()
+        compose.onNodeWithText("Duration").performScrollTo().assertIsDisplayed()
         capture("calendar-switch-off")
         compose.onNodeWithText("Save changes").performClick()
         val after = snapshot()
@@ -129,9 +128,9 @@ class HorizonNativeScreenTest {
         assertEquals(before.first.items.getValue(itemId).versions, updated.versions)
         assertEquals(before.second, after.second)
         compose.activityRule.scenario.recreate()
-        openSettings()
+        openEditor()
         compose.onNodeWithText("Sync to calendar").performScrollTo().assertIsOff().performClick()
-        compose.onNodeWithText("Calendar duration").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Duration").performScrollTo().assertIsDisplayed()
         capture("calendar-switch-resume")
         compose.onNodeWithText("Save changes").performClick()
         assertTrue(snapshot().first.items.getValue(itemId).calendar.resumedAt != null)
@@ -165,8 +164,7 @@ class HorizonNativeScreenTest {
 
         compose.onNodeWithText("Call the studio").performScrollTo().performClick()
         compose.onNodeWithText("Type date and time").assertIsDisplayed()
-        compose.onNodeWithText("More settings").performScrollTo().performClick()
-        compose.onNodeWithText("Calendar duration").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Duration").performScrollTo().assertIsDisplayed()
         capture("horizon-editor-expanded-dark")
         compose.onNodeWithText("Title").performScrollTo().performTextReplacement("Unfinished edit")
         compose.onNodeWithContentDescription("Back").performClick()

@@ -89,7 +89,7 @@ data class PlanVersion(
         require(checklist.size <= 20 && checklist.distinct().size == checklist.size &&
             checklist.all { it.isNotBlank() && it.length <= 120 } &&
             (kind == ItemKind.ROUTINE || checklist.isEmpty())) { "Use up to 20 unique steps of 120 characters each." }
-        require(kind != ItemKind.RITUAL || content.any { it.isNotBlank() }) { "Add ritual text or steps." }
+        require(kind != ItemKind.RITUAL || content.any { it.isNotBlank() }) { "Add at least one passage." }
     }
 }
 // Item-wide so a scheduled version change cannot silently turn sharing back on.
@@ -222,9 +222,9 @@ class FlexiblePlanner(private val kv: KeyValue, private val persistMigration: Bo
             ))
         }.toMutableMap()
         items[AFFIRMATIONS] = PlanItem(AFFIRMATIONS, LocalDate.MIN, listOf(
-            PlanVersion(LocalDate.MIN, "Morning ritual", kind = ItemKind.RITUAL, content = ReminderSample.MORNING.steps,
+            PlanVersion(LocalDate.MIN, "Morning reading", kind = ItemKind.RITUAL, content = ReminderSample.MORNING.steps,
                 target = 3, legacyUnknownSchedule = true),
-            PlanVersion(date, "Morning ritual", kind = ItemKind.RITUAL, content = ReminderSample.MORNING.steps, target = 3)
+            PlanVersion(date, "Morning reading", kind = ItemKind.RITUAL, content = ReminderSample.MORNING.steps, target = 3)
         ))
         return FlexState(date, items, office)
     }
@@ -369,12 +369,12 @@ class FlexiblePlanner(private val kv: KeyValue, private val persistMigration: Bo
         return if (placement != null) placement.time else version.time
     }
 
-    private fun completion(entry: Entry, day: LocalDate, time: LocalTime?, zone: ZoneId): Entry {
+    private fun completion(entry: Entry, day: LocalDate, time: LocalTime?, durationMinutes: Int, zone: ZoneId): Entry {
         if (time == null) return entry.copy(outcome = Outcome.DONE)
         // A corrected wall time belongs to the occurrence day. An ordinary tap can be days later.
         val completed = entry.actual?.let { day.atTime(it).atZone(zone).toInstant() } ?: entry.loggedAt
-        val due = day.atTime(time).atZone(zone).toInstant()
-        val late = completed != null && completed.truncatedTo(java.time.temporal.ChronoUnit.MINUTES) > due
+        val due = day.atTime(time).atZone(zone).plusMinutes(durationMinutes.toLong()).toInstant()
+        val late = completed != null && completed > due
         return entry.copy(outcome = if (late) Outcome.LATE else Outcome.DONE)
     }
 
@@ -394,7 +394,8 @@ class FlexiblePlanner(private val kv: KeyValue, private val persistMigration: Bo
             Outcome.UNLOGGED -> Entry()
             Outcome.SKIPPED -> entry.copy(actual = null)
             Outcome.DONE, Outcome.LATE -> if (version.legacyUnknownSchedule && state.changes[id].isNullOrEmpty()) entry
-                else completion(entry, state.changes[id]?.lastOrNull()?.date ?: anchor, scheduledTime(id, version), zone)
+                else completion(entry, state.changes[id]?.lastOrNull()?.date ?: anchor,
+                    scheduledTime(id, version), version.durationMinutes, zone)
         }
         // A tombstone UNLOGGED report intentionally masks, but never deletes, a legacy report.
         commit(state.copy(
@@ -416,7 +417,7 @@ class FlexiblePlanner(private val kv: KeyValue, private val persistMigration: Bo
         commit(state.copy(
             checkedSteps = if (next.isEmpty()) state.checkedSteps - id else state.checkedSteps + (id to next),
             reports = if (done) {
-                val entry = completion(Entry(Outcome.DONE, loggedAt = at), row.date, row.time, zone)
+                val entry = completion(Entry(Outcome.DONE, loggedAt = at), row.date, row.time, row.version.durationMinutes, zone)
                 state.reports + (id to Report(entry, row.title))
             } else state.reports
         ))
@@ -431,7 +432,7 @@ class FlexiblePlanner(private val kv: KeyValue, private val persistMigration: Bo
         require(version.kind == ItemKind.RITUAL)
         val oldRounds = if (item == AFFIRMATIONS && suffix == "base") legacy.rounds(anchor) else 0
         val legacyContent = item == AFFIRMATIONS && oldRounds > 0
-        val day = RitualDay(if (legacyContent) "Morning ritual" else version.title,
+        val day = RitualDay(if (legacyContent) "Morning reading" else version.title,
             if (legacyContent) ReminderSample.MORNING.steps else version.content,
             if (legacyContent) 3 else version.target, oldRounds)
         commit(state.copy(rituals = state.rituals + (id to day)))

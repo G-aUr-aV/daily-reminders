@@ -166,8 +166,28 @@ internal val LocalActiveAlarmTitle = compositionLocalOf<String?> { null }
 }
 
 @Composable
-internal fun RitualReading(content: RitualDay, date: LocalDate, time: LocalTime?,
-                           onBack: () -> Unit, onRound: (Int) -> Boolean,
+internal fun ReadingProgress(rounds: Int, target: Int, current: Boolean = false) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val label = when {
+            current -> "Round ${rounds + 1} of $target"
+            target == 1 -> if (rounds == 1) "1 round complete" else "1 round"
+            else -> "$rounds of $target rounds complete"
+        }
+        Text(label, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            repeat(target) { index ->
+                Surface(Modifier.weight(1f).height(6.dp), shape = CircleShape, color = when {
+                    index < rounds -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.surfaceVariant
+                }) {}
+            }
+        }
+    }
+}
+
+@Composable
+internal fun RitualReading(content: RitualDay, date: LocalDate, time: LocalTime?, state: HistoryState?,
+                           onBack: () -> Unit, onDone: (() -> Boolean)?, onRound: (Int) -> Boolean,
                            alarmActive: Boolean, onAlarm: () -> Unit) {
     var settings by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
@@ -179,7 +199,7 @@ internal fun RitualReading(content: RitualDay, date: LocalDate, time: LocalTime?
     if (settings) {
         val closeSettings = { settings = false }
         BackHandler(onBack = closeSettings)
-        QuietRoute("Reading ritual", closeSettings, alarmActive, onAlarm, largeHeader = true,
+        QuietRoute("Reading", closeSettings, alarmActive, onAlarm, largeHeader = true,
             supporting = content.title, footer = {
                 Button(onClick = closeSettings, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text("Back to reading")
@@ -190,39 +210,54 @@ internal fun RitualReading(content: RitualDay, date: LocalDate, time: LocalTime?
         }
         return
     }
-    QuietRoute(if (complete) "Reading complete" else "Reading ritual", onBack, alarmActive, onAlarm,
-        largeHeader = true, supporting = if (complete) null else "${clockLabel(time)} · ${dayLabel(date)}", footer = {
-            error?.let { Text(it, color = colors.error) }
-            if (content.rounds > 0) TextButton(onClick = { save(-1) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Undo one round")
-            }
-            Button(onClick = { if (complete) onBack() else save(1) },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                Text(if (complete) "Back to Today" else "I read this round")
-            }
-        }) {
-        if (complete) {
-            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = colors.primaryContainer) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(content.title, style = MaterialTheme.typography.labelLarge, color = colors.primary)
-                    Text("${content.rounds} of ${content.target} rounds", style = MaterialTheme.typography.titleLarge)
-                    Text("${dayLabel(date)} · Done", color = colors.onSurfaceVariant)
+    // Each new round starts at the first passage, even after scrolling through a long reading.
+    key(content.rounds) {
+        QuietRoute(if (complete) "Reading complete" else content.title, onBack, alarmActive, onAlarm,
+            largeHeader = true, supporting = "${clockLabel(time)} · ${dayLabel(date)}", footer = {
+                error?.let { Text(it, color = colors.error) }
+                if (content.rounds > 0) TextButton(onClick = { save(-1) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Undo one round")
                 }
-            }
-        } else {
-            HorizontalDivider(color = colors.outlineVariant)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(content.title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
-                Text("Round ${content.rounds + 1} of ${content.target}",
-                    style = MaterialTheme.typography.titleMedium, color = colors.primary)
-                LinearProgressIndicator(progress = { content.rounds.toFloat() / content.target },
-                    modifier = Modifier.fillMaxWidth().semantics {
-                        contentDescription = "${content.rounds} of ${content.target} rounds recorded"
+                Button(onClick = {
+                    when {
+                        !complete -> save(1)
+                        onDone == null || onDone() -> onBack()
+                        else -> error = "Couldn’t mark done. Your reading progress is saved."
+                    }
+                }, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                    Text(when {
+                        !complete -> "I read this round"
+                        onDone != null -> "Mark done"
+                        else -> "Back to Today"
                     })
-            }
-            SelectionContainer {
-                Column(verticalArrangement = Arrangement.spacedBy(28.dp), modifier = Modifier.padding(vertical = 12.dp)) {
-                    content.lines.forEach { line -> Text(line, style = MaterialTheme.typography.headlineMedium) }
+                }
+            }) {
+            if (complete) {
+                AgendaPanel {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(content.title, style = MaterialTheme.typography.titleLarge)
+                        ReadingProgress(content.rounds, content.target)
+                        Text(when {
+                            onDone != null -> "Mark done to log your completion time."
+                            state == HistoryState.UNLOGGED -> "You can mark this done on the scheduled day."
+                            else -> QuietPresentation.stateLabel(state ?: HistoryState.NOT_SCHEDULED)
+                        }, color = colors.onSurfaceVariant)
+                    }
+                }
+            } else {
+                ReadingProgress(content.rounds, content.target, current = true)
+                SelectionContainer {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        content.lines.forEachIndexed { index, passage ->
+                            AgendaPanel {
+                                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (content.lines.size > 1) Text("Passage ${index + 1}",
+                                        style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                                    Text(passage, style = MaterialTheme.typography.headlineSmall)
+                                }
+                            }
+                        }
+                    }
                 }
             }
             TextButton(onClick = { settings = true }) { Text("Reading settings") }

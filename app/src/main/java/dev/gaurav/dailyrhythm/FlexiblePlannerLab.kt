@@ -191,7 +191,11 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
 
     fun markDone(id: String): Boolean {
         lateinit var logged: Entry
-        if (!mutate { logged = planner.report(id, Entry(Outcome.DONE, loggedAt = Instant.now()), localZone) }) return false
+        if (!mutate {
+            // A notification may have recorded the outcome while the reader was open.
+            check(planner.entry(id).outcome == Outcome.UNLOGGED)
+            logged = planner.report(id, Entry(Outcome.DONE, loggedAt = Instant.now()), localZone)
+        }) return false
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
             if (snackbar.showSnackbar("Marked done", "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) {
@@ -207,7 +211,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
             nav.navigate(RitualRoute(id, day.toString())) { launchSingleTop = true }
             detail = null
         }
-        catch(_:Exception) {notice="Couldn't open the ritual. Nothing was reset."}
+        catch(_:Exception) {notice="Couldn't open the reading. Nothing was reset."}
     }
     val legacyStore = remember { RhythmStore(preferences) }
     val boardOrder = remember { ReminderOrder(preferences) }
@@ -772,7 +776,7 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                                     val alert = live.configs[item.id]?.takeIf { it.enabled }?.let(ReminderDraft::label)
                                     val schedule = when {
                                         version.rule.kind == RepeatKind.ONCE -> version.rule.oneDate?.let(::shortDate) ?: "Once"
-                                        version.kind == ItemKind.RITUAL -> "Reading ritual · ${ReminderDraft.repeat(version.rule)}"
+                                        version.kind == ItemKind.RITUAL -> "Reading · ${ReminderDraft.repeat(version.rule)}"
                                         else -> ReminderDraft.repeat(version.rule)
                                     }
                                     val archived = planner.isArchived(item, version)
@@ -1062,8 +1066,14 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
                 when {
                     active && config?.ringing == true -> Button(onClick = { closeDetail(); alarmOpen = true },
                         modifier = actionButton, shape = buttonShape) { Text("Alarm controls") }
-                    row.version.kind == ItemKind.RITUAL -> Button(onClick = { openReading(id, row.date) },
-                        modifier = actionButton, shape = buttonShape) { Text("Open ritual") }
+                    row.version.kind == ItemKind.RITUAL -> {
+                        val (rounds, target) = QuietPresentation.rounds(planner.state, row, legacyStore.rounds(row.anchor))
+                        ReadingProgress(rounds, target)
+                        Spacer(Modifier.height(16.dp))
+                        Button(onClick = { openReading(id, row.date) }, modifier = actionButton, shape = buttonShape) {
+                            Text(if (rounds in 1 until target) "Continue reading" else "Open reading")
+                        }
+                    }
                     canComplete -> Button(onClick = {
                         if (markDone(id) && row.version.checklist.isEmpty()) closeDetail()
                     }, modifier = actionButton, shape = buttonShape) { Text("Mark done") }
@@ -1436,15 +1446,19 @@ internal fun DailyRhythmApp(openOccurrence: String? = null,
         val id = route.occurrence
         val readingDay = route.day?.let(LocalDate::parse)
             ?: planner.state.changes[id]?.lastOrNull()?.date ?: FlexiblePlanner.parts(id).second
-        val readingTime = planner.occurrences(readingDay).firstOrNull { it.id == id }?.time
+        val occurrence = remember(revision, id, readingDay) {
+            planner.occurrences(readingDay).firstOrNull { it.id == id }
+        }
         val leaveReader: () -> Unit = {
             dateString = readingDay.toString()
             nav.popBackStack()
         }
         BackHandler(onBack = leaveReader)
         planner.state.rituals[id]?.let { content ->
-            RitualReading(content, readingDay, readingTime,
-                onBack = leaveReader, onRound = { delta -> mutate {
+            val canLog = readingDay <= localToday && occurrence?.scheduled == true &&
+                occurrence.state == HistoryState.UNLOGGED
+            RitualReading(content, readingDay, occurrence?.time, occurrence?.state,
+                onBack = leaveReader, onDone = if (canLog) ({ markDone(id) }) else null, onRound = { delta -> mutate {
                     planner.refresh()
                     val latest = planner.state.rituals.getValue(id)
                     planner.setRounds(id, (latest.rounds + delta).coerceIn(0, latest.target))

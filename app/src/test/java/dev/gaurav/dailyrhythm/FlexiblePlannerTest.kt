@@ -134,21 +134,37 @@ class FlexiblePlannerTest {
         val p=planner(); day=day.plusDays(2); p.editOffice(setOf(DayOfWeek.TUESDAY))
         assertTrue(p.office(monday)); assertFalse(p.office(day)); assertTrue(p.office(monday.plusWeeks(1).plusDays(1)))
     }
-    @Test fun doneUsesTheScheduledMinuteUnlessAnActualTimeIsProvided() {
+    @Test fun doneUsesTheEndOfTheDurationUnlessAnActualTimeIsProvided() {
         val p = planner()
         val zone = ZoneId.of("Asia/Kolkata")
         val wake = id("wake")
-        val due = day.atTime(6, 0).atZone(zone).toInstant()
+        val due = day.atTime(6, 15).atZone(zone).toInstant()
         fun mark(at: Instant, actual: LocalTime? = null) = p.report(wake, Entry(Outcome.DONE, actual, at), zone)
         assertEquals(Outcome.DONE, mark(due.minusSeconds(60)).outcome)
-        assertEquals(Outcome.DONE, mark(due.plusSeconds(59)).outcome)
-        val late = mark(due.plusSeconds(60))
-        assertEquals(Entry(Outcome.LATE, loggedAt = due.plusSeconds(60)), late)
+        assertEquals(Outcome.DONE, mark(due).outcome)
+        val late = mark(due.plusSeconds(1))
+        assertEquals(Entry(Outcome.LATE, loggedAt = due.plusSeconds(1)), late)
         assertEquals(late, planner().entry(wake))
-        assertEquals(Outcome.DONE, mark(due.plusSeconds(60), LocalTime.of(6, 0)).outcome)
-        assertEquals(Outcome.LATE, mark(due, LocalTime.of(6, 1)).outcome)
+        assertEquals(Outcome.DONE, mark(due.plusSeconds(1), LocalTime.of(6, 0)).outcome)
+        assertEquals(Outcome.LATE, mark(due, LocalTime.of(6, 16)).outcome)
         p.report(wake, Entry())
         assertEquals(Entry(), planner().entry(wake))
+    }
+
+    @Test fun customDurationWorksWithoutCalendarSharingAndDoesNotReclassifySavedReports() {
+        val p = planner()
+        val version = PlanVersion(day, "Read", kind = ItemKind.RITUAL, time = LocalTime.NOON,
+            durationMinutes = 30, content = listOf("One line\nAnother line", "Second passage"))
+        val item = p.create(version)
+        val reading = id(item)
+        val end = day.atTime(12, 30).toInstant(ZoneOffset.UTC)
+        p.setCalendarSharing(item, false, end.minusSeconds(3600))
+        p.setRounds(reading, 1)
+        assertEquals(version.content, planner().ritual(reading).lines)
+        assertEquals(Outcome.DONE, p.report(reading, Entry(Outcome.DONE, loggedAt = end), ZoneOffset.UTC).outcome)
+        p.edit(item, version.copy(durationMinutes = 5))
+        assertEquals(Outcome.DONE, planner().entry(reading).outcome)
+        assertEquals(Outcome.LATE, p.report(reading, Entry(Outcome.DONE, loggedAt = end), ZoneOffset.UTC).outcome)
     }
 
     @Test fun doneRespectsMovesAnytimeExtrasAndMidnight() {
@@ -159,12 +175,14 @@ class FlexiblePlannerTest {
             Entry(Outcome.DONE, loggedAt = date.atTime(time).toInstant(ZoneOffset.UTC)), ZoneOffset.UTC).outcome
         p.move(wake, tomorrow, LocalTime.NOON)
         assertEquals(Outcome.DONE, mark(wake, tomorrow, LocalTime.of(11, 0)))
-        assertEquals(Outcome.LATE, mark(wake, tomorrow, LocalTime.of(12, 1)))
+        assertEquals(Outcome.DONE, mark(wake, tomorrow, LocalTime.of(12, 15)))
+        assertEquals(Outcome.LATE, mark(wake, tomorrow, LocalTime.of(12, 16)))
         p.move(wake, tomorrow, null)
         assertEquals(Outcome.DONE, mark(wake, tomorrow, LocalTime.of(23, 0)))
         assertEquals(Outcome.DONE, mark(id("exercise"), tomorrow, LocalTime.MIDNIGHT))
         val extra = p.addExtra("wake", day, LocalTime.of(23, 59))
-        assertEquals(Outcome.LATE, mark(extra, tomorrow, LocalTime.MIDNIGHT))
+        assertEquals(Outcome.DONE, mark(extra, tomorrow, LocalTime.of(0, 14)))
+        assertEquals(Outcome.LATE, mark(extra, tomorrow, LocalTime.of(0, 15)))
     }
 
     @Test fun moveRetainsIdentityAndReportButSuppressesOriginalAndDoesNotDoubleCount() {
@@ -191,9 +209,9 @@ class FlexiblePlannerTest {
         p.undoItem(original); assertTrue(p.occurrences(day.plusDays(1)).single { it.id==original }.scheduled)
     }
     @Test fun archiveNeverDeletesPastHistory() {
-        val p=planner(); p.report(id("pack"),Entry(Outcome.LATE,LocalTime.of(7,12))); day=day.plusDays(1); p.archive("pack")
+        val p=planner(); p.report(id("pack"),Entry(Outcome.LATE,LocalTime.of(7,16))); day=day.plusDays(1); p.archive("pack")
         assertEquals(HistoryState.LATE,item(p,"pack",monday).state); assertFalse(item(p,"pack",monday.plusDays(2)).scheduled)
-        assertEquals(Entry(Outcome.LATE,LocalTime.of(7,12)),planner().entry(id("pack",monday)))
+        assertEquals(Entry(Outcome.LATE,LocalTime.of(7,16)),planner().entry(id("pack",monday)))
     }
     @Test fun movedOneOffArchivesOnCompletionAndKeepsItsJournalWhenReopened() {
         val planner = planner()

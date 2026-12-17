@@ -331,6 +331,98 @@ class QuietNativeScreenTest {
         compose.onNodeWithText("23:47").assertIsDisplayed()
     }
 
+    @Test fun editingDurationWithSyncOffPreservesExistingNotesAndChecklist() {
+        val day = LocalDate.now()
+        val original = PlanVersion(day, "Pack a bag", time = LocalTime.NOON,
+            note = "For the trip", checklist = listOf("Keys", "Charger"))
+        val item = compose.runOnIdle {
+            FlexiblePlanner(Preferences(compose.activity)) { day }.create(original)
+        }
+        compose.activityRule.scenario.recreate()
+        tab("Reminders")
+        compose.onNodeWithText(original.title).performScrollTo().performClick()
+        compose.onNodeWithText("Checklist & notes").assertDoesNotExist()
+        compose.onNodeWithText("Sync to calendar").performScrollTo().assertIsOn().performClick()
+        compose.onNodeWithText("Duration").performScrollTo().performClick()
+        compose.onNodeWithText("30").performClick()
+        compose.onNodeWithText("Set duration").performClick()
+        compose.onNodeWithText("Save changes").performClick()
+        compose.runOnIdle {
+            val saved = FlexiblePlanner(Preferences(compose.activity)) { day }.state.items.getValue(item)
+            assertFalse(saved.calendar.enabled)
+            assertEquals(original.copy(durationMinutes = 30), saved.at(day))
+        }
+    }
+
+    @Test fun compactReadingEditorSupportsAddingAndRemovingPassages() {
+        RuntimeEnvironment.setQualifiers("w320dp-h560dp-night-mdpi")
+        RuntimeEnvironment.setFontScale(2f)
+        compose.activityRule.scenario.recreate()
+        add()
+        compose.onNodeWithText("Reading").performScrollTo().performClick()
+        compose.onNodeWithText("Add passage").performScrollTo().performClick()
+        compose.onNodeWithText("Passage 2").performScrollTo().performTextReplacement("Keep going")
+        shot("reading-editor-compact")
+        compose.onNodeWithContentDescription("Remove passage 2").performScrollTo().performClick()
+        compose.onNodeWithText("Remove").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Passage 2").assertDoesNotExist()
+        compose.onNodeWithText("Passage 1").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun readingPassagesSurviveRecreationAndCanBeLoggedFromTheReader() {
+        val title = "A note to myself"
+        val first = "Start small.\nChoose one thing that matters."
+        val second = "I have time to do it well."
+        fun planner() = FlexiblePlanner(Preferences(compose.activity)) { LocalDate.now() }
+        add()
+        compose.onNodeWithText("Title").performTextInput(title)
+        compose.onNodeWithText("Alert").performScrollTo().performClick()
+        compose.onNodeWithText("Off").performClick()
+        compose.onNodeWithText("Reading").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("More rounds").performScrollTo().performClick()
+        compose.onNodeWithText("Passage 1").performScrollTo().performTextReplacement(first)
+        compose.onNodeWithText("Add passage").performScrollTo().performClick()
+        compose.onNodeWithText("Passage 2").performScrollTo().performTextReplacement(second)
+        compose.onNodeWithContentDescription("Remove passage 2").performScrollTo().performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Add passage").performScrollTo()
+        shot("reading-editor")
+        compose.onNodeWithText("Create reminder").performClick()
+        val id = compose.runOnIdle {
+            val item = planner().state.items.values.single()
+            assertEquals(listOf(first, second), item.versions.last().content)
+            assertEquals(2, item.versions.last().target)
+            FlexiblePlanner.identity(item.id, LocalDate.now())
+        }
+        tab("Today")
+        compose.onNodeWithText(title).performClick()
+        compose.onNodeWithText("Open reading").performScrollTo().performClick()
+        compose.onNodeWithText(first).assertIsDisplayed()
+        compose.onNodeWithText(second).assertIsDisplayed()
+        shot("reading-round")
+        compose.onNodeWithText("I read this round").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText(title).performClick()
+        compose.onNodeWithText("Continue reading").performScrollTo().performClick()
+        compose.onNodeWithText("Round 2 of 2").assertIsDisplayed()
+        compose.onNodeWithText("I read this round").performClick()
+        compose.onNodeWithText("Reading complete").assertIsDisplayed()
+        shot("reading-complete")
+        compose.runOnIdle { assertEquals(Entry(), planner().entry(id)) }
+        compose.onNodeWithText("Mark done").performClick()
+        compose.onNodeWithText("Marked done").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(Outcome.DONE, planner().entry(id).outcome)
+            assertNotNull(planner().entry(id).loggedAt)
+        }
+        compose.onNodeWithText("Undo").performClick()
+        compose.runOnIdle {
+            assertEquals(Entry(), planner().entry(id))
+            assertEquals(2, planner().ritual(id).rounds)
+        }
+    }
+
     @Test fun narrowRitualKeepsRoundAndUndoAboveTheSystemGestureArea() {
         RuntimeEnvironment.setQualifiers("w320dp-h560dp-night-mdpi")
         RuntimeEnvironment.setFontScale(2f)
@@ -346,7 +438,7 @@ class QuietNativeScreenTest {
         }
         compose.activityRule.scenario.recreate()
         compose.onNodeWithText("Morning reading").performScrollTo().performClick()
-        compose.onNodeWithText("Open ritual").performClick()
+        compose.onNodeWithText("Open reading").performClick()
 
         val rootNode = compose.onRoot().fetchSemanticsNode()
         val root = (rootNode.root as ViewRootForTest).view
@@ -406,8 +498,8 @@ class QuietNativeScreenTest {
         compose.onNodeWithText("31").performScrollTo().performClick()
         compose.onNodeWithText("Use last day").performScrollTo().performClick()
         compose.onNodeWithText("Create reminder").assertIsDisplayed()
-        compose.onNodeWithText("Checklist & notes").performScrollTo().performClick()
-        compose.onNodeWithText("Notes").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Checklist & notes").assertDoesNotExist()
+        compose.onNodeWithText("Notes").assertDoesNotExist()
     }
 
     @Test fun savedAlarmShowsOnlyItsCurrentPermissionBlocker() {
@@ -419,7 +511,7 @@ class QuietNativeScreenTest {
         pickSuggestedTime()
         compose.onNodeWithText("Alert").performScrollTo().performClick()
         compose.onNodeWithText("Full-screen alarm").performClick()
-        compose.onNodeWithText("Display over other apps").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Display over other apps").assertDoesNotExist()
         compose.onNodeWithText("Create reminder").performClick()
         compose.onNodeWithText("Allow exact alarms").assertIsDisplayed()
         compose.onNodeWithText("Allow notifications").assertDoesNotExist()
@@ -656,12 +748,12 @@ class QuietNativeScreenTest {
         compose.onNodeWithText("Undo completion").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Edit reminder").performScrollTo().performClick()
         compose.onNodeWithText("Save changes").assertIsDisplayed()
-        compose.onNodeWithText("Manage reminder").performClick()
+        compose.onNodeWithText("Manage reminder").performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithText("Delete reminder").performScrollTo().performClick()
         compose.onNodeWithText("Cancel").performClick()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Save changes").assertIsDisplayed()
-        compose.onNodeWithText("Manage reminder").performClick()
+        compose.onNodeWithText("Manage reminder").performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithText("Delete reminder").performScrollTo().performClick()
         compose.onNodeWithText("Delete").performClick()
         compose.onNodeWithText("Wake up").assertDoesNotExist()
@@ -787,8 +879,7 @@ class QuietNativeScreenTest {
         add()
         compose.onNodeWithText("Title").performTextInput("Read")
         pickSuggestedTime()
-        compose.onNodeWithText("More settings").performScrollTo().performClick()
-        compose.onNodeWithText("Calendar duration").performScrollTo().performClick()
+        compose.onNodeWithText("Duration").performScrollTo().performClick()
         compose.onNodeWithText("30").performClick()
         compose.onNodeWithText("Set duration").performClick()
         compose.onNodeWithText("30 min").assertIsDisplayed()
@@ -859,7 +950,7 @@ class QuietNativeScreenTest {
         compose.onNodeWithText("Archived").performClick()
         tile.assertIsDisplayed()
         tile.performClick()
-        compose.onNodeWithText("Manage reminder").performClick()
+        compose.onNodeWithText("Manage reminder").performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithText("Archived reminder").assertIsDisplayed()
         compose.onNodeWithText("Restore reminder").performClick()
         tile.assertDoesNotExist()

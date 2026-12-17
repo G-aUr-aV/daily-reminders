@@ -93,6 +93,10 @@ class LiveRemindersTest {
     @Test fun dismissStopDoesNotCompleteOrReschedule(){bridge.sync();val a=pending("pack");fire(a);bridge.handle(op(a,"stop"));assertFalse(a.id in bridge.state().active);assertEquals(Entry(),planner().entry(a.id));bridge.handle(op(a,"snooze5"));assertFalse(a.id in bridge.state().pending)}
     @Test fun doneAfterSnoozingUsesTheOriginalSchedule() {
         bridge.sync()
+        val p = planner()
+        val day = pending("pack").day
+        p.edit("pack", p.state.items.getValue("pack").at(day)!!.copy(from = day, durationMinutes = 3))
+        bridge.sync()
         val alert = pending("pack")
         fire(alert)
         bridge.handle(op(alert, "snooze5"))

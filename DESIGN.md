@@ -17,7 +17,8 @@ Today should answer two questions at a glance. What is left today? What can I do
 - **Quick add** keeps the title, date, time and main action together. More options carries the draft into the editor. Cancel returns to the agenda.
 - **Reminder details** puts completion and checklist steps first. Keep actions affecting one occurrence distinct from editing the saved schedule.
 - **Reminders** lists saved schedules. Keep search, filters and the matching count close to the list. Put import, reordering and sample routines in the schedule menu when there are reminders.
-- **New reminder / Edit reminder** shows title, time, repeat and alert. Reveal notes, checklist and advanced settings on demand. Keep the save action clear of the keyboard and gesture bar.
+- **New reminder / Edit reminder** shows title, time, repeat and alert. Group Duration with Sync to calendar. Reading reveals a round counter and one multiline field per passage. Keep Android display access in Settings. Keep the save action clear of the keyboard and gesture bar.
+- **Reading** shows the passages and round progress. After the last round, offer Mark done separately so reading progress can be saved without logging a completion.
 - **History** opens on Activity. Week ends on the selected date and leads to each day's records. Journal has its own search and date filter. Slide the tab indicator as the content changes. Export uses Android's document picker.
 - **Settings** groups Appearance, Alerts & sounds, Schedule & calendar, and Data & backup. Preview the selected appearance. Put Android permissions and diagnostics together below alert preferences.
 - **Ringing alarm** puts the time, reminder name, Done and Snooze first. Slide to stop silences the alarm and leaves the reminder pending.
