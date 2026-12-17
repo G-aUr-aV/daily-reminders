@@ -65,7 +65,7 @@ internal fun AppearanceScreen(
                 chooseEdition(item)
                 replay++
             }) {
-            SceneArt(Modifier.fillMaxWidth().aspectRatio(16f / 9f), edition = item, miniature = true)
+            SceneArt(Modifier.fillMaxWidth().aspectRatio(16f / 9f), preview = item, miniature = true)
             Row(Modifier.fillMaxWidth().heightIn(min = 49.dp).padding(horizontal = 12.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(item.label, Modifier.weight(1f), color = palette.onSurface, style = MaterialTheme.typography.titleMedium)

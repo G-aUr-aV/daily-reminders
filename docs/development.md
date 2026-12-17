@@ -12,6 +12,7 @@ The main package is `app/src/main/java/dev/gaurav/dailyrhythm`. Start with the n
 | Today and widget totals, launcher sizing | `DayProgress`, `DailyRemindersWidget`, `res/layout/reminder_widget*.xml` | `DailyRemindersWidgetTest`, `HorizonNativeScreenTest` |
 | Back behavior, intent routing, restored state | `DailyRhythmApp`, `ReminderNavGraph`, `ReminderSelection` | `QuietActiveWindowTest`, `RedesignJourneysTest` |
 | Today, week browsing, quick entry | `TodayScreen`, `DayOverview`, `AgendaTimeline`, `QuickCapture` | `HorizonNativeScreenTest`, `TodayDraftFlowTest` |
+| Search, time labels, reordering and row actions | `ScheduleScreen`, `ReminderBoard` | `HorizonNativeScreenTest`, `RedesignJourneysTest`, `LibraryManagementJourneyTest` |
 | Editing a series or an occurrence | `EditorDestination`, `ReminderEditorScreen`, `ReminderFormat`, `OccurrenceSheet` | `ReminderPresentationTest`, `QuietNativeScreenTest`, `OccurrenceRegressionTest` |
 | Retaining dates, filters and scroll | `ScheduleScreen`, `HistoryScreen`, `HistoryBrowser` | `ReminderJournalVisualTest`, `RedesignJourneysTest` |
 | Reading, checklist progress | `ReadingScreen`, `OccurrenceSheet`, `FlexiblePlan` | `RoutineReadingJourneyTest`, `HorizonNativeScreenTest` |

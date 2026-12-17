@@ -1,6 +1,6 @@
 package dev.gaurav.dailyrhythm
 
-import android.accessibilityservice.AccessibilityService
+import android.view.KeyEvent
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -11,14 +11,14 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runEmptyComposeUiTest
 import androidx.core.view.ViewCompat
-import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -96,15 +96,16 @@ class RedesignJourneysTest {
             await(hasText(nonMatchingTitle))
             captureScreen("library-01-reminders")
             val editable = hasSetTextAction()
-            await(editable and hasText("Search reminders")).performTextReplacement("greenhouse herbs")
+            await(editable and hasText("Search reminders")).performClick()
+            await(editable and isFocused()).performTextInput("greenhouse herbs")
             await(hasText("1 reminder"))
-            hideKeyboard()
             await(hasText(matchingTitle))
             node(hasText(nonMatchingTitle)).assertDoesNotExist()
             step = "return from the editor to the filtered library"
             click(hasText(matchingTitle))
             await(hasText("Edit reminder"))
             await(editable and editableText(matchingTitle))
+            awaitEditorFocus()
             backTo(hasText("Reminders") and !hasClickAction())
             await(hasText("1 reminder"))
             await(hasText(matchingTitle))
@@ -321,25 +322,27 @@ class RedesignJourneysTest {
 
         fun goToTab(label: String) = click(hasText(label))
 
-        fun backTo(destination: SemanticsMatcher) {
-            assertTrue("Android Back was not dispatched",
-                instrumentation.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))
-            await(destination)
+        fun awaitEditorFocus() {
+            // Only the full-screen editor owns the activity window. A history sheet
+            // has a window of its own and must receive Back while it still has focus.
+            compose.waitForIdle()
+            val ime = WindowInsetsCompat.Type.ime()
+            compose.waitUntil("app window focused and keyboard hidden", 5_000) {
+                var ready = false
+                scenario.onActivity { activity ->
+                    val insets = ViewCompat.getRootWindowInsets(activity.window.decorView)
+                    ready = activity.hasWindowFocus() && insets?.isVisible(ime) == false
+                }
+                ready
+            }
         }
 
-        fun hideKeyboard() {
-            val ime = WindowInsetsCompat.Type.ime()
-            scenario.onActivity { activity ->
-                val window = activity.window
-                WindowCompat.getInsetsController(window, window.decorView).hide(ime)
-            }
-            compose.waitUntil("keyboard hidden", 5_000) {
-                var hidden = false
-                scenario.onActivity { activity ->
-                    hidden = ViewCompat.getRootWindowInsets(activity.window.decorView)?.isVisible(ime) != true
-                }
-                hidden
-            }
+        fun backTo(destination: SemanticsMatcher) {
+            compose.waitForIdle()
+            // UiDevice.pressBack() also requires an accessibility event within one second.
+            // Check actual key delivery here and use the Compose destination as the result.
+            assertTrue("Android Back was not dispatched", device.pressKeyCode(KeyEvent.KEYCODE_BACK))
+            await(destination)
         }
 
         fun awaitSelected(value: String) {

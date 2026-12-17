@@ -35,6 +35,7 @@ Add a `Scenery` with both resource IDs, one of `SKY`, `SNOW`, `GLINTS` or `PETAL
 ## Where it flows
 
 - `Edition.entries` drives the gallery, including odd numbers of choices. The preview uses today's actual counts.
+- `LocalEdition` and `LocalNight` track changes while a screen stays open. `SceneArt` draws the picture, lighting and tint together. A cached thumbnail can appear while the selected full-size scene loads.
 - `MainActivity` and `AlarmPresentation` supply the colors, type and shapes through `AgendaTheme`. This covers editor, sheets, time pickers, reading, history, settings and the app-owned alarm panel.
 - `DailyRemindersWidget` resolves the same colors for Android RemoteViews. Follow system supplies both variants to launchers on API 31+. Older launchers use the current appearance on refresh. Android 8 widgets use the system sans serif family because launcher layouts on that version ignore variable font weights.
 - Notifications request the theme accent. Android controls notification layout, permission prompts, launcher masking and system pickers. Startup uses the bundled default colors until preferences load.
@@ -48,4 +49,6 @@ Add a `Scenery` with both resource IDs, one of `SKY`, `SNOW`, `GLINTS` or `PETAL
   --tests '*HorizonNativeScreenTest' --tests '*ReviewMigrationBackupTest'
 ```
 
-The widget tests render small and full sizes on Android 8 and 13. The palette checks visit every entry. The screen test selects every edition in Light, Dark and Pure black, checks stored values and captures `app/build/reports/quiet-native/living-<id>-<mode>.png`. Inspect the pictures for contrast against the actual artwork. Check Settings, a real home-screen widget and an alarm with the system set to both light and dark. Try Android's disabled animation setting and 200% text.
+The widget tests render small and full sizes on Android 8 and 13. The palette checks visit every entry. The screen tests select every edition in Light, Dark and Pure black, check stored values and capture `app/build/reports/quiet-native/living-<id>-<mode>.png`. While the gallery stays open, a pixel comparison checks that each preview switches back to its night scene when you go from Light to Pure black.
+
+Inspect the pictures for contrast against the actual artwork. With Appearance still open, switch between several themes, then change the display mode. The picture should update along with the selected card, without scrolling back to the top. Check Settings, a real home-screen widget and an alarm with the system set to both light and dark. Try Android's disabled animation setting and 200% text.

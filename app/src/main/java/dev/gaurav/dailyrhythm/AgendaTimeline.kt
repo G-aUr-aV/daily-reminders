@@ -194,6 +194,7 @@ private fun TodayAgendaRow(
 ) {
     val colors = MaterialTheme.colorScheme
     val time = row.time?.let { clockLabel(it) }
+    val clockWidth = if (time == null) 0.dp else with(LocalDensity.current) { 46.sp.toDp().coerceAtLeast(52.dp) }
     val bringIntoView = remember { BringIntoViewRequester() }
     LaunchedEffect(added) { if (added) bringIntoView.bringIntoView() }
     val showSymbol = !stackTime
@@ -202,7 +203,7 @@ private fun TodayAgendaRow(
         .background(if (added) colors.primaryContainer else Color.Transparent, MaterialTheme.shapes.medium)
         .drawWithContent {
             if (showSymbol) {
-                val inset = if (time == null) 21.dp.toPx() else 73.dp.toPx()
+                val inset = (clockWidth + 21.dp).toPx()
                 val x = if (rtl) size.width - inset else inset
                 val gap = 22.dp.toPx()
                 if (!first) drawLine(colors.outlineVariant, Offset(x, 0f), Offset(x, center.y - gap), 1.5.dp.toPx())
@@ -215,7 +216,7 @@ private fun TodayAgendaRow(
             .clickable(role = Role.Button, onClick = onOpen).padding(end = 6.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically) {
             if (showSymbol) {
-                if (time != null) Box(Modifier.width(52.dp)) { AgendaRowTime(time) }
+                if (time != null) Box(Modifier.width(clockWidth)) { AgendaRowTime(time) }
                 ReminderEmblem(row.title, row.version.category, row.version.kind == ItemKind.RITUAL,
                     row.version.checklist.isNotEmpty())
                 Spacer(Modifier.width(12.dp))

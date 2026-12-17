@@ -42,7 +42,6 @@ internal enum class ReminderGlyph(val resource: Int) {
     MORE(R.drawable.ic_reminder_more),
     EXPAND(R.drawable.ic_reminder_expand),
     PREVIOUS(R.drawable.ic_reminder_previous),
-    DRAG(R.drawable.ic_reminder_drag),
     PENDING(R.drawable.ic_reminder_pending),
     COMPLETE(R.drawable.ic_reminder_complete)
 }

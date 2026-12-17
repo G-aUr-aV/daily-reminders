@@ -147,7 +147,7 @@ Use bundled Outfit for the Compose interface. In the portable tokens, read type 
 
 ## Layout
 
-- **Phone.** Start Today with a full-width 16∶9 scene, at least 180 dp tall. Inset the timeline 21 dp at the start and 18 dp at the end. Give timed rows a 52 dp time column. Put Anytime in its own group.
+- **Phone.** Start Today with a full-width 16∶9 scene, at least 180 dp tall. Inset the timeline 21 dp at the start and 18 dp at the end. Give times at least 52 dp and widen the column as the text grows. Put Anytime in its own group.
 - **Large text.** Below 312 dp of row space or at 135% text and above, move the time below the title and hide the linked symbols. Let the week scroll horizontally. Keep touch targets at least 48 dp.
 - **Larger windows.** Use a rail from 600 × 500 dp when space permits. After navigation, center a single column up to 680 dp wide. Split Today at 960 dp of available width, or from 708 dp when wider than tall. Let the overview and agenda scroll independently at 44% and 56% of the split, within 1140 dp.
 

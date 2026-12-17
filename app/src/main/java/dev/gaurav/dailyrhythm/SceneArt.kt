@@ -7,14 +7,8 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -24,16 +18,18 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Nodpi resources never change with the device configuration. Bound decoded art, not original bytes. */
@@ -42,20 +38,18 @@ private object Postcards : LruCache<Int, ImageBitmap>(9 * 1024 * 1024) {
 }
 
 @Composable
-private fun postcard(scene: Scenery, night: Boolean, small: Boolean): ImageBitmap? {
-    val id = if (night) scene.night else scene.daylight
+private fun postcard(@androidx.annotation.DrawableRes id: Int, small: Boolean): ImageBitmap? {
     val cacheKey = if (small) -id else id
     val resources = LocalContext.current.applicationContext.resources
     return key(cacheKey) {
         // The reader and Settings can reuse the scene already decoded for Today.
-        val image by produceState(Postcards.get(id) ?: Postcards.get(cacheKey)) {
+        val image by produceState(Postcards.get(id) ?: if (small) Postcards.get(cacheKey) else null) {
             if (value == null) value = withContext(Dispatchers.IO) {
                 val options = BitmapFactory.Options().apply { inSampleSize = if (small) 4 else 1 }
                 BitmapFactory.decodeResource(resources, id, options)?.asImageBitmap()?.also { Postcards.put(cacheKey, it) }
             }
         }
-        // An available thumbnail keeps the previous picker frame visible while the full scene decodes.
-        image ?: if (small) null else Postcards.get(-id)
+        image
     }
 }
 
@@ -64,12 +58,17 @@ internal const val SCENE_LOADING = "scene-loading"
 /** Draw only during an interaction. The static end state is complete with animator scale set to zero. */
 @Composable
 internal fun SceneArt(
-    modifier: Modifier, edition: Edition = LocalEdition.current, night: Boolean = LocalNight.current,
+    modifier: Modifier, preview: Edition? = null,
     fraction: Float = 0f, replay: Int = 0, miniature: Boolean = false, protectText: Boolean = false
 ) {
+    val edition = preview ?: LocalEdition.current
+    val night = LocalNight.current
     val scene = edition.setting
     val canvas = MaterialTheme.colorScheme.background
-    val image = postcard(scene, night, miniature)
+    val id = if (night) scene.night else scene.daylight
+    val resolved = postcard(id, miniature)
+    // Preview the chosen thumbnail immediately while the full image decodes.
+    val image = resolved ?: if (miniature) null else Postcards.get(-id)
     val progress = animateFloatAsState(fraction, tween(600), label = "Sky progress")
     val drift = remember { Animatable(1f) }
     var previous by remember { mutableFloatStateOf(fraction) }
@@ -84,33 +83,35 @@ internal fun SceneArt(
         } else drift.snapTo(1f)
     }
     val mirror = LocalLayoutDirection.current == LayoutDirection.Rtl
-    BoxWithConstraints(modifier.clipToBounds().then(if (mirror) Modifier.graphicsLayer { scaleX = -1f } else Modifier),
-        contentAlignment = Alignment.BottomCenter) {
-        val height = maxWidth * 9 / 16
-        val above = maxHeight - height
-        val art = if (image == null) Modifier.testTag(SCENE_LOADING) else Modifier
-        Box(art.fillMaxWidth().aspectRatio(16f / 9f)) {
-            if (image != null) Image(image, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-            Canvas(Modifier.matchParentSize()) {
-                if (image == null) {
-                    val inks = edition.inks(night)
-                    drawRect(Brush.verticalGradient(listOf(inks.sky, inks.horizon)))
+    val art = if (resolved == null) Modifier.testTag(SCENE_LOADING) else Modifier
+    // Use a single draw pass so a live theme change replaces the bitmap, overlays and tint together.
+    Canvas(modifier.clipToBounds().then(if (mirror) Modifier.graphicsLayer { scaleX = -1f } else Modifier).then(art)) {
+        val height = (size.width * 9 / 16).roundToInt()
+        if (height == 0) return@Canvas
+        // Pin 16:9 art to the bottom for large text, center-crop for shallower thumbnails.
+        val extra = size.height - height
+        val top = if (extra >= 0f) extra else (extra / 2).roundToInt().toFloat()
+        inset(0f, top, 0f, extra - top) {
+            if (image != null) {
+                drawImage(image, dstSize = IntSize(size.width.roundToInt(), height))
+            } else {
+                val inks = edition.inks(night)
+                drawRect(Brush.verticalGradient(listOf(inks.sky, inks.horizon)))
+            }
+            sceneDetails(scene, night, progress.value, drift.value, protectText)
+            if (!miniature) {
+                if (protectText) {
+                    drawRect(Brush.horizontalGradient(
+                        0f to canvas.copy(alpha = .96f), .68f to canvas.copy(alpha = .80f),
+                        .95f to canvas.copy(alpha = 0f)))
+                } else {
+                    drawRect(Brush.horizontalGradient(
+                        0f to canvas.copy(alpha = .50f), .38f to canvas.copy(alpha = .33f),
+                        .64f to canvas.copy(alpha = 0f)))
                 }
-                sceneDetails(scene, night, progress.value, drift.value, protectText)
-                if (!miniature) {
-                    if (protectText) {
-                        drawRect(Brush.horizontalGradient(
-                            0f to canvas.copy(alpha = .96f), .68f to canvas.copy(alpha = .80f),
-                            .95f to canvas.copy(alpha = 0f)))
-                    } else {
-                        drawRect(Brush.horizontalGradient(
-                            0f to canvas.copy(alpha = .50f), .38f to canvas.copy(alpha = .33f),
-                            .64f to canvas.copy(alpha = 0f)))
-                    }
-                    if (above > 1.dp) drawRect(Brush.verticalGradient(
-                        0f to canvas, .32f to canvas.copy(alpha = 0f)))
-                    drawRect(Brush.verticalGradient(.80f to canvas.copy(alpha = 0f), 1f to canvas))
-                }
+                if (extra > 1.dp.toPx()) drawRect(Brush.verticalGradient(
+                    0f to canvas, .32f to canvas.copy(alpha = 0f)))
+                drawRect(Brush.verticalGradient(.80f to canvas.copy(alpha = 0f), 1f to canvas))
             }
         }
     }

@@ -34,12 +34,12 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalTime
 
 internal class ReminderOrder(private val storage: KeyValue) {
     private fun boards() = runCatching { JSONObject(storage.get("reminder.order.v1").orEmpty()) }.getOrDefault(JSONObject())
@@ -65,20 +65,18 @@ internal fun orderTiles(visible: List<String>, saved: List<String>): List<String
 
 internal data class TileAction(val label: String, val destructive: Boolean = false, val run: () -> Unit)
 internal data class ReminderTile(
-    val id: String, val title: String, val time: String?, val caption: String?,
+    val id: String, val title: String, val time: LocalTime?, val caption: String,
     val primary: TileAction?, val secondary: TileAction?, val onOpen: () -> Unit, val category: ReminderCategory? = null,
-    val onClone: (() -> Unit)? = null, val format: ReminderFormat = ReminderFormat.SIMPLE
+    val onClone: () -> Unit, val format: ReminderFormat = ReminderFormat.SIMPLE
 )
 
 @Composable
 internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: ReminderOrder,
-                           scroll: ScrollState, viewport: Rect, allowReorder: Boolean = true,
-                           library: Boolean = false, onError: () -> Unit) {
-    val explicitReorder = library && allowReorder
+                           scroll: ScrollState, viewport: Rect, reordering: Boolean, onError: () -> Unit) {
     var saved by remember(board) { mutableStateOf(store.read(board)) }
     var preview by remember(board) { mutableStateOf<List<String>?>(null) }
     var dragging by remember(board) { mutableStateOf<String?>(null) }
-    var revealed by remember(board, explicitReorder) { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var revealed by remember(board, reordering) { mutableStateOf<Pair<String, Boolean>?>(null) }
     var top by remember(board) { mutableFloatStateOf(0f) }
     val bounds = remember(board) { mutableStateMapOf<String, Rect>() }
     val byId = tiles.associateBy(ReminderTile::id)
@@ -126,10 +124,12 @@ internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: Remi
     val listColor = colors.surfaceContainerLow
     val largeText = LocalDensity.current.fontScale >= 1.35f
     val wide = LocalConfiguration.current.screenWidthDp >= 370 && LocalDensity.current.fontScale <= 1.15f
-    val showEmblem = library && !explicitReorder && !largeText
+    val showEmblem = !reordering && !largeText
     val timeColumn = showEmblem && wide
+    // Align clocks and icons across the whole list, even when a row reads "Anytime".
+    val timeWidth = if (timeColumn && tiles.any { it.time == null }) 64.dp else 52.dp
     val actionWidth = if (largeText) 132.dp else 112.dp
-    if (explicitReorder && saved.isNotEmpty()) {
+    if (reordering && saved.isNotEmpty()) {
         TextButton(onClick = {
             runCatching { store.save(board, emptyList()) }
                 .onSuccess { saved = emptyList() }.onFailure { onError() }
@@ -138,14 +138,14 @@ internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: Remi
     Column(Modifier.fillMaxWidth().clip(listShape).background(listColor)) {
         ids.forEachIndexed { index, id -> key(id) {
             val tile = byId.getValue(id)
-            val first = tile.primary.takeUnless { explicitReorder }
-            val second = tile.secondary.takeUnless { explicitReorder }
+            val first = tile.primary.takeUnless { reordering }
+            val second = tile.secondary.takeUnless { reordering }
             val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
             val direction = if (rtl) -1f else 1f
             val density = LocalDensity.current
             val travel = with(density) { actionWidth.toPx() }
             val threshold = with(density) { 28.dp.toPx() }
-            val side = revealed?.takeIf { it.first == id && !explicitReorder }?.second
+            val side = revealed?.takeIf { it.first == id && !reordering }?.second
             val settled = when (side) { true -> travel; false -> -travel; null -> 0f }
             var tracking by remember { mutableStateOf<Float?>(null) }
             val animated by animateFloatAsState(settled, label = "Swipe actions")
@@ -196,14 +196,14 @@ internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: Remi
                 Surface(modifier = Modifier.absoluteOffset { IntOffset((offset * direction).roundToInt(), 0) },
                     shape = if (dragging == id) MaterialTheme.shapes.medium else RectangleShape,
                     color = if (dragging == id) colors.surfaceContainerHighest else listColor) {
-                    val open = if (explicitReorder) Modifier else Modifier.clickable(
+                    val open = if (reordering) Modifier else Modifier.clickable(
                         onClickLabel = if (revealed?.first == id) "Hide actions" else "Open reminder"
                     ) {
                         if (revealed?.first == id) revealed = null else { revealed = null; tile.onOpen() }
                     }
-                    Row(Modifier.fillMaxWidth().heightIn(min = if (library) 77.dp else 68.dp)
-                        .pointerInput(id, board, allowReorder) {
-                            if (!allowReorder) return@pointerInput
+                    Row(Modifier.fillMaxWidth().heightIn(min = 77.dp)
+                        .pointerInput(id, board, reordering) {
+                            if (!reordering) return@pointerInput
                             detectDragGesturesAfterLongPress(
                                 onDragStart = {
                                     val origin = bounds[id]
@@ -233,12 +233,6 @@ internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: Remi
                         .then(open)
                         .semantics {
                             customActions = buildList {
-                                if (allowReorder && !explicitReorder && index > 0) {
-                                    add(CustomAccessibilityAction("Move up") { save(move(id, index - 1)); true })
-                                }
-                                if (allowReorder && !explicitReorder && index < ids.lastIndex) {
-                                    add(CustomAccessibilityAction("Move down") { save(move(id, index + 1)); true })
-                                }
                                 first?.let { add(CustomAccessibilityAction(it.label) { it.run(); true }) }
                                 second?.let { add(CustomAccessibilityAction(it.label) { it.run(); true }) }
                             }
@@ -246,12 +240,17 @@ internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: Remi
                         .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (explicitReorder && !largeText) {
+                        if (reordering && !largeText) {
                             Text((index + 1).toString(), style = MaterialTheme.typography.labelLarge,
                                 color = colors.onSurfaceVariant, modifier = Modifier.padding(end = 10.dp))
                         }
-                        if (timeColumn) {
-                            Box(Modifier.width(52.dp)) { tile.time?.let { AgendaRowTime(it) } }
+                        val time = if (reordering) null else clockLabel(tile.time)
+                        if (timeColumn && time != null) {
+                            Box(Modifier.width(timeWidth)) {
+                                if (tile.time == null) Text(time, style = MaterialTheme.typography.labelMedium,
+                                    color = colors.onSurfaceVariant)
+                                else AgendaRowTime(time)
+                            }
                         }
                         if (showEmblem) {
                             ReminderEmblem(tile.title, tile.category, tile.format == ReminderFormat.READING,
@@ -261,20 +260,16 @@ internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: Remi
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(tile.title, style = MaterialTheme.typography.titleMedium)
                             val context = listOfNotNull(
-                                tile.time.takeIf { !explicitReorder && !timeColumn && (largeText || library) },
-                                tile.caption?.takeIf { !explicitReorder && it.isNotBlank() },
-                                tile.category?.label?.takeUnless { explicitReorder }
+                                time.takeUnless { timeColumn },
+                                tile.caption.takeUnless { reordering },
+                                tile.category?.label?.takeUnless { reordering }
                             ).joinToString(" · ")
                             if (context.isNotEmpty()) {
                                 Text(context, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                             }
                         }
-                        if (!largeText && !library) tile.time?.let {
-                            Text(it, Modifier.widthIn(max = 84.dp), style = MaterialTheme.typography.labelLarge,
-                                color = colors.onSurfaceVariant, textAlign = TextAlign.End)
-                        }
                         CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant) {
-                            if (explicitReorder) {
+                            if (reordering) {
                                 IconButton(onClick = { save(move(id, index - 1)) }, enabled = index > 0,
                                     modifier = Modifier.semantics { contentDescription = "Move ${tile.title} up" }) {
                                     ReminderIcon(ReminderGlyph.EXPAND, Modifier.size(20.dp).rotate(180f))
@@ -283,7 +278,7 @@ internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: Remi
                                     modifier = Modifier.semantics { contentDescription = "Move ${tile.title} down" }) {
                                     ReminderIcon(ReminderGlyph.EXPAND, Modifier.size(20.dp))
                                 }
-                            } else if (tile.onClone != null) {
+                            } else {
                                 var showActions by remember { mutableStateOf(false) }
                                 Box {
                                     IconButton(onClick = { revealed = null; showActions = true },
@@ -303,7 +298,7 @@ internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: Remi
                                         }
                                     }
                                 }
-                            } else ReminderIcon(if (allowReorder && ids.size > 1) ReminderGlyph.DRAG else ReminderGlyph.NEXT)
+                            }
                         }
                     }
                 }

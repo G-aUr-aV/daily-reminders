@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -52,6 +53,7 @@ internal fun ReminderSession.ScheduleScreen(
     access: AlertAccessState, activeDashboard: Boolean
 ) = with(browser) {
     val items = activeSchedules()
+    val focus = LocalFocusManager.current
     val boardOrder = remember { ReminderOrder(preferences) }
     var boardViewport by remember { mutableStateOf(Rect.Zero) }
     val scroll = if (reorderLibrary) libraryReorderScroll else planScroll
@@ -128,16 +130,19 @@ internal fun ReminderSession.ScheduleScreen(
                 val archived = planner.isArchived(item, version)
                 val summary = if (archived) "Archived · ${ReminderDraft.repeat(version.rule)}"
                     else listOfNotNull(schedule, alert).joinToString(" · ")
-                ReminderTile(item.id, version.title, clockLabel(version.time), summary,
+                ReminderTile(item.id, version.title, version.time, summary,
                     primary = if (!archived) TileAction("Archive") { selection.archive = item.id } else null,
                     secondary = TileAction("Delete", destructive = true) { selection.delete = item.id },
-                    onOpen = { nav.editReminder(item.id, localToday) }, category = version.category,
+                    onOpen = {
+                        focus.clearFocus()
+                        nav.editReminder(item.id, localToday)
+                    }, category = version.category,
                     format = ReminderFormat.from(version),
                     onClone = { nav.navigate(EditReminderRoute(null, localToday.toString(), cloneOf = item.id)) })
             }
             if (tiles.isNotEmpty()) {
                 ReminderBoard(tiles, "reminders", boardOrder, scroll, boardViewport,
-                    allowReorder = reorderLibrary, library = true) {
+                    reordering = reorderLibrary) {
                     notice = "Couldn’t save this order."
                 }
             }

@@ -2,6 +2,7 @@ package dev.gaurav.dailyrhythm
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.provider.Settings
 import android.view.inspector.WindowInspector
 import androidx.compose.ui.semantics.SemanticsActions
@@ -213,6 +214,80 @@ class HorizonNativeScreenTest {
         markDone.performClick()
         compose.onNodeWithText("Undo").assertIsDisplayed().performClick()
         compose.onNodeWithContentDescription("Mark Call the studio done").assertExists()
+    }
+
+    @Test fun wideDigitsStayTogetherBeforeTodayStacksTheTime() {
+        compose.runOnIdle {
+            val today = LocalDate.now()
+            FlexiblePlanner(Preferences(compose.activity)) { today }
+                .create(PlanVersion(today, "Walk", time = LocalTime.of(8, 8)))
+            Settings.System.putString(compose.activity.contentResolver, Settings.System.TIME_12_24, "24")
+        }
+        RuntimeEnvironment.setFontScale(1.3f)
+        compose.activityRule.scenario.recreate()
+        val bounds = compose.onNodeWithText("08:08", useUnmergedTree = true)
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("The four digits must fit one line", bounds.height < 2 * 19f)
+        capture("living-clock-24-1.3")
+    }
+
+    @Test fun anytimeStaysWholeInAMixedLibrary() {
+        compose.runOnIdle {
+            val today = LocalDate.now()
+            val planner = FlexiblePlanner(Preferences(compose.activity)) { today }
+            planner.create(PlanVersion(today, "Morning reset", checklist = listOf("Open the curtains")))
+            planner.create(PlanVersion(today, "Call the studio", time = LocalTime.of(22, 58)))
+        }
+        compose.activityRule.scenario.recreate()
+        tab("Reminders")
+        for ((scale, systemClock, time) in listOf(
+            Triple(1f, "12", "10:58 PM"), Triple(1.15f, "24", "22:58"), Triple(2f, "12", "10:58 PM")
+        )) {
+            Settings.System.putString(compose.activity.contentResolver, Settings.System.TIME_12_24, systemClock)
+            RuntimeEnvironment.setFontScale(scale)
+            compose.activityRule.scenario.recreate()
+            compose.onNodeWithText(time, substring = true, useUnmergedTree = true).assertExists()
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText("Anytime", substring = true, useUnmergedTree = true)
+                .performScrollTo().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            val start = layout.layoutInput.text.text.indexOf("Anytime")
+            assertEquals("Anytime must fit at font scale $scale", layout.getLineForOffset(start),
+                layout.getLineForOffset(start + "Anytime".lastIndex))
+            capture("living-library-$systemClock-$scale")
+        }
+    }
+
+    @Test fun everyEditionChangesItsPictureWhileThePickerStaysOpen() {
+        addFixture(Appearance.DARK)
+        compose.onNodeWithContentDescription("Settings").performClick()
+        compose.onNodeWithText("Appearance").performClick()
+        compose.onNodeWithText(Edition.ROOFTOPS.label).assertIsSelected()
+
+        // The selected state and buttons can be correct even with the previous light scene
+        // behind white text. Sample the unobstructed sky beside the progress label.
+        fun sky(edition: Edition, mode: Appearance): List<Int> {
+            compose.onNodeWithText(mode.label).performClick().assertIsSelected()
+            compose.checkLayout("appearance-${edition.id}-${mode.name}")
+            val y = compose.onNodeWithText("2 of 6 completed").fetchSemanticsNode().boundsInRoot.center.y.toInt()
+            return withFrame { bitmap ->
+                (64..84).flatMap { x ->
+                    val pixel = bitmap.getPixel(bitmap.width * x / 100, y)
+                    listOf(Color.red(pixel), Color.green(pixel), Color.blue(pixel))
+                }
+            }
+        }
+
+        fun distance(a: List<Int>, b: List<Int>) = a.zip(b).sumOf { (x, y) -> kotlin.math.abs(x - y) }
+        for (edition in Edition.entries) {
+            compose.onNodeWithText(edition.label).performScrollTo().performClick().assertIsSelected()
+            compose.onNodeWithText("Today").performScrollTo()
+            val night = sky(edition, Appearance.DARK)
+            val day = sky(edition, Appearance.LIGHT)
+            val black = sky(edition, Appearance.PURE_BLACK)
+            assertTrue("$edition should change at night", distance(day, night) > 0)
+            assertTrue("$edition must show its night scene in Pure black", distance(black, night) < distance(black, day))
+        }
     }
 
     @Test fun chooseAnEditionIndependentlyAndBrowseTheWeek() {
@@ -437,14 +512,20 @@ class HorizonNativeScreenTest {
 
     private fun capture(name: String) {
         compose.checkLayout(name)
-        compose.waitForIdle()
-        compose.runOnIdle {
-            val view = WindowInspector.getGlobalWindowViews().last { it.isShown }
-            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-            view.draw(Canvas(bitmap))
+        withFrame { bitmap ->
             val file = File("build/reports/quiet-native/$name.png")
             file.parentFile?.mkdirs()
             file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    private fun <T> withFrame(read: (Bitmap) -> T): T = compose.runOnIdle {
+        val view = WindowInspector.getGlobalWindowViews().last { it.isShown }
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        try {
+            view.draw(Canvas(bitmap))
+            read(bitmap)
+        } finally {
             bitmap.recycle()
         }
     }

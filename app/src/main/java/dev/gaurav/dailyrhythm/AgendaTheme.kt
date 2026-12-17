@@ -5,7 +5,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.TextStyle
@@ -87,8 +87,9 @@ private val AgendaShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp)
 )
 
-internal val LocalEdition = staticCompositionLocalOf { Edition.ROOFTOPS }
-internal val LocalNight = staticCompositionLocalOf { false }
+// Track each read so already-mounted previews update inside nested layouts.
+internal val LocalEdition = compositionLocalOf { Edition.ROOFTOPS }
+internal val LocalNight = compositionLocalOf { false }
 
 @Composable
 internal fun AgendaTheme(
