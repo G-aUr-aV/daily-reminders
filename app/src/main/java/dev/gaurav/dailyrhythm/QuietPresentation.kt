@@ -26,7 +26,7 @@ internal object QuietPresentation {
     }
     fun stateLabel(state: HistoryState) = when(state) {
         HistoryState.DONE -> "Done"
-        HistoryState.LATE -> "Late · self-reported"
+        HistoryState.LATE -> "Done late"
         HistoryState.SKIPPED -> "Skipped"
         HistoryState.UNLOGGED -> "Not reported"
         HistoryState.NOT_SCHEDULED -> "Not scheduled"

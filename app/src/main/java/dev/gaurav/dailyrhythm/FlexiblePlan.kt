@@ -49,16 +49,18 @@ data class RepeatRule(
 enum class ItemKind { ROUTINE, RITUAL }
 
 enum class ReminderCategory(val label: String) {
-    WORK("Work"), HEALTH("Health"), PERSONAL("Personal"), FOCUS("Focus"), URGENT("Urgent")
+    WORK("Work"), HEALTH("Health"), PERSONAL("Personal"), FOCUS("Focus"), URGENT("Urgent"), WAKING_UP("Waking up"), SLEEP("Sleep")
 }
 
 internal enum class ReminderSample(
     val title: String,
     val time: LocalTime,
     val repeat: RepeatKind,
-    val steps: List<String> = emptyList()
+    val steps: List<String> = emptyList(),
+    val checklist: List<String> = emptyList()
 ) {
-    OFFICE("Pack your bag", LocalTime.of(7, 0), RepeatKind.OFFICE),
+    OFFICE("Pack your bag", LocalTime.of(7, 0), RepeatKind.OFFICE,
+        checklist = listOf("Keys", "Wallet", "Charger")),
     HOME("Plan your workday", LocalTime.of(9, 0), RepeatKind.HOME),
     LEAVE("Water the plants", LocalTime.of(10, 0), RepeatKind.LEAVE),
     WEEKEND("Go for a walk", LocalTime.of(8, 0), RepeatKind.WEEKEND),
@@ -70,7 +72,7 @@ internal enum class ReminderSample(
 
     fun draft(date: LocalDate) = PlanVersion(date, title,
         kind = if (steps.isEmpty()) ItemKind.ROUTINE else ItemKind.RITUAL,
-        time = time, rule = RepeatRule(repeat), content = steps)
+        time = time, rule = RepeatRule(repeat), content = steps, checklist = checklist)
 }
 data class PlanVersion(
     val from: LocalDate, val title: String, val note: String = "", val kind: ItemKind = ItemKind.ROUTINE,
@@ -89,10 +91,25 @@ data class PlanVersion(
         require(checklist.size <= 20 && checklist.distinct().size == checklist.size &&
             checklist.all { it.isNotBlank() && it.length <= 120 } &&
             (kind == ItemKind.ROUTINE || checklist.isEmpty())) { "Use up to 20 unique steps of 120 characters each." }
-        require(kind != ItemKind.RITUAL || content.any { it.isNotBlank() }) { "Add ritual text or steps." }
+        require(kind != ItemKind.RITUAL || content.any { it.isNotBlank() }) { "Add at least one passage." }
     }
 }
-data class PlanItem(val id: String, val created: LocalDate, val versions: List<PlanVersion>) {
+// Item-wide so a scheduled version change cannot silently turn sharing back on.
+data class CalendarSharing(val pausedAt: Instant? = null, val resumedAt: Instant? = null) {
+    init { require(resumedAt == null || pausedAt != null) }
+    val enabled get() = pausedAt == null || resumedAt != null
+
+    fun withEnabled(value: Boolean, now: Instant): CalendarSharing = when {
+        value == enabled -> this
+        value -> copy(resumedAt = now)
+        else -> CalendarSharing(pausedAt = now)
+    }
+
+    fun includes(start: Instant): Boolean = enabled && (resumedAt == null || start > resumedAt)
+}
+
+data class PlanItem(val id: String, val created: LocalDate, val versions: List<PlanVersion>,
+                    val calendar: CalendarSharing = CalendarSharing()) {
     fun at(date: LocalDate): PlanVersion? = versions.filter { it.from <= date }.maxByOrNull { it.from }
 }
 data class OfficeVersion(val from: LocalDate, val weekdays: Set<DayOfWeek>)
@@ -102,6 +119,18 @@ enum class ExceptionKind { SKIP, MOVE, EXTRA }
 data class ItemChange(val kind: ExceptionKind, val date: LocalDate, val time: LocalTime?, val reason: String)
 data class Report(val entry: Entry, val titleAtReport: String)
 data class RitualDay(val title: String, val lines: List<String>, val target: Int, val rounds: Int)
+data class JournalEntry(val text: String, val titleAtSave: String, val createdAt: Instant, val updatedAt: Instant) {
+    init {
+        require(text.isNotBlank() && text.length <= MAX_LENGTH)
+        require(titleAtSave.isNotBlank() && titleAtSave.length <= 128)
+        require(updatedAt >= createdAt)
+    }
+
+    companion object {
+        const val MAX_LENGTH = 4_000
+    }
+}
+
 data class FlexState(
     val migratedOn: LocalDate,
     val items: Map<String, PlanItem>, val office: List<OfficeVersion>,
@@ -109,7 +138,8 @@ data class FlexState(
     val changes: Map<String, List<ItemChange>> = emptyMap(),
     val reports: Map<String, Report> = emptyMap(), val rituals: Map<String, RitualDay> = emptyMap(),
     val deleted: Map<String, LocalDate> = emptyMap(),
-    val checkedSteps: Map<String, Set<String>> = emptyMap()
+    val checkedSteps: Map<String, Set<String>> = emptyMap(),
+    val journalEntries: Map<String, JournalEntry> = emptyMap()
 )
 enum class HistoryState { DONE, LATE, SKIPPED, UNLOGGED, NOT_SCHEDULED }
 data class PlannedOccurrence(
@@ -117,6 +147,19 @@ data class PlannedOccurrence(
     val version: PlanVersion, val title: String, val time: LocalTime?, val scheduled: Boolean,
     val state: HistoryState, val actual: LocalTime?, val explanation: String, val extra: Boolean
 )
+
+internal fun FlexState.outcomeDates(): Sequence<LocalDate> {
+    val logged = reports.asSequence().filter { it.value.entry.outcome != Outcome.UNLOGGED }
+        .map { (id, _) -> changes[id]?.lastOrNull()?.date ?: FlexiblePlanner.parts(id).second }
+    val skipped = changes.values.asSequence().mapNotNull { it.lastOrNull()?.takeIf { change -> change.kind == ExceptionKind.SKIP }?.date }
+    return logged + skipped
+}
+
+internal val PlannedOccurrence.isLogged: Boolean
+    get() = state in setOf(HistoryState.DONE, HistoryState.LATE, HistoryState.SKIPPED)
+
+internal fun PlannedOccurrence.visibleOnAgenda(deletedOn: LocalDate?): Boolean =
+    scheduled || isLogged && (deletedOn == null || date < deletedOn)
 
 internal fun PlannedOccurrence.dueAt(zone: ZoneId): Instant =
     date.atTime(time ?: LocalTime.MIDNIGHT).atZone(zone).toInstant()
@@ -138,6 +181,8 @@ data class GentlePlanDelta(val retained: Map<String, Instant>, val cancelled: Se
 internal interface PlanSnapshots {
     fun planSnapshot(): FlexState?
     fun savePlan(plan: FlexState)
+    fun updateJournal(change: (FlexState) -> FlexState): FlexState =
+        change(requireNotNull(planSnapshot())).also(::savePlan)
 }
 
 class FlexiblePlanner(private val kv: KeyValue, private val persistMigration: Boolean = true,
@@ -179,9 +224,9 @@ class FlexiblePlanner(private val kv: KeyValue, private val persistMigration: Bo
             ))
         }.toMutableMap()
         items[AFFIRMATIONS] = PlanItem(AFFIRMATIONS, LocalDate.MIN, listOf(
-            PlanVersion(LocalDate.MIN, "Morning ritual", kind = ItemKind.RITUAL, content = ReminderSample.MORNING.steps,
+            PlanVersion(LocalDate.MIN, "Morning reading", kind = ItemKind.RITUAL, content = ReminderSample.MORNING.steps,
                 target = 3, legacyUnknownSchedule = true),
-            PlanVersion(date, "Morning ritual", kind = ItemKind.RITUAL, content = ReminderSample.MORNING.steps, target = 3)
+            PlanVersion(date, "Morning reading", kind = ItemKind.RITUAL, content = ReminderSample.MORNING.steps, target = 3)
         ))
         return FlexState(date, items, office)
     }
@@ -214,23 +259,44 @@ class FlexiblePlanner(private val kv: KeyValue, private val persistMigration: Bo
         future(effective)
         commit(state.copy(office = state.office.filterNot { it.from == effective } + OfficeVersion(effective, weekdays)))
     }
-    fun create(version: PlanVersion): String {
+    fun create(version: PlanVersion, calendar: CalendarSharing = CalendarSharing()): String {
         refresh()
         future(version.from)
         val id = UUID.randomUUID().toString()
-        commit(state.copy(items = state.items + (id to PlanItem(id, version.from, listOf(version)))))
+        commit(state.copy(items = state.items + (id to PlanItem(id, version.from, listOf(version), calendar))))
         return id
     }
-    fun edit(id: String, version: PlanVersion) {
+    fun setCalendarSharing(id: String, enabled: Boolean, now: Instant) {
+        refresh()
+        val item = state.items.getValue(id)
+        require(id !in state.deleted) { "This reminder was deleted." }
+        val updated = item.copy(calendar = item.calendar.withEnabled(enabled, now))
+        commit(state.copy(items = state.items + (id to updated)))
+    }
+    fun edit(id: String, version: PlanVersion, calendar: CalendarSharing? = null) {
         refresh()
         future(version.from)
         val item = state.items.getValue(id)
         require(id !in state.deleted) { "This reminder was deleted." }
         require(version.from >= item.created)
-        commit(state.copy(items = state.items + (id to item.copy(versions = item.versions.filterNot { it.from == version.from } + version))))
+        commit(state.copy(items = state.items + (id to item.copy(
+            calendar = calendar ?: item.calendar,
+            versions = item.versions.filterNot { it.from == version.from } + version))))
     }
     fun archive(id: String, effective: LocalDate = today()) = setArchived(id, effective, true)
     fun restore(id: String, effective: LocalDate = today()) = setArchived(id, effective, false)
+
+    internal fun isArchived(item: PlanItem, version: PlanVersion): Boolean =
+        version.archived || isCompletedOneTime(item, version)
+
+    internal fun isArchived(itemId: String, date: LocalDate): Boolean =
+        state.items[itemId]?.let { item -> item.at(date)?.let { isArchived(item, it) } } == true
+
+    // A recorded completion is reversible. Manual archive is still a separate scheduling choice.
+    internal fun isCompletedOneTime(item: PlanItem, version: PlanVersion): Boolean {
+        val date = version.rule.oneDate?.takeIf { version.rule.kind == RepeatKind.ONCE } ?: return false
+        return entry(identity(item.id, date)).outcome in setOf(Outcome.DONE, Outcome.LATE)
+    }
 
     private fun setArchived(id: String, effective: LocalDate, archived: Boolean) {
         refresh()
@@ -275,7 +341,7 @@ class FlexiblePlanner(private val kv: KeyValue, private val persistMigration: Bo
     fun addExtra(item: String, date: LocalDate, time: LocalTime?): String {
         refresh()
         future(date); require(state.items.containsKey(item))
-        require(state.items.getValue(item).at(date)?.archived == false) { "Unarchive this item before adding an occurrence." }
+        require(state.items.getValue(item).at(date) != null && !isArchived(item, date)) { "Unarchive this item before adding an occurrence." }
         val id = identity(item, date, UUID.randomUUID().toString())
         change(id, ExceptionKind.EXTRA, date, time, "Added for this date")
         return id
@@ -288,8 +354,9 @@ class FlexiblePlanner(private val kv: KeyValue, private val persistMigration: Bo
         future(previous.lastOrNull()?.date ?: parts(id).second)
         // Removing an extra's final placement would make its saved history unreachable.
         // Other Undo operations remain available, including undoing a Skip on that extra.
-        require(parts(id).third == "base" || previous.isNotEmpty() || (id !in state.reports && id !in state.rituals && id !in state.checkedSteps)) {
-            "This extra has saved history or ritual progress. Keep it and use Skip instead of undoing its creation."
+        require(parts(id).third == "base" || previous.isNotEmpty() ||
+            (id !in state.reports && id !in state.rituals && id !in state.checkedSteps && id !in state.journalEntries)) {
+            "This occurrence has saved history. Use Skip to keep its record."
         }
         commit(state.copy(changes = if (previous.isEmpty()) state.changes - id else state.changes + (id to previous)))
     }
@@ -298,15 +365,39 @@ class FlexiblePlanner(private val kv: KeyValue, private val persistMigration: Bo
         val (item, anchor, suffix) = parts(id)
         return if (suffix == "base" && Routines.byId(item) != null) legacy.entry(anchor, item) else Entry()
     }
+    // Skip preserves the last placement. An explicit null time means Anytime.
+    private fun scheduledTime(id: String, version: PlanVersion): LocalTime? {
+        val placement = state.changes[id]?.lastOrNull { it.kind != ExceptionKind.SKIP }
+        return if (placement != null) placement.time else version.time
+    }
+
+    private fun completion(entry: Entry, day: LocalDate, time: LocalTime?, durationMinutes: Int, zone: ZoneId): Entry {
+        if (time == null) return entry.copy(outcome = Outcome.DONE)
+        // A corrected wall time belongs to the occurrence day. An ordinary tap can be days later.
+        val completed = entry.actual?.let { day.atTime(it).atZone(zone).toInstant() } ?: entry.loggedAt
+        val due = day.atTime(time).atZone(zone).plusMinutes(durationMinutes.toLong()).toInstant()
+        val late = completed != null && completed > due
+        return entry.copy(outcome = if (late) Outcome.LATE else Outcome.DONE)
+    }
+
+    // The upgrade test also runs against 0.7.0, whose two-argument report returns Unit.
     fun report(id: String, entry: Entry) {
+        report(id, entry, ZoneId.systemDefault())
+    }
+
+    fun report(id: String, entry: Entry, zone: ZoneId): Entry {
         refresh()
         val (item, anchor) = parts(id)
         val version = requireNotNull(state.items.getValue(item).at(anchor))
-        require(entry.outcome != Outcome.LATE || entry.actual != null) { "A new Late report needs an actual local time. Legacy reports remain unchanged." }
+        require(entry.outcome != Outcome.LATE || entry.actual != null || entry.loggedAt != null) {
+            "A late report needs a completion time."
+        }
         val clean = when (entry.outcome) {
             Outcome.UNLOGGED -> Entry()
             Outcome.SKIPPED -> entry.copy(actual = null)
-            else -> entry
+            Outcome.DONE, Outcome.LATE -> if (version.legacyUnknownSchedule && state.changes[id].isNullOrEmpty()) entry
+                else completion(entry, state.changes[id]?.lastOrNull()?.date ?: anchor,
+                    scheduledTime(id, version), version.durationMinutes, zone)
         }
         // A tombstone UNLOGGED report intentionally masks, but never deletes, a legacy report.
         commit(state.copy(
@@ -314,9 +405,10 @@ class FlexiblePlanner(private val kv: KeyValue, private val persistMigration: Bo
                 ?: Routines.byId(item)?.takeIf { legacy.entry(anchor, item).outcome != Outcome.UNLOGGED }?.title ?: version.title)),
             checkedSteps = if (clean.outcome == Outcome.UNLOGGED) state.checkedSteps - id else state.checkedSteps
         ))
+        return clean
     }
 
-    fun setStep(id: String, step: String, checked: Boolean, at: Instant): Boolean {
+    fun setStep(id: String, step: String, checked: Boolean, at: Instant, zone: ZoneId = ZoneId.systemDefault()): Boolean {
         refresh()
         val row = occurrences(today()).firstOrNull { it.id == id && it.scheduled && it.state == HistoryState.UNLOGGED }
             ?: return false
@@ -326,7 +418,10 @@ class FlexiblePlanner(private val kv: KeyValue, private val persistMigration: Bo
         val done = next.size == row.version.checklist.size
         commit(state.copy(
             checkedSteps = if (next.isEmpty()) state.checkedSteps - id else state.checkedSteps + (id to next),
-            reports = if (done) state.reports + (id to Report(Entry(Outcome.DONE, loggedAt = at), row.title)) else state.reports
+            reports = if (done) {
+                val entry = completion(Entry(Outcome.DONE, loggedAt = at), row.date, row.time, row.version.durationMinutes, zone)
+                state.reports + (id to Report(entry, row.title))
+            } else state.reports
         ))
         return done
     }
@@ -339,7 +434,7 @@ class FlexiblePlanner(private val kv: KeyValue, private val persistMigration: Bo
         require(version.kind == ItemKind.RITUAL)
         val oldRounds = if (item == AFFIRMATIONS && suffix == "base") legacy.rounds(anchor) else 0
         val legacyContent = item == AFFIRMATIONS && oldRounds > 0
-        val day = RitualDay(if (legacyContent) "Morning ritual" else version.title,
+        val day = RitualDay(if (legacyContent) "Morning reading" else version.title,
             if (legacyContent) ReminderSample.MORNING.steps else version.content,
             if (legacyContent) 3 else version.target, oldRounds)
         commit(state.copy(rituals = state.rituals + (id to day)))
@@ -355,9 +450,43 @@ class FlexiblePlanner(private val kv: KeyValue, private val persistMigration: Bo
         state.changes.forEach { (id, stack) -> if (stack.lastOrNull()?.date == date) ids += id }
         return ids.mapNotNull { id -> resolve(id, date, choices) }.sortedWith(compareBy<PlannedOccurrence> { it.time == null }.thenBy { it.time }.thenBy { it.id })
     }
+
+    internal fun journalOccurrence(id: String): PlannedOccurrence? =
+        resolve(id, state.changes[id]?.lastOrNull()?.date ?: parts(id).second, state.officeChanges)
+
+    internal fun saveJournalEntry(id: String, text: String, at: Instant) {
+        refresh()
+        val cleaned = text.trim()
+        val row = requireNotNull(journalOccurrence(id)) { "This occurrence is no longer available." }
+        changeJournal { current ->
+            val previous = current.journalEntries[id]
+            val day = current.changes[id]?.lastOrNull()?.date ?: row.anchor
+            require(current.items[row.itemId]?.at(row.anchor) != null) { "This occurrence is no longer available." }
+            require(previous != null || (day == today() && row.date == day && row.state != HistoryState.NOT_SCHEDULED)) {
+                "New entries can be added to today's reminders."
+            }
+            val entry = previous?.let { it.copy(text = cleaned, updatedAt = maxOf(it.updatedAt, at)) }
+                ?: JournalEntry(cleaned, row.title, at, at)
+            if (previous?.text == cleaned) current else current.copy(journalEntries = current.journalEntries + (id to entry))
+        }
+    }
+
+    internal fun deleteJournalEntry(id: String) {
+        changeJournal { it.copy(journalEntries = it.journalEntries - id) }
+    }
+
+    private fun changeJournal(change: (FlexState) -> FlexState) {
+        if (kv is PlanSnapshots) {
+            state = kv.updateJournal(change)
+        } else {
+            refresh()
+            commit(change(state))
+        }
+    }
+
     private fun resolve(id: String, date: LocalDate, choices: Map<LocalDate, List<OfficeChange>>): PlannedOccurrence? {
         val (itemId, anchor, suffix) = parts(id)
-        val item = state.items.getValue(itemId)
+        val item = state.items[itemId] ?: return null
         val version = item.at(anchor) ?: return null
         val action = state.changes[id]?.lastOrNull()
         val extra = suffix != "base"
@@ -365,7 +494,7 @@ class FlexiblePlanner(private val kv: KeyValue, private val persistMigration: Bo
         val actualDate = action?.date ?: anchor
         val movedAway = actualDate != date
         if (date != anchor && movedAway) return null
-        val archived = item.at(date)?.archived ?: true
+        val archived = item.at(date)?.let { isArchived(item, it) } ?: true
         val explicit = action?.kind in setOf(ExceptionKind.MOVE, ExceptionKind.EXTRA)
         val normal = version.rule.matches(anchor, office(anchor, choices), dayType(anchor, choices))
         val deleted = state.deleted[itemId]?.let { date >= it } == true
@@ -395,10 +524,7 @@ class FlexiblePlanner(private val kv: KeyValue, private val persistMigration: Bo
             !scheduled -> "Not scheduled by this pattern"
             else -> "Planned"
         }
-        // Skip changes the status, not the last explicit placement. A null placement
-        // means Anytime, so it must not fall back to the repeating rule's time.
-        val placement = state.changes[id]?.lastOrNull { it.kind != ExceptionKind.SKIP }
-        val displayedTime = if (placement != null) placement.time else version.time
+        val displayedTime = scheduledTime(id, version)
         return PlannedOccurrence(id, itemId, anchor, date, version, title, displayedTime,
             scheduled, status, report.actual, explanation, extra)
     }
@@ -410,6 +536,33 @@ class FlexiblePlanner(private val kv: KeyValue, private val persistMigration: Bo
             before.filter { state.changes[it.id].orEmpty().isNotEmpty() }.map { "${it.title}: ${it.explanation}" },
             before.filter { it.state in setOf(HistoryState.DONE, HistoryState.LATE, HistoryState.SKIPPED) }.map { "${it.title}: ${it.state}" })
     }
+    internal fun hasOccurrence(item: PlanItem, dates: DateWindow): Boolean {
+        // Moved and extra occurrences can fall outside their original schedule.
+        if (state.changes.any { (id, stack) ->
+            id.startsWith("${item.id}@") && stack.lastOrNull()?.date?.let { day ->
+                day in dates && resolve(id, day, state.officeChanges)?.let { it.scheduled || it.isLogged } == true
+            } == true
+        }) return true
+        val versions = item.versions.sortedBy { it.from }
+        return versions.withIndex().any { (index, version) ->
+            if (version.legacyUnknownSchedule) return@any false
+            val first = maxOf(dates.start, item.created, version.from)
+            val last = minOf(dates.end, versions.getOrNull(index + 1)?.from?.minusDays(1) ?: dates.end)
+            if (first > last) return@any false
+            fun matches(day: LocalDate) = resolve(identity(item.id, day), day, state.officeChanges)
+                ?.let { it.scheduled || it.isLogged } == true
+            val once = version.rule.oneDate
+            when {
+                once != null -> once in first..last && matches(once)
+                version.archived -> state.reports.keys.any { id ->
+                    id.startsWith("${item.id}@") && parts(id).second.let { it in first..last && matches(it) }
+                }
+                version.rule.kind == RepeatKind.LEAVE -> state.officeChanges.keys.any { it in first..last && matches(it) }
+                else -> (first.toEpochDay()..last.toEpochDay()).any { matches(LocalDate.ofEpochDay(it)) }
+            }
+        }
+    }
+
     fun nextDates(id: String, from: LocalDate = today(), count: Int = 3): List<LocalDate> {
         require(count in 1..20)
         val itemChanges = state.changes.filterKeys { it.startsWith("$id@") }

@@ -14,8 +14,8 @@ android {
         applicationId = "dev.gaurav.dailyrhythm"
         minSdk = 26
         targetSdk = 36
-        versionCode = 21
-        versionName = "0.8.1"
+        versionCode = 37
+        versionName = "2.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
@@ -60,7 +60,7 @@ dependencies {
     implementation("androidx.room:room-runtime:2.7.2")
     implementation("androidx.room:room-ktx:2.7.2")
     ksp("androidx.room:room-compiler:2.7.2")
-    // Room, Robolectric and lint each resolve Guava on a separate classpath.
+    // Room, Robolectric and lint resolve Guava on separate classpaths.
     constraints {
         add("ksp", "com.google.guava:guava:33.7.2-jre") {
             because("GHSA-xxph-c9ww-hj94")
@@ -68,11 +68,17 @@ dependencies {
         testImplementation("com.google.guava:guava:33.7.2-jre") {
             because("GHSA-xxph-c9ww-hj94")
         }
+        androidTestImplementation("com.google.guava:guava:33.7.2-android") {
+            because("Android test lint resolves Guava through Compose test stubs and Truth (GHSA-xxph-c9ww-hj94)")
+        }
         add(lintToolSecurity.name, "com.google.guava:guava:33.7.2-jre") {
             because("GHSA-xxph-c9ww-hj94")
         }
         add(lintToolSecurity.name, "org.apache.commons:commons-lang3:3.18.0") {
             because("GHSA-j288-q9x7-2f5v")
+        }
+        add(lintToolSecurity.name, "org.apache.httpcomponents:httpclient:4.5.14") {
+            because("GHSA-7r82-7xv7-xcpj")
         }
         testImplementation("org.bouncycastle:bcprov-jdk18on:1.85") {
             because("GHSA-qp49-qgx5-5m26 and GHSA-9pwp-9qqc-pr26")
@@ -83,7 +89,10 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    androidTestImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
     testImplementation("junit:junit:4.13.2")

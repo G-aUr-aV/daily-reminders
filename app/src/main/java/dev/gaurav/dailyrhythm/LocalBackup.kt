@@ -12,8 +12,12 @@ internal object LocalBackup {
     private const val maxValuesBytes = 20_000_000L
     private const val maxStringBytes = 8_000_000
     private const val maxKeys = 100_000
-    private val portableKeys = setOf(FlexiblePlanner.KEY, LiveStore.KEY, RhythmStore.REMINDERS_KEY,
-        SNOOZE_PREFERENCE, "theme.amoled", Appearance.KEY, "reminder.order.v1", AlarmTitlePrivacy.KEY)
+    private val portableKeys = setOf(
+        FlexiblePlanner.KEY, LiveStore.KEY, RhythmStore.REMINDERS_KEY,
+        SNOOZE_PREFERENCE, READER_FOCUS, READER_SIZE,
+        Appearance.AMOLED_KEY, Appearance.KEY, Edition.KEY,
+        "reminder.order.v1", AlarmTitlePrivacy.KEY
+    )
 
     fun portableKey(key: String): Boolean = key in portableKeys ||
         listOf("entry.", "rounds.", "schedule.").any { key.startsWith(it) && key.length <= 256 }
@@ -76,7 +80,23 @@ internal object LocalBackup {
     }
 
     class Staged internal constructor(private val directory: File, private val values: Map<String, String>,
-                                     private val names: Map<String, String>, val summary: Summary) : Closeable {
+                                     private val names: Map<String, String>, val summary: Summary,
+                                     private val plan: FlexState,
+                                     private val configs: Map<String, GentleConfig>) : Closeable {
+        fun remindersForImport(): ReminderImport {
+            val legacy = RhythmStore(MapStorage(values.toMutableMap()))
+            val completed = values.keys.asSequence().filter { it.startsWith("entry.") }.mapNotNull { key ->
+                val id = key.substringAfterLast('.')
+                val date = runCatching { LocalDate.parse(key.removePrefix("entry.").substringBeforeLast('.')) }.getOrNull()
+                    ?: return@mapNotNull null
+                FlexiblePlanner.identity(id, date).takeIf {
+                    id in plan.items && Routines.byId(id) != null &&
+                        legacy.entry(date, id).outcome in setOf(Outcome.DONE, Outcome.LATE)
+                }
+            }.toSet()
+            return ReminderImport(plan, completed, configs)
+        }
+
         /** Publish new files before their references. Old files are kept until the state commit. */
         fun restore(context: Context) = PrivateSounds.locked {
             val prefs = Preferences(context)
@@ -174,7 +194,7 @@ internal object LocalBackup {
                     require(live.configs.values.all { !it.sound.startsWith("private:") || it.sound.removePrefix("private:") in names }) {
                         "Backup is missing a referenced sound."
                     }
-                    return Staged(directory, values, names, summarize(plan, values, names.size))
+                    return Staged(directory, values, names, summarize(plan, values, names.size), plan, live.configs)
                 }
             }
         } catch (error: Exception) {

@@ -37,7 +37,7 @@ class AlarmDiagnosticsScreenTest {
         compose.runOnIdle {
             val storage = Preferences(compose.activity)
             val planner = FlexiblePlanner(storage) { day }
-            val walk = FlexiblePlanner.identity(planner.create(PlanVersion(day, "Evening walk", time = LocalTime.of(21, 30))), day)
+            val walk = FlexiblePlanner.identity(planner.create(PlanVersion(day, "Evening walk", time = LocalTime.of(21, 30), durationMinutes = 5)), day)
             val read = FlexiblePlanner.identity(planner.create(PlanVersion(day, "Quiet reading", time = LocalTime.of(20, 25))), day)
             planner.report(walk, Entry(Outcome.DONE, loggedAt = lateTime.plusSeconds(120)))
             val live = LiveStore(storage)
@@ -51,7 +51,7 @@ class AlarmDiagnosticsScreenTest {
         open()
         compose.onNodeWithText(dayLabel(day)).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("$localTime · Alarm triggered late").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Reminder marked done at ", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Reminder marked done late at ", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Alarm timed out", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("The session reached its five-minute limit.").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Technical details").assertDoesNotExist()
@@ -78,17 +78,20 @@ class AlarmDiagnosticsScreenTest {
         compose.onNodeWithText("Close").assertIsDisplayed()
         capture("alarm-diagnostics-320dp-200pct")
         compose.onNodeWithText("Review alert settings").performScrollTo().performClick()
-        compose.onNodeWithText("Settings").assertIsDisplayed()
-        compose.onNodeWithText("Alarm diagnostics").assertExists()
+        compose.onNodeWithText("Recent alarm activity").assertDoesNotExist()
+        compose.onNodeWithText("Alarm diagnostics").assertIsDisplayed()
+        compose.onNodeWithText("Alerts & sounds").performScrollTo().assertIsDisplayed()
     }
 
     private fun open() {
         compose.onNodeWithContentDescription("Settings").performClick()
+        compose.onNodeWithText("Alerts & sounds").performClick()
         compose.onNodeWithText("Alarm diagnostics").performScrollTo().performClick()
         compose.onNodeWithText("Recent alarm activity").assertExists()
     }
 
     private fun capture(name: String) {
+        compose.checkLayout(name)
         compose.runOnIdle {
             val root = WindowInspector.getGlobalWindowViews().last { it.isShown }
             val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)

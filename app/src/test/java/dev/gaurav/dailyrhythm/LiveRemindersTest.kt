@@ -39,6 +39,25 @@ class LiveRemindersTest {
     private fun fire(alert:LiveAlert){clock=alert.trigger.plusSeconds(1);bridge.handle(AndroidLivePlatform.intent(app,alert,"fire"))}
     private fun op(alert:LiveAlert,action:String)=AndroidLivePlatform.intent(app,alert,action)
 
+    @Test fun calendarChoiceDoesNotReplaceOrCancelAnArmedAlert() {
+        bridge.initialize()
+        val day = clock.atZone(zone).toLocalDate()
+        val version = PlanVersion(day, "Read", time = LocalTime.of(7, 5))
+        val config = GentleConfig(enabled = true, precise = true)
+        val item = bridge.savePlanned(version, config, calendar = CalendarSharing(pausedAt = clock)).id
+        val armed = pending(item)
+        assertFalse(planner().state.items.getValue(item).calendar.enabled)
+        planner().setCalendarSharing(item, true, clock.plusSeconds(1))
+        bridge.sync()
+        assertEquals(armed, pending(item))
+        planner().setCalendarSharing(item, false, clock.plusSeconds(2))
+        bridge.sync()
+        assertEquals(armed, pending(item))
+        assertTrue(fake.cancelled.none { it.token == armed.token })
+        fire(armed)
+        assertEquals(armed.id, fake.posts.single().id)
+    }
+
     @Test fun additiveAtomicMigrationPreservesLegacySettingsLogsAndLedger(){
         val old=RhythmStore(kv);old.setRounds(LocalDate.of(2026,11,8),2);old.setEntry(LocalDate.of(2026,11,8),"wake",Entry(Outcome.LATE,LocalTime.of(6,12)));old.setSchedule("bed",Schedule(LocalTime.of(22,45),false));kv.put("alarm_v2.bed","old-ledger")
         val before=app.getSharedPreferences("rhythm_v1",Context.MODE_PRIVATE).all.toMap()
@@ -72,6 +91,20 @@ class LiveRemindersTest {
     @Test fun unrelatedEditPreservesSnoozeChild(){bridge.sync();val a=pending("pack");fire(a);bridge.handle(op(a,"snooze10"));val child=bridge.state().pending.getValue(a.id);val p=planner();p.edit("bed",p.state.items.getValue("bed").at(a.day)!!.copy(note="Changed description"));bridge.sync();assertEquals(child,bridge.state().pending.getValue(a.id))}
     @Test fun notificationSkipInvalidatesOnlyItsOccurrenceAndUndoDoesNotReplayPastTime(){bridge.sync();val a=pending("pack");val depart=pending("depart");fire(a);bridge.handle(op(a,"skip"));assertEquals(HistoryState.SKIPPED,planner().occurrences(a.day).single{it.id==a.id}.state);assertEquals(depart,pending("depart"));planner().undoItem(a.id);bridge.sync();assertFalse(a.id in bridge.state().pending)}
     @Test fun dismissStopDoesNotCompleteOrReschedule(){bridge.sync();val a=pending("pack");fire(a);bridge.handle(op(a,"stop"));assertFalse(a.id in bridge.state().active);assertEquals(Entry(),planner().entry(a.id));bridge.handle(op(a,"snooze5"));assertFalse(a.id in bridge.state().pending)}
+    @Test fun doneAfterSnoozingUsesTheOriginalSchedule() {
+        bridge.sync()
+        val p = planner()
+        val day = pending("pack").day
+        p.edit("pack", p.state.items.getValue("pack").at(day)!!.copy(from = day, durationMinutes = 3))
+        bridge.sync()
+        val alert = pending("pack")
+        fire(alert)
+        bridge.handle(op(alert, "snooze5"))
+        val snoozed = pending("pack")
+        fire(snoozed)
+        bridge.handle(op(snoozed, "done"))
+        assertEquals(Entry(Outcome.LATE, loggedAt = clock), planner().entry(alert.id))
+    }
     @Test fun doneRecordsTheLogTimeOnceAndClearsOnlyTheCurrentOccurrence() {
         bridge.sync()
         val alert = pending("pack")

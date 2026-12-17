@@ -1,71 +1,105 @@
 package dev.gaurav.dailyrhythm
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal enum class Appearance(val label: String) {
-    SYSTEM("System"), LIGHT("Light"), DARK("Dark");
+internal enum class Appearance(val label: String, val description: String) {
+    SYSTEM("Follow system", "Use device appearance"),
+    LIGHT("Light", "Daylight colors"),
+    DARK("Dark", "Night colors"),
+    PURE_BLACK("Pure black", "Black background");
+
+    fun isDark(systemDark: Boolean): Boolean = when (this) {
+        SYSTEM -> systemDark
+        LIGHT -> false
+        DARK, PURE_BLACK -> true
+    }
+
+    fun usesPureBlack(dark: Boolean, storage: KeyValue?): Boolean =
+        dark && (this == PURE_BLACK || this == SYSTEM && runCatching {
+            storage?.get(AMOLED_KEY) == "true"
+        }.getOrDefault(false))
+
+    fun save(storage: AtomicKeyValue) {
+        if (this == read(storage)) return
+        storage.putAll(mapOf(
+            KEY to (if (this == PURE_BLACK) DARK else this).name,
+            AMOLED_KEY to (this == PURE_BLACK).toString()
+        ))
+    }
 
     companion object {
         const val KEY = "theme.mode"
-        fun read(storage: KeyValue) = entries.firstOrNull { it.name == storage.get(KEY) } ?: SYSTEM
+        const val AMOLED_KEY = "theme.amoled"
+
+        fun read(storage: KeyValue): Appearance = when (storage.get(KEY)) {
+            LIGHT.name -> LIGHT
+            DARK.name -> if (storage.get(AMOLED_KEY) == "true") PURE_BLACK else DARK
+            else -> SYSTEM
+        }
     }
 }
 
-private val Paper = lightColorScheme(
-    primary = Color(0xFF4C55E0), onPrimary = Color.White,
-    primaryContainer = Color(0xFFE5E4FF), onPrimaryContainer = Color(0xFF37347D),
-    secondary = Color(0xFF8E466E), onSecondary = Color.White,
-    secondaryContainer = Color(0xFFFBE2EF), onSecondaryContainer = Color(0xFF57203D),
-    tertiary = Color(0xFF875038), onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFFFE3CF), onTertiaryContainer = Color(0xFF59331D),
-    background = Color(0xFFF7F5FC), onBackground = Color(0xFF191C2B),
-    surface = Color(0xFFF7F5FC), onSurface = Color(0xFF191C2B),
-    surfaceVariant = Color(0xFFEBE8F5), onSurfaceVariant = Color(0xFF4E5066),
-    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFDFCFF),
-    surfaceContainer = Color(0xFFF1EEF9), surfaceContainerHigh = Color(0xFFEAE7F5),
-    surfaceContainerHighest = Color(0xFFE3DFEF), outline = Color(0xFF79788D),
-    outlineVariant = Color(0xFFD9D5E7), inverseSurface = Color(0xFF2E2D48),
-    inverseOnSurface = Color(0xFFF7F5FF), inversePrimary = Color(0xFFBEC5FF)
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+private val Outfit = FontFamily(
+    *listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map { weight ->
+        Font(R.font.outfit, weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)))
+    }.toTypedArray()
 )
 
-private val Dusk = darkColorScheme(
-    primary = Color(0xFFB4BEFE), onPrimary = Color(0xFF24254F),
-    primaryContainer = Color(0xFF38385F), onPrimaryContainer = Color(0xFFE5E5FF),
-    secondary = Color(0xFFECB6D3), onSecondary = Color(0xFF49283F),
-    secondaryContainer = Color(0xFF51354B), onSecondaryContainer = Color(0xFFFFE1F0),
-    tertiary = Color(0xFFF5C09C), onTertiary = Color(0xFF492F20),
-    tertiaryContainer = Color(0xFF523B2E), onTertiaryContainer = Color(0xFFFFE4D3),
-    background = Color(0xFF191929), onBackground = Color(0xFFF1EEFF),
-    surface = Color(0xFF191929), onSurface = Color(0xFFF1EEFF),
-    surfaceVariant = Color(0xFF343349), onSurfaceVariant = Color(0xFFC0BFD5),
-    surfaceContainerLowest = Color(0xFF13131E), surfaceContainerLow = Color(0xFF232337),
-    surfaceContainer = Color(0xFF29293D), surfaceContainerHigh = Color(0xFF323247),
-    surfaceContainerHighest = Color(0xFF3B3B51), outline = Color(0xFF9694AA),
-    outlineVariant = Color(0xFF49495E), inverseSurface = Color(0xFFE7E5F8),
-    inverseOnSurface = Color(0xFF302F43), inversePrimary = Color(0xFF4952C8)
-)
+private fun face(size: Int, line: Int, weight: FontWeight, tracking: Float = 0f) =
+    TextStyle(fontFamily = Outfit, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = tracking.sp)
 
 private val AgendaType = Typography(
-    headlineLarge = TextStyle(fontFamily = FontFamily.Serif, fontSize = 42.sp, lineHeight = 48.sp, letterSpacing = (-1.2).sp),
-    headlineMedium = TextStyle(fontFamily = FontFamily.Serif, fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-.6).sp),
-    titleLarge = TextStyle(fontFamily = FontFamily.Serif, fontSize = 24.sp, lineHeight = 30.sp),
-    titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp),
-    labelLarge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = .1.sp)
+    displayLarge = face(56, 64, FontWeight.SemiBold, -1.5f),
+    displayMedium = face(46, 54, FontWeight.SemiBold, -1.2f),
+    displaySmall = face(36, 44, FontWeight.SemiBold, -.8f),
+    headlineLarge = face(40, 48, FontWeight.SemiBold, -1f),
+    headlineMedium = face(30, 36, FontWeight.SemiBold, -.6f),
+    headlineSmall = face(24, 30, FontWeight.SemiBold, -.4f),
+    titleLarge = face(22, 28, FontWeight.SemiBold, -.3f),
+    titleMedium = face(16, 22, FontWeight.SemiBold),
+    titleSmall = face(14, 20, FontWeight.SemiBold),
+    bodyLarge = face(16, 24, FontWeight.Normal),
+    bodyMedium = face(14, 20, FontWeight.Normal),
+    bodySmall = face(13, 18, FontWeight.Normal),
+    labelLarge = face(15, 20, FontWeight.Medium),
+    labelMedium = face(13, 18, FontWeight.Medium),
+    labelSmall = face(11, 16, FontWeight.Medium, .2f)
 )
 
+private val AgendaShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(28.dp)
+)
+
+// Track each read so already-mounted previews update inside nested layouts.
+internal val LocalEdition = compositionLocalOf { Edition.ROOFTOPS }
+internal val LocalNight = compositionLocalOf { false }
+
 @Composable
-internal fun AgendaTheme(dark: Boolean = isSystemInDarkTheme(), pureBlack: Boolean = false, content: @Composable () -> Unit) {
-    val colors = when {
-        dark && pureBlack -> Dusk.copy(background = Color.Black, surface = Color.Black, surfaceContainerLowest = Color.Black)
-        dark -> Dusk
-        else -> Paper
+internal fun AgendaTheme(
+    dark: Boolean = isSystemInDarkTheme(),
+    pureBlack: Boolean = false,
+    edition: Edition = Edition.ROOFTOPS,
+    content: @Composable () -> Unit
+) {
+    CompositionLocalProvider(LocalEdition provides edition, LocalNight provides dark) {
+        MaterialTheme(colorScheme = edition.colors(dark, pureBlack), typography = AgendaType,
+            shapes = AgendaShapes, content = content)
     }
-    MaterialTheme(colorScheme = colors, typography = AgendaType, content = content)
 }

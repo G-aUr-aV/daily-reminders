@@ -1,9 +1,25 @@
 package dev.gaurav.dailyrhythm
 
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
+import java.time.ZonedDateTime
+
+internal fun oneTimeDateFor(date: LocalDate, time: LocalTime?, now: ZonedDateTime): LocalDate {
+    val earliest = date.coerceAtLeast(now.toLocalDate())
+    return if (time != null && !earliest.atTime(time).atZone(now.zone).isAfter(now)) earliest.plusDays(1) else earliest
+}
 
 internal object ReminderDraft {
+    fun clone(version: PlanVersion, now: ZonedDateTime): PlanVersion {
+        val start = maxOf(version.from, now.toLocalDate())
+        val rule = if (version.rule.kind == RepeatKind.ONCE) {
+            val original = maxOf(start, requireNotNull(version.rule.oneDate))
+            version.rule.copy(oneDate = oneTimeDateFor(original, version.time, now))
+        } else version.rule
+        return version.copy(from = start, rule = rule, archived = false, legacyUnknownSchedule = false)
+    }
+
     fun validate(version:PlanVersion,config:GentleConfig) {
         require(!config.enabled || version.time!=null) {"Choose a time for a reminder, or select Off for Anytime."}
         require(version.rule.kind!=RepeatKind.ONCE || version.rule.oneDate!!>=version.from) {"The one-off date must be on or after the start date."}
@@ -20,7 +36,7 @@ internal object ReminderDraft {
     fun summary(v:PlanVersion,c:GentleConfig,next:List<LocalDate>,zone:ZoneId):String {
         validate(v,c)
         val completion = if (v.kind == ItemKind.RITUAL) "Record reading rounds in the app." else "Done records this routine as completed."
-        return "${v.title} · ${if(v.kind==ItemKind.RITUAL) "Ritual" else "Routine"}\n${repeat(v.rule)} · ${v.time ?: "Anytime"} · ${zone.id}\nFrom ${v.from} forward\nReminder: ${label(c)}\nNext: ${next.joinToString().ifEmpty {"No occurrence in preview horizon"}}\nSnooze 5/10 is a request, not a punctuality guarantee. $completion Stop and Snooze leave the outcome open."
+        return "${v.title} · ${if(v.kind==ItemKind.RITUAL) "Reading" else "Routine"}\n${repeat(v.rule)} · ${v.time ?: "Anytime"} · ${zone.id}\nFrom ${v.from} forward\nReminder: ${label(c)}\nNext: ${next.joinToString().ifEmpty {"No occurrence in preview horizon"}}\nSnooze 5/10 is a request, not a punctuality guarantee. $completion Stop and Snooze leave the outcome open."
     }
 }
 /** Stage plan/config writes, then publish both with one commit; no partial created item on failure. */
@@ -29,8 +45,10 @@ internal object PlannedCreation {
         save(kv, state, version, config, today)
 
     fun save(kv: AtomicKeyValue, state: LiveState, version: PlanVersion, config: GentleConfig, today: LocalDate,
-             item: String? = null, enableFirstAlert: Boolean = false): String {
+             item: String? = null, enableFirstAlert: Boolean = false, calendar: CalendarSharing? = null): String {
         ReminderDraft.validate(version,config)
+        fun stage(planner: FlexiblePlanner) = item?.also { planner.edit(it, version, calendar) }
+            ?: planner.create(version, calendar ?: CalendarSharing())
         if (kv is Preferences) {
             val initial = requireNotNull(kv.planSnapshot()) { "Initialize planning before creating a reminder." }
             val draft = object : KeyValue by kv, PlanSnapshots {
@@ -39,7 +57,7 @@ internal object PlannedCreation {
                 override fun savePlan(plan: FlexState) { this.plan = plan }
             }
             val planner = FlexiblePlanner(draft, persistMigration = false) { today }
-            val id = item?.also { planner.edit(it, version) } ?: planner.create(version)
+            val id = stage(planner)
             val switch = if (enableFirstAlert && config.enabled && kv.get(RhythmStore.REMINDERS_KEY) == null) {
                 mapOf(RhythmStore.REMINDERS_KEY to "true")
             } else emptyMap()
@@ -53,7 +71,7 @@ internal object PlannedCreation {
             override fun put(key:String,value:String?){writes[key]=value}
         }
         val staged=Staged();val p=FlexiblePlanner(staged,persistMigration=false,today={today})
-        val id=item?.also { p.edit(it, version) } ?: p.create(version)
+        val id = stage(p)
         LiveStore(staged).save(state.copy(configs=state.configs+(id to config)))
         check(staged.writes.keys==setOf(FlexiblePlanner.KEY,LiveStore.KEY))
         if (enableFirstAlert && config.enabled && kv.get(RhythmStore.REMINDERS_KEY) == null) {

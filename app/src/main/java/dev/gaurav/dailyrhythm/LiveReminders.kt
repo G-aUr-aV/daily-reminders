@@ -6,7 +6,6 @@ import android.content.*
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -178,7 +177,7 @@ class AndroidLivePlatform(private val context:Context):LivePlatform {
             }
         }
         fun notificationBody() = NotificationCompat.Builder(context, channel(item))
-            .setSmallIcon(R.drawable.ic_rhythm).setColor(context.getColor(R.color.system_accent))
+            .setSmallIcon(R.drawable.ic_rhythm).setColor(context.notificationAccent())
             .setContentIntent(open).setAutoCancel(true)
             .setDeleteIntent(requireNotNull(pending(alert, "dismiss", PendingIntent.FLAG_UPDATE_CURRENT)))
             .apply { controls.forEach { addAction(it) } }
@@ -265,7 +264,8 @@ class LiveReminders(private val context:Context,private val now:()->Instant={Ins
     }
     fun createPlanned(version:PlanVersion,value:GentleConfig):CreatedPlan = savePlanned(version, value)
 
-    fun savePlanned(version: PlanVersion, value: GentleConfig, item: String? = null, enableFirstAlert: Boolean = false): CreatedPlan {
+    fun savePlanned(version: PlanVersion, value: GentleConfig, item: String? = null, enableFirstAlert: Boolean = false,
+                    calendar: CalendarSharing? = null): CreatedPlan {
         if (item == null && value.enabled && version.rule.kind == RepeatKind.ONCE && version.time != null) {
             val scheduled = requireNotNull(version.rule.oneDate).atTime(version.time).atZone(zone()).toInstant()
             require(scheduled > now()) { "Choose a future time for a one-time reminder." }
@@ -277,7 +277,7 @@ class LiveReminders(private val context:Context,private val now:()->Instant={Ins
             require(versionInUse == null || version.from <= today || value == config(requireNotNull(item))) {
                 "Save the future schedule with its current alert, then edit the alert separately."
             }
-            PlannedCreation.save(kv,state,version,value,today,item,enableFirstAlert)
+            PlannedCreation.save(kv,state,version,value,today,item,enableFirstAlert,calendar)
         }
         // A scheduling/health failure after the atomic save must not leave a retryable duplicate form.
         val error=runCatching {sync()}.exceptionOrNull()
@@ -295,7 +295,7 @@ class LiveReminders(private val context:Context,private val now:()->Instant={Ins
     private fun valid(p:FlexiblePlanner,a:LiveAlert,state:LiveState):PlannedOccurrence? {
         if(!RhythmStore(kv).remindersEnabled)return null
         val item=FlexiblePlanner.parts(a.id).first
-        if(p.state.items[item]?.at(now().atZone(zone()).toLocalDate())?.archived==true)return null
+        if(p.isArchived(item, now().atZone(zone()).toLocalDate()))return null
         if(a.zoneId!=zone().id)return null
         if(a.day<now().atZone(zone()).toLocalDate() && (p.state.items[item]?.at(now().atZone(zone()).toLocalDate())?.from ?: LocalDate.MIN)>a.day)return null
         if (item in p.state.deleted) return null
@@ -423,7 +423,7 @@ class LiveReminders(private val context:Context,private val now:()->Instant={Ins
             }
             "done" -> {
                 if (r.version.kind != ItemKind.ROUTINE) return
-                p.report(id, Entry(Outcome.DONE, loggedAt = now()))
+                p.report(id, Entry(Outcome.DONE, loggedAt = now()), zone())
                 store.save(state.copy(active = state.active - id, pending = state.pending - id))
                 platform.dismiss(id)
                 platform.cancel(a)

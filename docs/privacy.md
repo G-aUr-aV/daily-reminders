@@ -7,18 +7,27 @@ Daily Reminders keeps reminders, completion history, settings, and imported soun
 | Notifications | Reminder alerts and controls for a ringing alarm |
 | Alarms & reminders | Exact scheduling for alerts configured to use it |
 | Full-screen notifications | Present a configured ringing alarm on the lock screen where Android allows it |
+| Display over other apps | Optional access to show controls for a ringing full-screen alarm over other apps while unlocked |
 | Calendar read and write | Select a calendar, reconcile app-owned events, and publish planned times and outcomes when enabled |
 | Boot broadcasts, foreground audio service, wake lock, vibration | Restore future schedules and deliver and control configured ringing alarms |
 
-The full-screen alarm shows the current reminder name by default. To hide it, turn off **Settings → Alerts → Show alarm names on lock screen**. Checklist contents stay private while locked. Android’s lock-screen settings control notification visibility. The redacted notification uses a generic title. A person holding the locked phone can complete or snooze the currently displayed routine if Android shows its controls.
+**Display over other apps** applies to all reminders set to **Full-screen alarm** on this device. Manage it in **Settings → Alerts & sounds → Android alarm permissions**. Without this access, Android handles the alarm notification while you use another app.
+
+The full-screen alarm shows the current reminder name by default. To hide it, turn off **Settings → Alerts & sounds → Show alarm names on lock screen**. Checklist contents stay private while locked. Android’s lock-screen settings control notification visibility. The redacted notification uses a generic title. A person holding the locked phone can complete or snooze the currently displayed routine if Android shows its controls.
 
 The Android file picker grants access to the selected sound, backup, or export file. Imported audio is copied to private app storage. Calendar integration writes to Android's Calendar Provider. If the selected calendar is attached to a synced account, its provider can upload the events to that account. Calendar integration is off on a fresh install.
+
+Once you connect a calendar, reminders sync by default. In **Reminders**, open a reminder and use **Sync to calendar**. Saving with the switch off removes upcoming events for that reminder on the next successful sync and preserves events that already started. Local alerts, history and manual exports are independent of this switch.
+
+When you turn sync back on, the next scheduled start after you save is included. An Anytime reminder starts at local midnight. Dates missed while sync was off stay out of the calendar. Backups and reminder imports preserve each reminder’s sync choice. Older backups default to on.
 
 ## Exports and restore
 
 **History → Export** creates an unencrypted iCalendar file at the location you choose. It can contain reminder titles, planned times, and outcomes. Treat it as personal data.
 
-**Settings → Data & privacy → Export encrypted backup** creates a password-protected `.drbackup` using AES-GCM. In Android’s file picker, choose Google Drive to keep a copy in your account, or choose another location. After reinstalling, pick that file under **Restore from backup**, enter its password, then review the contents and confirm. The manual file includes reminders, repeat rules, reports, backed-up app settings and imported sounds.
+**Settings → Data & backup → Export encrypted backup** creates a password-protected `.drbackup` using AES-GCM. In Android’s file picker, choose Google Drive to keep a copy in your account, or choose another location. After reinstalling, pick that file under **Restore from backup**, enter its password, then review the contents and confirm. The manual file includes reminders, repeat rules, reports, backed-up app settings and imported sounds.
+
+**Reminders → Reminder options (⋮) → Import reminders** opens the same encrypted files and adds the schedules you select. A timed reminder can start today if its time is still ahead and its repeat rule matches. Imported schedules use the calendar already connected on the phone. Alerts start off unless you select **Include alarms with built-in sounds** during review. This option copies ringing alarms with bundled tones for selected reminders. Notifications, device tones, private audio, snoozes and history stay out of the import.
 
 **Automatic encrypted backup** uses Android’s backup service on supported devices. It requires an encryption-capable cloud backup service, such as Google Backup on a supported phone with a screen lock. Android chooses when it runs and which snapshot it offers on reinstall. Restore depends on the account, backup set, and app signing identity Android recognizes. If Android delivers a snapshot, Today shows **Restore recovered backup**. Enter the password you set and confirm after reviewing the contents. Store the password somewhere accessible after a reinstall. The app uses Android Keystore to wrap the local password used to prepare future snapshots. The password and its wrapping key stay on the source device.
 

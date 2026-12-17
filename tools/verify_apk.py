@@ -16,7 +16,7 @@ import zipfile
 A = '{http://schemas.android.com/apk/res/android}'
 PACKAGE = 'dev.gaurav.dailyrhythm'
 SELF_PERMISSION = PACKAGE + '.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
-PERMISSIONS = {'android.permission.POST_NOTIFICATIONS', 'android.permission.RECEIVE_BOOT_COMPLETED', 'android.permission.SCHEDULE_EXACT_ALARM', 'android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK', 'android.permission.WAKE_LOCK', 'android.permission.VIBRATE', 'android.permission.USE_FULL_SCREEN_INTENT', 'android.permission.READ_CALENDAR', 'android.permission.WRITE_CALENDAR', SELF_PERMISSION}
+PERMISSIONS = {'android.permission.POST_NOTIFICATIONS', 'android.permission.RECEIVE_BOOT_COMPLETED', 'android.permission.SCHEDULE_EXACT_ALARM', 'android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK', 'android.permission.WAKE_LOCK', 'android.permission.VIBRATE', 'android.permission.USE_FULL_SCREEN_INTENT', 'android.permission.SYSTEM_ALERT_WINDOW', 'android.permission.READ_CALENDAR', 'android.permission.WRITE_CALENDAR', SELF_PERMISSION}
 DOMAINS = {'root', 'file', 'database', 'sharedpref', 'external', 'device_root', 'device_file', 'device_database', 'device_sharedpref'}
 RESTORE_ACTIONS = {'android.intent.action.BOOT_COMPLETED', 'android.intent.action.TIME_SET', 'android.intent.action.TIMEZONE_CHANGED', 'android.intent.action.MY_PACKAGE_REPLACED', 'android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED'}
 
@@ -28,7 +28,7 @@ def require(condition, message):
 
 def validate_manifest(root):
     require(root.tag == 'manifest' and root.get('package') == PACKAGE, 'Unexpected package/root')
-    require(root.get(A+'versionCode') == '21' and root.get(A+'versionName') == '0.8.1', 'Unexpected candidate version')
+    require(root.get(A+'versionCode') == '37' and root.get(A+'versionName') == '2.0.0', 'Unexpected candidate version')
     require(root.get(A+'sharedUserId') is None, 'Shared UID forbidden')
     require(all(n.tag in {'uses-sdk', 'uses-permission', 'permission', 'application'} for n in root), 'Unexpected manifest root capability/element')
     uses = root.findall('uses-permission')

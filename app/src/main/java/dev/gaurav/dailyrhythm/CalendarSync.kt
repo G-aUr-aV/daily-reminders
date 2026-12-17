@@ -36,6 +36,10 @@ internal data class CalendarOccurrence(
 private fun calendarDate(start: Long, zone: String): LocalDate =
     java.time.Instant.ofEpochMilli(start).atZone(ZoneId.of(zone)).toLocalDate()
 
+// Calendar Provider stores all-day dates at UTC midnight. The planner uses local midnight.
+private fun CalendarOccurrence.dueAt(zoneId: ZoneId): Instant =
+    if (allDay) calendarDate(start, "UTC").atStartOfDay(zoneId).toInstant() else Instant.ofEpochMilli(start)
+
 internal fun calendarOccurrences(planner: FlexiblePlanner, today: LocalDate, zone: ZoneId,
                                  from: LocalDate, existing: Set<String>,
                                  now: Instant = today.atStartOfDay(zone).toInstant()): Map<String, CalendarOccurrence> {
@@ -52,9 +56,12 @@ internal fun calendarOccurrences(planner: FlexiblePlanner, today: LocalDate, zon
     for (day in days) {
         for (row in planner.occurrences(day)) {
             if (row.state == HistoryState.NOT_SCHEDULED || day >= today && row.itemId in planner.state.deleted) continue
+            val calendar = planner.state.items.getValue(row.itemId).calendar
+            if (!calendar.includes(row.dueAt(zone))) continue
             if (day >= cutoff && row.version.rule.kind != RepeatKind.ONCE && row.id !in planner.state.changes) continue
             if (day < today && row.id !in existing && row.state == HistoryState.UNLOGGED) continue
-            if (day >= today && !row.scheduled && (row.state != HistoryState.SKIPPED ||
+            if (day >= today && !row.scheduled && row.state !in setOf(HistoryState.DONE, HistoryState.LATE) &&
+                (row.state != HistoryState.SKIPPED ||
                         planner.state.items[row.itemId]?.at(day)?.archived != false)) continue
             val label = when (row.state) {
                 HistoryState.DONE -> "Done"
@@ -220,7 +227,14 @@ internal class CalendarSync(private val context: Context, private val clock: () 
                     for (event in events) {
                         val old = event.occurrence
                         val nextEvent = desired[old.id]
-                        if (!seen.add(old.id) || nextEvent == null && calendarDate(old.start, old.zone) >= today) {
+                        // Freeze already-started entries. Remove projections from the pause even
+                        // when calendar access returns after their start time or after midnight.
+                        val calendar = planner.state.items[FlexiblePlanner.parts(old.id).first]?.calendar
+                        val due = old.dueAt(zone)
+                        val removeMissing = if (calendar?.pausedAt != null && !calendar.includes(due)) {
+                            due > calendar.pausedAt
+                        } else calendarDate(old.start, old.zone) >= today
+                        if (!seen.add(old.id) || nextEvent == null && removeMissing) {
                             changes += delete(target, event)
                         } else if (event.legacy || event.stripMarker || nextEvent != null && nextEvent != old) {
                             changes += write(target, nextEvent ?: old, state.owner, event)
@@ -229,7 +243,7 @@ internal class CalendarSync(private val context: Context, private val clock: () 
                     for (event in desired.values) if (event.id !in seen) changes += write(target, event, state.owner)
                     apply(changes)
                     nextTransition = planner.occurrences(today).asSequence()
-                        .filter { it.scheduled && it.state == HistoryState.UNLOGGED }
+                        .filter { it.scheduled && it.state == HistoryState.UNLOGGED && it.id in desired }
                         .map { it.dueAt(zone) }.filter { it > now }.minOrNull()
                         ?: today.plusDays(1).atStartOfDay(zone).toInstant()
                     "Saved to calendar on this phone"

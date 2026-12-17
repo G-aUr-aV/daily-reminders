@@ -5,18 +5,20 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -37,9 +39,9 @@ internal enum class ReminderGlyph(val resource: Int) {
     BACK(R.drawable.ic_reminder_back),
     ADD(R.drawable.ic_reminder_add),
     NEXT(R.drawable.ic_reminder_next),
+    MORE(R.drawable.ic_reminder_more),
     EXPAND(R.drawable.ic_reminder_expand),
     PREVIOUS(R.drawable.ic_reminder_previous),
-    DRAG(R.drawable.ic_reminder_drag),
     PENDING(R.drawable.ic_reminder_pending),
     COMPLETE(R.drawable.ic_reminder_complete)
 }
@@ -56,27 +58,80 @@ internal fun ReminderIcon(glyph: ReminderGlyph, modifier: Modifier = Modifier) {
     }
 }
 
-/** A full-height route with fixed navigation and actions around the scrollable content. */
+@Composable
+internal fun AgendaPanel(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.fillMaxWidth(), content = content)
+    }
+}
+
+@Composable
+internal fun AgendaPanelDivider() {
+    HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+@Composable
+internal fun LoadError(message: String) {
+    Surface(Modifier.fillMaxSize()) {
+        Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp)) {
+            Text(message)
+        }
+    }
+}
+
+/** Keep actions pinned when space permits. In a short window give the entire form
+ * one scroll range so the header and actions cannot leave a zero-height body. */
+@Composable
+internal fun ScrollableForm(
+    modifier: Modifier, fillBody: Boolean = false,
+    arrangement: Arrangement.Vertical = Arrangement.Top,
+    content: @Composable ColumnScope.(body: Modifier) -> Unit
+) {
+    BoxWithConstraints(modifier) {
+        val scrollAll = maxHeight < if (LocalDensity.current.fontScale >= 1.35f) 360.dp else 240.dp
+        val scroll = rememberScrollState()
+        Column(if (scrollAll) Modifier.fillMaxWidth().verticalScroll(scroll) else Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = arrangement) {
+            content(if (scrollAll) Modifier else Modifier.weight(1f, fill = fillBody).verticalScroll(scroll))
+        }
+    }
+}
+
 @Composable internal fun QuietRoute(
     title: String, onBack: () -> Unit, alarmActive: Boolean, onAlarm: () -> Unit,
-    footer: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit
+    footer: (@Composable () -> Unit)? = null, largeHeader: Boolean = false,
+    supporting: String? = null, content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val safeInsets = WindowInsets.safeDrawing.union(WindowInsets.safeGestures.only(WindowInsetsSides.Bottom))
-        Column(Modifier.fillMaxSize().windowInsetsPadding(safeInsets), horizontalAlignment = Alignment.CenterHorizontally) {
+        ScrollableForm(Modifier.fillMaxSize().windowInsetsPadding(safeInsets), fillBody = true) { body ->
             val routeWidth = Modifier.widthIn(max = 560.dp).fillMaxWidth()
             Row(routeWidth.heightIn(min = 56.dp).padding(start = 6.dp, end = 16.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 IconButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = "Back" }) { ReminderIcon(ReminderGlyph.BACK) }
-                Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+                if (!largeHeader) {
+                    Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+                }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            if (!largeHeader) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             if (alarmActive) AlertAccess(onAlarm)
-            Column(routeWidth.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+            val sides = if (largeHeader) 24.dp else 16.dp
+            Column(routeWidth.then(body).padding(horizontal = sides, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(if (largeHeader) 20.dp else 12.dp)) {
+                if (largeHeader) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(title, Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.headlineLarge.copy(fontSize = 36.sp, lineHeight = 44.sp))
+                    supporting?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+                content()
+            }
             if (footer != null) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Column(routeWidth.padding(horizontal = 16.dp, vertical = 12.dp)) { footer() }
+                if (!largeHeader) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(routeWidth.padding(horizontal = sides, vertical = 12.dp)) { footer() }
             }
         }
     }
@@ -104,40 +159,6 @@ internal val LocalActiveAlarmTitle = compositionLocalOf<String?> { null }
                 ReminderIcon(ReminderGlyph.NEXT)
             }
         }
-    }
-}
-
-@Composable internal fun RitualReading(content:RitualDay,date:LocalDate,onBack:()->Unit,onRound:(Int)->Boolean,
-                                      alarmActive:Boolean,onAlarm:()->Unit) {
-    var saving by remember {mutableStateOf(false)}
-    var error by remember {mutableStateOf<String?>(null)}
-    fun save(delta:Int) {
-        if(saving) return
-        saving=true
-        if(!onRound(delta)) error="Couldn't save. Your previous progress is still here." else error=null
-        saving=false
-    }
-    QuietRoute("Ritual",onBack,alarmActive,onAlarm,footer={
-        Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            error?.let {Text(it,color=MaterialTheme.colorScheme.error)}
-            if(content.rounds < content.target) Button(onClick={save(1)},enabled=!saving,modifier=Modifier.fillMaxWidth().heightIn(min=56.dp)) {
-                Text("I read this round · ${content.rounds+1} of ${content.target}")
-            } else Button(onClick=onBack,modifier=Modifier.fillMaxWidth().heightIn(min=56.dp)) {Text("Back to day")}
-            if(content.rounds>0) TextButton(onClick={save(-1)},enabled=!saving,modifier=Modifier.fillMaxWidth()) {Text("Undo one round")}
-        }
-    }) {
-        Text(dayLabel(date),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        QuietHeading(content.title)
-        Text(if(content.rounds>=content.target) "${content.rounds} of ${content.target} rounds recorded" else "Round ${content.rounds+1} of ${content.target}",style=MaterialTheme.typography.titleMedium)
-        LinearProgressIndicator(progress={content.rounds.toFloat()/content.target},modifier=Modifier.fillMaxWidth().semantics {contentDescription="${content.rounds} of ${content.target} rounds recorded"})
-        SelectionContainer {Column(verticalArrangement=Arrangement.spacedBy(28.dp),modifier=Modifier.padding(vertical=12.dp)) {
-            content.lines.forEachIndexed { index,line ->
-                Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text((index+1).toString().padStart(2,'0'),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
-                    Text(line,style=MaterialTheme.typography.headlineSmall)
-                }
-            }
-        }}
     }
 }
 

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -29,10 +30,7 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun AutomaticBackupSettings() {
     if (!AndroidCloudBackup.isSupported()) {
-        EditorGroup("Automatic encrypted backup") {
-            Text("Automatic backup requires Android 9 or later. Encrypted backup files are available below.",
-                style = MaterialTheme.typography.bodyMedium)
-        }
+        LabeledRow("Automatic encrypted backup", "Requires Android 9 or later")
         return
     }
     val context = LocalContext.current
@@ -40,7 +38,7 @@ internal fun AutomaticBackupSettings() {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
     var enabled by remember { mutableStateOf<Boolean?>(null) }
-    var recoveryAvailable by remember { mutableStateOf(false) }
+    var showDetails by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var askToEnable by remember { mutableStateOf(false) }
     var askToDisable by remember { mutableStateOf(false) }
@@ -57,37 +55,41 @@ internal fun AutomaticBackupSettings() {
     LaunchedEffect(lifecycle, busy) {
         if (busy) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            val state = withContext(Dispatchers.IO) {
-                runCatching { AndroidCloudBackup.isEnabled(storageContext) to AndroidCloudBackup.hasRecovery(storageContext) }
-            }
-            state.onSuccess { (active, recovered) ->
-                enabled = active
-                recoveryAvailable = recovered
-            }.onFailure { status = "Couldn’t check automatic backup status." }
+            val state = withContext(Dispatchers.IO) { runCatching { AndroidCloudBackup.isEnabled(storageContext) } }
+            state.onSuccess { enabled = it }.onFailure { status = "Couldn’t check automatic backup status." }
         }
     }
 
-    EditorGroup("Automatic encrypted backup") {
+    val availability = when (enabled) {
+        true -> "On for this app"
+        false -> "Off"
+        null -> null
+    }
+    Column {
+        SettingsRow("Automatic encrypted backup", availability, enabled = !busy) { showDetails = true }
+        if (busy && !askToEnable) LinearProgressIndicator(Modifier.fillMaxWidth())
+        status?.let { BackupStatus(it) }
+    }
+    if (showDetails) ReminderDialog("Automatic backup", onDismiss = { showDetails = false }, footer = {
+        TextButton(onClick = { showDetails = false }) { Text("Cancel") }
+        Button(enabled = !busy && enabled != null, onClick = {
+            showDetails = false
+            if (enabled == true) askToDisable = true
+            else {
+                enableError = null
+                askToEnable = true
+            }
+        }) { Text(if (enabled == true) "Turn off automatic backup" else "Turn on automatic backup") }
+    }) {
+        availability?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
         Text("With Google Backup and a screen lock enabled, Android can save an encrypted copy of reminders, history and settings. " +
             "Android decides when backups run and when they’re offered during device setup. Export a backup file to include imported sounds.",
             style = MaterialTheme.typography.bodyMedium)
-        if (enabled == true) {
-            LabeledRow("Turn off automatic backup", "On for this app", onClick = if (busy) null else ({ askToDisable = true }))
-        } else {
-            LabeledRow("Turn on automatic backup", if (enabled == false) "Off" else null,
-                onClick = if (busy || enabled == null) null else ({
-                    enableError = null
-                    askToEnable = true
-                }))
-        }
         if (androidBackup != null) {
             LabeledRow("Android backup settings", onClick = { openSystem(context, androidBackup) })
         } else if (androidSettings != null) {
             LabeledRow("Open Android settings", onClick = { openSystem(context, androidSettings) })
         }
-        if (recoveryAvailable) Text("An encrypted backup is ready to review on Today.", style = MaterialTheme.typography.bodySmall)
-        if (busy && !askToEnable) LinearProgressIndicator(Modifier.fillMaxWidth())
-        status?.let { BackupStatus(it) }
     }
 
     if (askToEnable) {
@@ -151,7 +153,7 @@ internal fun AutomaticBackupSettings() {
 private class RecoveredBackupPreview(val archive: LocalBackup.Staged, val approved: CompletableDeferred<Boolean>)
 
 @Composable
-internal fun RecoveredBackup(onRestored: () -> Unit) {
+internal fun RecoveredBackup(onRestored: () -> Unit, inSettings: Boolean = false) {
     val context = LocalContext.current.applicationContext
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
@@ -173,11 +175,13 @@ internal fun RecoveredBackup(onRestored: () -> Unit) {
     }
 
     if (available && !busy) {
-        SetupAction("An encrypted Android backup is ready to review.", "Restore recovered backup", {
+        val requestReview = {
             passwordError = null
             status = null
             askingPassword = true
-        })
+        }
+        if (inSettings) SettingsRow("Review recovered backup", "Encrypted copy from Android device recovery", onClick = requestReview)
+        else SetupAction("An encrypted Android backup is ready to review.", "Restore recovered backup", requestReview)
     }
     if (busy && !askingPassword && preview == null) LinearProgressIndicator(Modifier.fillMaxWidth())
     status?.let { BackupStatus(it) }

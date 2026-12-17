@@ -9,7 +9,10 @@ internal object FlexCodec {
     fun encode(state: FlexState): String {
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { out ->
-            out.writeUTF("FLEX4"); out.date(state.migratedOn)
+            val hasJournal = state.journalEntries.isNotEmpty()
+            val hasSharing = state.items.values.any { it.calendar != CalendarSharing() }
+            out.writeUTF(if (hasSharing) "FLEX6" else if (hasJournal) "FLEX5" else "FLEX4")
+            out.date(state.migratedOn)
             out.writeInt(state.items.size)
             state.items.toSortedMap().forEach { (_, item) ->
                 out.writeUTF(item.id); out.date(item.created); out.writeInt(item.versions.size)
@@ -20,6 +23,10 @@ internal object FlexCodec {
                     out.writeUTF(v.rule.missing?.name ?: ""); out.writeUTF(v.rule.oneDate?.toString() ?: "")
                     out.writeBoolean(v.archived); out.lines(v.content); out.writeInt(v.target); out.writeBoolean(v.gentleEnabled); out.writeBoolean(v.legacyUnknownSchedule); out.writeInt(v.durationMinutes)
                     out.writeUTF(v.category?.name.orEmpty()); out.lines(v.checklist)
+                }
+                if (hasSharing) {
+                    out.writeUTF(item.calendar.pausedAt?.toString().orEmpty())
+                    out.writeUTF(item.calendar.resumedAt?.toString().orEmpty())
                 }
             }
             out.writeInt(state.office.size)
@@ -42,6 +49,13 @@ internal object FlexCodec {
             state.deleted.toSortedMap().forEach { (id, date) -> out.writeUTF(id); out.date(date) }
             out.writeInt(state.checkedSteps.size)
             state.checkedSteps.toSortedMap().forEach { (id, steps) -> out.writeUTF(id); out.lines(steps.sorted()) }
+            if (hasJournal || hasSharing) {
+                out.writeInt(state.journalEntries.size)
+                state.journalEntries.toSortedMap().forEach { (id, entry) ->
+                    out.writeUTF(id)
+                    out.journal(entry)
+                }
+            }
         }
         return Base64.getEncoder().encodeToString(bytes.toByteArray()).also {
             require(it.length <= 8_000_000) { "Planning checkpoint storage limit reached. Existing data was not replaced." }
@@ -51,7 +65,9 @@ internal object FlexCodec {
         require(encoded.length <= 8_000_000)
         DataInputStream(ByteArrayInputStream(Base64.getDecoder().decode(encoded))).use { input ->
             val format = input.readUTF()
-            require(format in setOf("FLEX1", "FLEX2", "FLEX3", "FLEX4"))
+            require(format in setOf("FLEX1", "FLEX2", "FLEX3", "FLEX4", "FLEX5", "FLEX6"))
+            val hasJournal = format == "FLEX5" || format == "FLEX6"
+            val hasChecklists = format == "FLEX4" || hasJournal
             val migrated = input.date()
             val items = buildMap {
                 repeat(input.count()) {
@@ -63,13 +79,17 @@ internal object FlexCodec {
                             val last = input.readBoolean(); val missing = input.readUTF().takeIf { it.isNotEmpty() }?.let(MissingDate::valueOf); val one = input.readUTF().takeIf { it.isNotEmpty() }?.let(LocalDate::parse)
                             val archived = input.readBoolean(); val content = input.lines(); val target = input.readInt(); val gentle = input.readBoolean(); val unknown = input.readBoolean()
                             val duration = if (format == "FLEX1") 15 else input.readInt()
-                            val category = if (format == "FLEX4") input.readUTF().takeIf(String::isNotEmpty)?.let(ReminderCategory::valueOf) else null
-                            val checklist = if (format == "FLEX4") input.lines() else emptyList()
+                            val category = if (hasChecklists) input.readUTF().takeIf(String::isNotEmpty)?.let(ReminderCategory::valueOf) else null
+                            val checklist = if (hasChecklists) input.lines() else emptyList()
                             add(PlanVersion(from, title, note, kind, time, RepeatRule(repeat, weekdays, monthDays, last, missing, one), archived, content, target, gentle, unknown, duration, category, checklist))
                         }
                     }
                     require(versions.isNotEmpty() && !containsKey(id))
-                    put(id, PlanItem(id, created, versions))
+                    val calendar = if (format == "FLEX6") CalendarSharing(
+                        input.readUTF().takeIf(String::isNotEmpty)?.let(Instant::parse),
+                        input.readUTF().takeIf(String::isNotEmpty)?.let(Instant::parse)
+                    ) else CalendarSharing()
+                    put(id, PlanItem(id, created, versions, calendar))
                 }
             }
             val office = buildList { repeat(input.count()) { add(OfficeVersion(input.date(), input.readUTF().ints().map(DayOfWeek::of).toSet())) } }
@@ -90,7 +110,7 @@ internal object FlexCodec {
                     val outcome = Outcome.valueOf(input.readUTF())
                     val actual = input.time()
                     val title = input.readUTF()
-                    val loggedAt = if (format == "FLEX3" || format == "FLEX4") input.readUTF().takeIf(String::isNotEmpty)?.let(Instant::parse) else null
+                    val loggedAt = if (format == "FLEX3" || hasChecklists) input.readUTF().takeIf(String::isNotEmpty)?.let(Instant::parse) else null
                     put(id, Report(Entry(outcome, actual, loggedAt), title))
                 }
             }
@@ -109,7 +129,7 @@ internal object FlexCodec {
                 }
             }
             val checkedSteps = buildMap {
-                if (format == "FLEX4") repeat(input.count()) {
+                if (hasChecklists) repeat(input.count()) {
                     val id = input.readUTF()
                     val steps = input.lines()
                     require(steps.size in 1..20 && steps.distinct().size == steps.size &&
@@ -117,12 +137,19 @@ internal object FlexCodec {
                     put(id, steps.toSet())
                 }
             }
+            val journalEntries = buildMap {
+                if (hasJournal) repeat(input.count()) {
+                    val id = input.readUTF()
+                    require(!containsKey(id))
+                    put(id, input.journal())
+                }
+            }
             require(input.available() == 0 && office.isNotEmpty())
-            (changes.keys + reports.keys + rituals.keys + checkedSteps.keys).forEach { id ->
+            (changes.keys + reports.keys + rituals.keys + checkedSteps.keys + journalEntries.keys).forEach { id ->
                 val (item, anchor) = FlexiblePlanner.parts(id)
                 require(items[item]?.at(anchor) != null)
             }
-            FlexState(migrated, items, office, officeChanges, changes, reports, rituals, deleted, checkedSteps)
+            FlexState(migrated, items, office, officeChanges, changes, reports, rituals, deleted, checkedSteps, journalEntries)
         }
     } catch (error: Exception) {
         throw IllegalStateException("Planning data could not be read. Existing planning and legacy data were not reset or deleted.", error)
@@ -131,7 +158,8 @@ internal object FlexCodec {
         val changes: List<ItemChange> = emptyList(),
         val report: Report? = null,
         val ritual: RitualDay? = null,
-        val checked: Set<String> = emptySet()
+        val checked: Set<String> = emptySet(),
+        val journal: JournalEntry? = null
     )
 
     fun encodeRecord(record: OccurrenceRecord): String {
@@ -159,6 +187,7 @@ internal object FlexCodec {
                 out.writeInt(it.rounds)
             }
             out.lines(record.checked.sorted())
+            record.journal?.let { out.journal(it) }
         }
         return Base64.getEncoder().encodeToString(bytes.toByteArray())
     }
@@ -177,9 +206,20 @@ internal object FlexCodec {
                 RitualDay(input.readUTF(), input.lines(), input.readInt(), input.readInt())
             } else null
             val checked = input.lines().toSet()
+            val journal = if (input.available() > 0) input.journal() else null
             require(input.available() == 0)
-            OccurrenceRecord(changes, report, ritual, checked)
+            OccurrenceRecord(changes, report, ritual, checked, journal)
         }
+
+    private fun DataOutputStream.journal(entry: JournalEntry) {
+        writeUTF(entry.text)
+        writeUTF(entry.titleAtSave)
+        writeUTF(entry.createdAt.toString())
+        writeUTF(entry.updatedAt.toString())
+    }
+
+    private fun DataInputStream.journal() =
+        JournalEntry(readUTF(), readUTF(), Instant.parse(readUTF()), Instant.parse(readUTF()))
 
     private fun DataOutputStream.date(date: LocalDate) = writeUTF(date.toString())
     private fun DataInputStream.date() = LocalDate.parse(readUTF())

@@ -1,52 +1,57 @@
 package dev.gaurav.dailyrhythm
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import java.time.DayOfWeek
 import java.time.LocalDate
-import java.time.format.TextStyle
-import java.util.Locale
-import kotlinx.coroutines.flow.first
 
-internal enum class ReminderFilter(val label: String) {
-    ALL("All"), ALARMS("Alarms"), ROUTINES("Routines"), OFFICE("Office"), ARCHIVED("Archived");
+internal enum class ReminderFilter(
+    val label: String, private val dayType: DayType? = null, private val days: Set<DayOfWeek> = emptySet()
+) {
+    ALL("All"), ALARMS("Alarms"), ROUTINES("Routines"), ARCHIVED("Archived"), OFFICE("Office", DayType.OFFICE),
+    HOME(DayType.HOME.label, DayType.HOME), LEAVE(DayType.LEAVE.label, DayType.LEAVE),
+    WEEKEND(DayType.WEEKEND.label, days = setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)),
+    SATURDAY("Saturday", days = setOf(DayOfWeek.SATURDAY)),
+    SUNDAY("Sunday", days = setOf(DayOfWeek.SUNDAY));
 
-    fun matches(version: PlanVersion?, alarm: GentleConfig?, archived: Boolean = version?.archived == true) = when (this) {
+    fun matches(version: PlanVersion?, alarm: GentleConfig?, archived: Boolean = version?.archived == true,
+                occurrenceDate: LocalDate? = null) = when (this) {
         ALL -> !archived
         ALARMS -> !archived && alarm?.enabled == true && alarm.ringing
         ROUTINES -> !archived && version?.kind == ItemKind.ROUTINE
-        OFFICE -> !archived && version?.rule?.kind == RepeatKind.OFFICE
+        OFFICE, HOME, LEAVE -> !archived && version?.rule?.kind == dayType?.repeat
+        WEEKEND, SATURDAY, SUNDAY -> !archived && if (occurrenceDate != null) {
+            occurrenceDate.dayOfWeek in days
+        } else version?.rule?.overlaps(days) == true
         ARCHIVED -> archived
     }
+}
+
+// A monthly date can fall on any weekday. History instead checks the actual record date.
+private fun RepeatRule.overlaps(days: Set<DayOfWeek>): Boolean = when (kind) {
+    RepeatKind.DAILY, RepeatKind.MONTHLY -> true
+    RepeatKind.WEEKEND -> days.any { it == DayOfWeek.SATURDAY || it == DayOfWeek.SUNDAY }
+    RepeatKind.WEEKDAYS -> weekdays.any { it in days }
+    RepeatKind.ONCE -> oneDate?.dayOfWeek in days
+    RepeatKind.OFFICE, RepeatKind.HOME, RepeatKind.LEAVE -> false
 }
 
 internal fun PlanVersion?.matchesSearch(title: String, query: String): Boolean {
@@ -55,122 +60,70 @@ internal fun PlanVersion?.matchesSearch(title: String, query: String): Boolean {
 }
 
 @Composable
-internal fun ReminderSearch(query: String, onQuery: (String) -> Unit, filter: ReminderFilter,
-                            onFilter: (ReminderFilter) -> Unit, label: String) {
+internal fun ReminderSearch(query: String, onQuery: (String) -> Unit, label: String, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val keyboard = LocalSoftwareKeyboardController.current
     val showSearchIcon = LocalDensity.current.fontScale < 1.35f
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        TextField(
-            value = query,
-            onValueChange = { onQuery(it.take(128)) },
-            label = { Text(label) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = colors.surfaceContainerHigh,
-                unfocusedContainerColor = colors.surfaceContainerLow,
-                focusedIndicatorColor = colors.primary,
-                unfocusedIndicatorColor = Color.Transparent
-            ),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-            leadingIcon = if (showSearchIcon) ({
-                Canvas(Modifier.size(22.dp)) {
-                    val stroke = 1.7.dp.toPx()
-                    drawCircle(colors.onSurfaceVariant, radius = size.width * .29f,
-                        center = Offset(size.width * .43f, size.height * .43f), style = Stroke(stroke))
-                    drawLine(colors.onSurfaceVariant,
-                        Offset(size.width * .64f, size.height * .64f),
-                        Offset(size.width * .85f, size.height * .85f), stroke, StrokeCap.Round)
-                }
-            }) else null,
-            trailingIcon = if (query.isEmpty()) null else ({
-                IconButton(onClick = { onQuery("") }, modifier = Modifier.size(48.dp).semantics {
-                    contentDescription = "Clear search"
-                }) {
-                    Canvas(Modifier.size(20.dp)) {
-                        val near = size.width * .25f
-                        val far = size.width * .75f
-                        val stroke = 1.7.dp.toPx()
-                        drawLine(colors.onSurfaceVariant, Offset(near, near), Offset(far, far), stroke, StrokeCap.Round)
-                        drawLine(colors.onSurfaceVariant, Offset(near, far), Offset(far, near), stroke, StrokeCap.Round)
-                    }
-                }
-            })
-        )
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            ReminderFilter.entries.forEach { option ->
-                FilterChip(
-                    selected = filter == option,
-                    onClick = { onFilter(option) },
-                    label = { Text(option.label) },
-                    shape = CircleShape,
-                    border = null,
-                    colors = FilterChipDefaults.filterChipColors(
-                        labelColor = colors.onSurfaceVariant,
-                        selectedContainerColor = colors.primaryContainer,
-                        selectedLabelColor = colors.onPrimaryContainer
-                    )
-                )
+    TextField(
+        value = query,
+        onValueChange = { onQuery(it.take(128)) },
+        label = { Text(label) },
+        singleLine = true,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = colors.surfaceContainerHigh,
+            unfocusedContainerColor = colors.surfaceContainerLow,
+            focusedIndicatorColor = colors.primary,
+            unfocusedIndicatorColor = Color.Transparent
+        ),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+        leadingIcon = if (showSearchIcon) ({
+            Canvas(Modifier.size(22.dp)) {
+                val stroke = 1.7.dp.toPx()
+                drawCircle(colors.onSurfaceVariant, radius = size.width * .29f,
+                    center = Offset(size.width * .43f, size.height * .43f), style = Stroke(stroke))
+                drawLine(colors.onSurfaceVariant,
+                    Offset(size.width * .64f, size.height * .64f),
+                    Offset(size.width * .85f, size.height * .85f), stroke, StrokeCap.Round)
             }
-        }
-    }
+        }) else null,
+        trailingIcon = if (query.isEmpty()) null else ({
+            IconButton(onClick = { onQuery("") }, modifier = Modifier.size(48.dp).semantics {
+                contentDescription = "Clear search"
+            }) {
+                Canvas(Modifier.size(20.dp)) {
+                    val near = size.width * .25f
+                    val far = size.width * .75f
+                    val stroke = 1.7.dp.toPx()
+                    drawLine(colors.onSurfaceVariant, Offset(near, near), Offset(far, far), stroke, StrokeCap.Round)
+                    drawLine(colors.onSurfaceVariant, Offset(near, far), Offset(far, near), stroke, StrokeCap.Round)
+                }
+            }
+        })
+    )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun WeekStrip(date: LocalDate, today: LocalDate, onDate: (LocalDate) -> Unit) {
-    val monday = date.minusDays(date.dayOfWeek.value.toLong() - 1)
-    val density = LocalDensity.current
-    val minimum = if (density.fontScale >= 1.35f) 72.dp else 48.dp
-    val colors = MaterialTheme.colorScheme
-    val scroll = rememberScrollState()
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val viewport = with(density) { maxWidth.roundToPx() }
-        val cellPx = (viewport / 7).coerceAtLeast(with(density) { minimum.roundToPx() })
-        val cell = with(density) { cellPx.toDp() }
-        LaunchedEffect(date, cellPx, viewport) {
-            val maxScroll = snapshotFlow { scroll.maxValue }.first { it != Int.MAX_VALUE }
-            val start = (date.dayOfWeek.value - 1) * cellPx
-            val end = start + cellPx
-            val target = when {
-                start < scroll.value -> start
-                end > scroll.value + viewport -> (end - viewport).coerceAtMost(start)
-                else -> scroll.value
-            }
-            scroll.scrollTo(target.coerceIn(0, maxScroll))
+internal fun LibraryToolbar(filter: ReminderFilter, count: Int, dates: DateWindow?, onDate: () -> Unit, onFilter: () -> Unit) {
+    FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween) {
+        TextButton(onClick = onFilter, shape = MaterialTheme.shapes.small,
+            modifier = Modifier.align(Alignment.CenterVertically).heightIn(min = 48.dp)
+                .semantics { contentDescription = "Filter reminders" },
+            contentPadding = PaddingValues(end = 6.dp)) {
+            Text(if (filter == ReminderFilter.ALL) "All reminders" else filter.label,
+                Modifier.weight(1f, fill = false))
+            Spacer(Modifier.width(6.dp))
+            ReminderIcon(ReminderGlyph.EXPAND, Modifier.size(16.dp))
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(scroll).selectableGroup()) {
-            repeat(7) { index ->
-                val day = monday.plusDays(index.toLong())
-                val selected = day == date
-                val current = day == today
-                val fill = animateColorAsState(if (selected) colors.primary else Color.Transparent, label = "Selected day")
-                val ink = animateColorAsState(if (selected) colors.onPrimary else colors.onSurface, label = "Day number")
-                Box(
-                    Modifier.width(cell).heightIn(min = 68.dp).clip(RoundedCornerShape(12.dp))
-                        .selectable(selected = selected, role = Role.Button, onClick = { onDate(day) })
-                        .semantics { contentDescription = if (current) "Today, ${dayLabel(day)}" else dayLabel(day) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(Modifier.clearAndSetSemantics {}.padding(horizontal = 2.dp, vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (selected || current) colors.onPrimaryContainer else colors.onSurfaceVariant,
-                            textAlign = TextAlign.Center)
-                        Box(Modifier.sizeIn(minWidth = 34.dp, minHeight = 34.dp)
-                            .background(fill.value, CircleShape).padding(horizontal = 5.dp),
-                            contentAlignment = Alignment.Center) {
-                            Text(day.dayOfMonth.toString(), style = MaterialTheme.typography.titleSmall, color = ink.value)
-                        }
-                        Box(Modifier.size(4.dp).background(if (current) colors.primary else Color.Transparent, CircleShape))
-                    }
-                }
-            }
+        HistoryDateButton(dates, onDate)
+        if (count > 0) {
+            Text(if (count == 1) "1 reminder" else "$count reminders",
+                Modifier.align(Alignment.CenterVertically).semantics { heading() },
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -180,10 +133,12 @@ internal fun CategoryLabel(category: ReminderCategory, modifier: Modifier = Modi
     val colors = MaterialTheme.colorScheme
     val accent = when (category) {
         ReminderCategory.WORK -> colors.primary
-        ReminderCategory.HEALTH -> Color(0xFF46866F)
+        ReminderCategory.HEALTH -> colors.tertiary
         ReminderCategory.PERSONAL -> colors.secondary
-        ReminderCategory.FOCUS -> Color(0xFFAB773B)
+        ReminderCategory.FOCUS -> colors.secondary
         ReminderCategory.URGENT -> colors.error
+        ReminderCategory.WAKING_UP -> colors.tertiary
+        ReminderCategory.SLEEP -> colors.primary
     }
     Surface(color = androidx.compose.ui.graphics.lerp(colors.surface, accent, .17f),
         contentColor = colors.onSurface, shape = MaterialTheme.shapes.small, modifier = modifier) {
@@ -191,31 +146,84 @@ internal fun CategoryLabel(category: ReminderCategory, modifier: Modifier = Modi
     }
 }
 
-internal data class HistorySearchResult(val id: String, val date: LocalDate, val title: String, val label: String?)
+internal data class HistorySearchResult(val id: String, val date: LocalDate, val title: String, val label: String?,
+                                       val version: PlanVersion?, val state: HistoryState?)
 
 internal fun searchHistory(planner: FlexiblePlanner, live: LiveState, legacyDates: Set<LocalDate>,
-                           query: String, filter: ReminderFilter, zone: java.time.ZoneId): List<HistorySearchResult> {
+                           query: String, filter: ReminderFilter, zone: java.time.ZoneId,
+                           itemId: String? = null, dates: DateWindow? = null): List<HistorySearchResult> {
     val state = planner.state
     val today = LocalDate.now(zone)
     val events = live.events.mapNotNull { event ->
         QuietPresentation.activityLabel(event)?.let { label -> Triple(event.id, event.at.atZone(zone).toLocalDate(), label) }
     }.groupBy { it.second }
-    val reportDates = state.reports.filterValues { it.entry.outcome != Outcome.UNLOGGED }.keys.map { id ->
-        state.changes[id]?.lastOrNull()?.date ?: FlexiblePlanner.parts(id).second
-    }
-    return (events.keys + reportDates + legacyDates).filter { it <= today }.sortedDescending().flatMap { date ->
+    return (events.keys + state.outcomeDates() + legacyDates)
+        .filter { it <= today && (dates == null || it in dates) }.sortedDescending().flatMap { date ->
         val rows = planner.occurrences(date).filter { it.state in setOf(HistoryState.DONE, HistoryState.LATE, HistoryState.SKIPPED) }
             .associateBy { it.id }
         val activity = events[date].orEmpty().associateBy { it.first }
         (rows.keys + activity.keys).mapNotNull { id ->
             val (item, anchor) = runCatching { FlexiblePlanner.parts(id) }.getOrNull() ?: return@mapNotNull null
+            if (itemId != null && itemId != item) return@mapNotNull null
             val row = rows[id]
             val record = state.items[item]
             val version = row?.version ?: record?.at(anchor)
             val title = row?.title ?: version?.title ?: "Reminder"
-            if (filter != ReminderFilter.ALL && !filter.matches(version, live.configs[item], record?.at(today)?.archived == true) ||
-                !version.matchesSearch(title, query)) return@mapNotNull null
-            HistorySearchResult(id, date, title, row?.let { QuietPresentation.stateLabel(it.state) } ?: activity[id]?.third)
+            if (filter != ReminderFilter.ALL && !filter.matches(version, live.configs[item], planner.isArchived(item, today), date) ||
+                !(version.matchesSearch(title, query) ||
+                    record?.at(today)?.let { it.matchesSearch(it.title, query) } == true)) return@mapNotNull null
+            HistorySearchResult(id, date, title, row?.let { QuietPresentation.stateLabel(it.state) } ?: activity[id]?.third,
+                version, row?.state)
+        }
+    }
+}
+
+/** History uses the original occurrence title. The selector uses the item's current version. */
+internal fun historyReminderTitle(planner: FlexiblePlanner, id: String, occurrence: PlannedOccurrence? = null): String =
+    occurrence?.title ?: runCatching {
+        val (item, anchor) = FlexiblePlanner.parts(id)
+        planner.state.items[item]?.at(anchor)?.title
+    }.getOrNull() ?: "Reminder"
+
+internal fun historyMatches(planner: FlexiblePlanner, live: LiveState, today: LocalDate,
+                            id: String, identity: String?, filter: ReminderFilter, date: LocalDate): Boolean {
+    if (identity == null && filter == ReminderFilter.ALL) return true
+    val (item, anchor) = runCatching { FlexiblePlanner.parts(id) }.getOrNull() ?: return false
+    if (identity != null && item != identity) return false
+    val schedule = planner.state.items[item]
+    return filter == ReminderFilter.ALL ||
+        filter.matches(schedule?.at(anchor), live.configs[item], planner.isArchived(item, today), date)
+}
+
+@Composable
+internal fun HistoryRecords(
+    planner: FlexiblePlanner, day: LocalDate, today: LocalDate, zone: java.time.ZoneId,
+    rows: Map<String, PlannedOccurrence>, activity: Map<String, List<Pair<AlertEvent, String>>>,
+    matches: (String, LocalDate) -> Boolean, onOpen: (String) -> Unit
+) {
+    val entries = (activity.keys + rows.keys).filter { matches(it, day) }.sortedWith(compareByDescending { id ->
+        val row = rows[id]
+        row?.actual?.let { day.atTime(it).atZone(zone).toInstant() }
+            ?: planner.entry(id).loggedAt ?: activity[id]?.firstOrNull()?.first?.at ?: row?.dueAt(zone)
+    })
+    if (entries.isEmpty()) {
+        EmptyLabel("No activity", "Alerts and recorded outcomes will appear here.")
+    } else AgendaPanel(Modifier.padding(top = 12.dp)) {
+        entries.forEachIndexed { index, id ->
+            val row = rows[id]
+            val event = activity[id]?.firstOrNull()
+            val status = when {
+                row == null -> event?.second
+                row.state != HistoryState.UNLOGGED -> QuietPresentation.stateLabel(row.state)
+                day == today && event == null -> "Pending"
+                else -> "No record"
+            }
+            val time = row?.actual ?: planner.entry(id).loggedAt?.atZone(zone)?.toLocalTime()
+                ?: event?.first?.at?.atZone(zone)?.toLocalTime() ?: row?.time
+            HistoryListRow(historyReminderTitle(planner, id, row), status, time?.let { clockLabel(it) }, index > 0,
+                row?.version, row?.state) {
+                onOpen(id)
+            }
         }
     }
 }

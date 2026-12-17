@@ -59,8 +59,14 @@ internal fun AlarmDiagnosticsDialog(bridge: LiveReminders, planner: FlexiblePlan
             alarmSetupIssues(context, bridge, live, plan, today, storage.get(RhythmStore.REMINDERS_KEY) == "false")
         }
     }
-    val activity = remember(stored) {
-        stored.getOrNull()?.let { (live, plan) -> recentAlarmActivity(live.events, plan) }
+    var dates by rememberSaveable { mutableStateOf<DateWindow?>(null) }
+    var choosingDates by rememberSaveable { mutableStateOf(false) }
+    var limit by rememberSaveable(dates) { mutableIntStateOf(8) }
+    val activity = remember(stored, dates, zone) {
+        stored.getOrNull()?.let { (live, plan) ->
+            val events = dates?.let { range -> live.events.filter { it.at.atZone(zone).toLocalDate() in range } } ?: live.events
+            recentAlarmActivity(events, plan, dates != null)
+        }
     }
     var hideNames by rememberSaveable { mutableStateOf(false) }
 
@@ -91,9 +97,11 @@ internal fun AlarmDiagnosticsDialog(bridge: LiveReminders, planner: FlexiblePlan
         }
 
         EditorGroup("Recent alarm activity", framed = false) {
+            HistoryDateButton(dates) { choosingDates = true }
             when {
                 activity == null -> AlarmActivityMessage("The alarm activity log could not be read.")
-                activity.isEmpty() -> AlarmActivityMessage("No alarm activity recorded yet.")
+                activity.isEmpty() -> AlarmActivityMessage(if (dates == null) "No alarm activity recorded yet."
+                    else "No alarm activity on these dates.")
                 else -> {
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -104,25 +112,30 @@ internal fun AlarmDiagnosticsDialog(bridge: LiveReminders, planner: FlexiblePlan
                         Text("Hide reminder names", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                         Switch(checked = hideNames, onCheckedChange = null)
                     }
-                    activity.groupBy { it.event.at.atZone(zone).toLocalDate() }.forEach { (date, entries) ->
+                    activity.take(limit).groupBy { it.event.at.atZone(zone).toLocalDate() }.forEach { (date, entries) ->
                         Text(dayLabel(date), Modifier.padding(start = 4.dp).semantics { heading() },
                             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        EditorPanel {
+                        AgendaPanel {
                             entries.forEachIndexed { index, entry ->
                                 if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 key(entry.event.id) { AlarmActivityEntry(entry, zone, today, hideNames) }
                             }
                         }
                     }
+                    if (activity.size > limit) TextButton(onClick = { limit += 8 }) { Text("Show more") }
                 }
             }
         }
+    }
+    if (choosingDates) DateFilterDialog(dates, today, today, onDismiss = { choosingDates = false }) {
+        dates = it
+        choosingDates = false
     }
 }
 
 @Composable
 private fun AlarmActivityMessage(message: String) {
-    EditorPanel {
+    AgendaPanel {
         Text(message, Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -177,7 +190,7 @@ private data class AlarmOccurrenceHistory(
     val report: Entry?, val events: List<AlertEvent>
 )
 
-private fun recentAlarmActivity(events: List<AlertEvent>, plan: FlexState): List<AlarmOccurrenceHistory> {
+private fun recentAlarmActivity(events: List<AlertEvent>, plan: FlexState, filtered: Boolean): List<AlarmOccurrenceHistory> {
     val occurrences = events.asReversed().groupBy { it.id }.mapNotNull { (id, history) ->
         val (item, date, suffix) = runCatching { FlexiblePlanner.parts(id) }.getOrNull() ?: return@mapNotNull null
         val ordered = history.sortedByDescending { it.at }
@@ -187,6 +200,7 @@ private fun recentAlarmActivity(events: List<AlertEvent>, plan: FlexState): List
         val title = report?.titleAtReport ?: plan.rituals[id]?.title ?: plan.items[item]?.at(date)?.title
         AlarmOccurrenceHistory(item, latest, title, test, report?.entry?.takeUnless { it.outcome == Outcome.UNLOGGED }, ordered)
     }
+    if (filtered) return occurrences.sortedByDescending { it.event.at }
     // Scheduling several future occurrences together can crowd out recent deliveries.
     val (scheduled, other) = occurrences.partition { it.event.status == "QUEUED" }
     val recentSchedules = scheduled.sortedByDescending { it.event.at }.distinctBy { it.itemId }

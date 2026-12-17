@@ -21,13 +21,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun CalendarSettings(revision: Int, onNotice: (String) -> Unit) {
+internal fun CalendarSettings(revision: Int) {
     val context = LocalContext.current
     val sync = remember(context) { CalendarSync(context) }
     var localRevision by remember { mutableIntStateOf(0) }
@@ -38,6 +41,7 @@ internal fun CalendarSettings(revision: Int, onNotice: (String) -> Unit) {
     var disconnect by remember { mutableStateOf(false) }
     var denied by remember { mutableStateOf(false) }
     var actionError by remember { mutableStateOf<String?>(null) }
+    var syncRequested by remember { mutableStateOf(false) }
     var calendarQuery by remember { mutableStateOf<Result<List<CalendarTarget>>?>(null) }
     var queryAttempt by remember { mutableIntStateOf(0) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -75,37 +79,53 @@ internal fun CalendarSettings(revision: Int, onNotice: (String) -> Unit) {
         labels.getOrNull(choices.indexOfFirst(target::isSameCalendar)) ?: target.displayLabel()
     }
 
-    CalendarSettingRow(CalendarLabel("Calendar sync", selectedLabel?.title ?: "Off"), onClick = {
+    val syncStatus = remember(revision, localRevision) { runCatching { sync.status() }.getOrNull() }
+    val status = when {
+        selected != null && !allowed -> "Calendar permission needed"
+        else -> syncStatus
+    }
+
+    SettingsRow("Calendar sync", selectedLabel?.title ?: status ?: "Off", onClick = {
         actionError = null
+        syncRequested = false
         show = true
     })
     if (show) ReminderDialog("Calendar sync", onDismiss = { show = false }, footer = {
-        TextButton(onClick = { show = false }) { Text("Close") }
-        Button(onClick = ::choose) { Text(if (selected == null) "Choose calendar" else "Change calendar") }
+        TextButton(onClick = { show = false }) { Text(if (selected == null) "Close" else "Done") }
+        if (selected == null) Button(onClick = ::choose) { Text("Choose a calendar") }
     }) {
         if (selectedLabel == null) {
-            Text("Choose a calendar on this phone to sync reminder titles, times and outcomes.")
+            Text("Choose a writable calendar on this device to sync reminder titles, times and outcomes.")
         } else {
             CalendarLabelText(selectedLabel)
-            val status = if (allowed) sync.status() else "Calendar permission needed"
-            if (!status.isNullOrBlank()) Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Repeating reminders appear up to 30 days ahead. Make changes in Daily Reminders.")
             if (allowed) {
-                LabeledRow("Sync now", onClick = {
+                SettingsRow("Sync now", "Update events in ${selectedLabel.title}") {
+                    actionError = null
                     runCatching {
                         sync.request()
                         CalendarSync.publishSoon(context)
                     }.onSuccess {
-                        show = false
-                        onNotice("Calendar sync requested.")
+                        syncRequested = true
                     }.onFailure { actionError = "Couldn’t request calendar sync. Try again." }
-                })
-                LabeledRow("Disconnect", onClick = { actionError = null; show = false; disconnect = true })
+                }
+            }
+            SettingsRow("Change calendar", "Choose another writable calendar", onClick = ::choose)
+            if (allowed) SettingsRow("Disconnect", "Review the effect on events") {
+                actionError = null
+                show = false
+                disconnect = true
             }
         }
+        if (syncRequested) Text("Calendar sync requested.", style = MaterialTheme.typography.bodySmall)
+        val result = if (syncRequested && allowed && status != null) "Latest provider result: $status" else status
+        result?.let {
+            Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        }
+        Text("Repeating reminders appear up to 30 days ahead. Edit them in Daily Reminders.")
         CalendarActionError(actionError)
     }
-    if (pick) ReminderDialog("Choose calendar", onDismiss = { pick = false }, footer = {
+    if (pick) ReminderDialog("Choose a calendar", onDismiss = { pick = false }, footer = {
         TextButton(onClick = { pick = false }) { Text("Cancel") }
     }) {
         when {

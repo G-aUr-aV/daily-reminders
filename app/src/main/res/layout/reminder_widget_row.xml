@@ -1,17 +1,25 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="wrap_content"
     android:orientation="horizontal" android:gravity="center_vertical" android:minHeight="48dp">
-    <ImageButton android:id="@+id/widget_done" android:layout_width="48dp" android:layout_height="48dp"
-        android:background="?android:attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_reminder_pending"
-        android:tint="@color/widget_accent" android:contentDescription="@string/widget_mark_done" />
     <LinearLayout android:id="@+id/widget_open_row" android:layout_width="0dp" android:layout_height="wrap_content"
         android:layout_weight="1" android:minHeight="48dp" android:orientation="horizontal" android:gravity="center_vertical"
         android:screenReaderFocusable="true">
-        <TextView android:id="@+id/widget_title" android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_weight="1" android:maxLines="2" android:ellipsize="end"
-            android:importantForAccessibility="no" android:textSize="14sp" android:textColor="@color/widget_ink" />
-        <TextView android:id="@+id/widget_time" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginStart="8dp" android:maxLines="1" android:ellipsize="end" android:maxWidth="72dp"
-            android:importantForAccessibility="no" android:textSize="12sp" android:textColor="@color/widget_ink" />
+        <ImageView android:id="@+id/widget_symbol" android:layout_width="21dp" android:layout_height="21dp"
+            android:layout_marginEnd="12dp" android:importantForAccessibility="no" android:visibility="gone" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:importantForAccessibility="noHideDescendants">
+            <TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:maxLines="1" android:ellipsize="end" style="@style/WidgetAction"
+                android:textSize="15sp" android:textColor="@color/widget_ink" />
+            <TextView android:id="@+id/widget_time" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:maxLines="1" android:ellipsize="end" style="@style/WidgetMetadata"
+                android:textSize="12sp" android:textColor="@color/widget_muted" />
+        </LinearLayout>
     </LinearLayout>
+    <TextView android:id="@+id/widget_done" android:layout_width="wrap_content"
+        android:layout_height="wrap_content" android:minWidth="48dp" android:minHeight="48dp"
+        android:layout_marginStart="4dp" android:gravity="center"
+        android:background="?android:attr/selectableItemBackgroundBorderless" android:textColor="@color/widget_accent"
+        style="@style/WidgetAction" android:textSize="13sp"
+        android:contentDescription="@string/widget_mark_done" />
 </LinearLayout>

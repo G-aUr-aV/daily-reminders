@@ -60,7 +60,7 @@ internal fun AlarmControls(bridge: LiveReminders, onDismiss: () -> Unit, onNotic
                         tick++
                     }
                     var moreSnooze by remember { mutableStateOf(false) }
-                    EditorPanel {
+                    AgendaPanel {
                         Column(Modifier.padding(start = 14.dp, top = 14.dp, end = 14.dp, bottom = 4.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -2,6 +2,7 @@ package dev.gaurav.dailyrhythm
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.view.inspector.WindowInspector
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.ComposeView
@@ -35,10 +36,15 @@ class ReviewerAlarmVisualTest {
                 })
             }
             compose.waitForIdle()
+            compose.checkLayout(name)
             compose.runOnIdle {
                 val window = WindowInspector.getGlobalWindowViews().last { it.isShown }
                 val bitmap = Bitmap.createBitmap(window.width, window.height, Bitmap.Config.ARGB_8888)
                 window.draw(Canvas(bitmap))
+                assertEquals(
+                    Color.parseColor(if (dark) "#111329" else "#FFF8F3"),
+                    bitmap.getPixel(0, bitmap.height / 2)
+                )
                 val file = File("build/reports/quiet-native/070-alarm-$name.png")
                 file.parentFile?.mkdirs()
                 file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -61,13 +67,15 @@ class ReviewerAlarmVisualTest {
         compose.onNodeWithText("Done").performClick()
         compose.runOnIdle { assertEquals(listOf("stop", "stop", "snooze10", "done"), operations) }
 
+        show("normal-dark", dark = true)
         RuntimeEnvironment.setQualifiers("w320dp-h560dp-night-mdpi")
         RuntimeEnvironment.setFontScale(2f)
         compose.activityRule.scenario.recreate()
         show("320-font200-dark", dark = true)
         compose.onNodeWithText("Done").assertIsDisplayed()
         compose.onNodeWithText("Snooze 5 min").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Slide to stop").performScrollTo().assertIsDisplayed()
+        val slider = compose.onNodeWithContentDescription("Slide to stop").assertIsDisplayed().fetchSemanticsNode()
+        assertEquals("Stop slider fits before scrolling", slider.size.height.toFloat(), slider.boundsInRoot.height, 1f)
         compose.onNodeWithText("More snooze options").performScrollTo().performClick()
         compose.onNodeWithText("30 minutes").performScrollTo().assertIsDisplayed()
     }

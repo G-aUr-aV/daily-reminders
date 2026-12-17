@@ -14,6 +14,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 internal fun notificationSettingsIntent(context:Context,channel:Boolean):Intent? = notificationSettingsIntent(context,if(channel)ReminderScheduler.CHANNEL else null)
 internal fun notificationSettingsIntent(context:Context,channel:String?):Intent? {
@@ -59,11 +60,13 @@ class MainActivity:ComponentActivity() {
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         setContent {
             val preferences = remember { Preferences(this) }
-            var theme by remember { mutableStateOf(if (startup.isSuccess) Appearance.read(preferences) else Appearance.SYSTEM) }
-            val dark = when (theme) {
-                Appearance.SYSTEM -> isSystemInDarkTheme()
-                Appearance.LIGHT -> false
-                Appearance.DARK -> true
+            val revision by preferences.changes.collectAsStateWithLifecycle()
+            val theme = remember(revision) { if (startup.isSuccess) Appearance.read(preferences) else Appearance.SYSTEM }
+            val edition = remember(revision) { if (startup.isSuccess) Edition.read(preferences) else Edition.ROOFTOPS }
+            val dark = theme.isDark(isSystemInDarkTheme())
+            val pureBlack = theme.usesPureBlack(dark, preferences.takeIf { startup.isSuccess })
+            LaunchedEffect(theme, dark, pureBlack, edition) {
+                if (startup.isSuccess) runCatching { DailyRemindersWidget.refresh(this@MainActivity) }
             }
             SideEffect {
                 androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -71,27 +74,20 @@ class MainActivity:ComponentActivity() {
                     isAppearanceLightNavigationBars = !dark
                 }
             }
-            var amoled by remember { mutableStateOf(startup.isSuccess && preferences.get("theme.amoled") == "true") }
-            AgendaTheme(dark = dark, pureBlack = amoled) {
-                if(startup.isFailure) Surface {Text("Daily Reminders could not load reminders. Existing data was not reset. ${startup.exceptionOrNull()?.message}")}
-                else ReminderDateHost {
+            AgendaTheme(dark = dark, pureBlack = pureBlack, edition = edition) {
+                if (startup.isFailure) {
+                    LoadError("Daily Reminders could not load reminders. Existing data was not reset. ${startup.exceptionOrNull()?.message}")
+                } else ReminderDateHost {
                     val navigation = incomingIntent
                     DailyRhythmApp(navigation?.let {
                         validatedNotificationOpen(this, it) ?: DailyRemindersWidget.validatedOpen(this, it)
-                    }, amoledBlack = amoled,
-                        appearance = theme, onAppearanceChange = { selected ->
-                            preferences.put(Appearance.KEY, selected.name)
-                            theme = selected
-                        },
+                    }, appearance = theme, onAppearanceChange = { it.save(preferences) },
                         openCreator = navigation?.takeIf { it.action == DailyRemindersWidget.OPEN_CREATOR },
                         notificationRequest = navigation,
                         onIntentOpened = {
                             incomingIntent = null
                             setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
-                        }) { enabled ->
-                        preferences.put("theme.amoled", enabled.toString())
-                        amoled = enabled
-                    }
+                        })
                 }
                 if (startup.isSuccess) ForegroundAlarmOverlay()
             }

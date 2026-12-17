@@ -1,5 +1,5 @@
 <resources>
-    <color name="launch_surface">#191929</color>
-    <color name="system_accent">#B4BEFE</color>
+    <color name="launch_surface">#111329</color>
+    <color name="system_accent">#FFB98B</color>
     <bool name="launch_light_bars">false</bool>
 </resources>

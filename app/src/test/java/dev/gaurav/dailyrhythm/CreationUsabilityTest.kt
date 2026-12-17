@@ -34,7 +34,7 @@ class CreationUsabilityTest {
         val kv = storage()
         val id = FlexiblePlanner.identity("wake", day)
         val planner = FlexiblePlanner(kv) { day }
-        planner.report(id, Entry(Outcome.DONE, LocalTime.of(6, 1)))
+        planner.report(id, Entry(Outcome.DONE, LocalTime.of(6, 16)))
         RhythmStore(kv).remindersEnabled = false
         val version = planner.state.items.getValue("wake").at(day)!!.copy(title = "Earlier wake-up")
         val config = GentleConfig(true, true, true)
@@ -49,12 +49,12 @@ class CreationUsabilityTest {
         assertFalse(RhythmStore(kv).remindersEnabled)
         assertEquals(config, LiveStore(kv).read()!!.configs["wake"])
         val reopened = FlexiblePlanner(kv) { day }
-        assertEquals(Outcome.DONE, reopened.entry(id).outcome)
+        assertEquals(Outcome.LATE, reopened.entry(id).outcome)
         assertEquals("Earlier wake-up", reopened.state.items.getValue("wake").at(day)?.title)
     }
     @Test fun anytimeRequiresExplicitOffWithoutMutations(){val kv=storage();val before=kv.data.toMap();for(c in listOf(GentleConfig(true),GentleConfig(true,true,true)))assertThrows(IllegalArgumentException::class.java){PlannedCreation.create(kv,LiveStore(kv).read()!!,PlanVersion(day,"Anytime"),c,day)};assertEquals(before,kv.data);val id=PlannedCreation.create(kv,LiveStore(kv).read()!!,PlanVersion(day,"Anytime"),GentleConfig(false),day);assertNull(FlexiblePlanner(kv){day}.state.items.getValue(id).at(day)!!.time)}
     @Test fun ringingNeverSilentlyBecomesApproximate(){val kv=storage();val before=kv.data.toMap();assertThrows(IllegalArgumentException::class.java){PlannedCreation.create(kv,LiveStore(kv).read()!!,PlanVersion(day,"Invalid",time=LocalTime.NOON),GentleConfig(true,false,true),day)};assertEquals(before,kv.data)}
-    @Test fun reviewIncludesTimezoneDatesActualModeAndNoCompletionPromise(){val v=PlanVersion(day,"Read",kind=ItemKind.RITUAL,time=LocalTime.NOON,content=listOf("Line"),target=3,rule=RepeatRule(RepeatKind.WEEKDAYS,setOf(DayOfWeek.MONDAY,DayOfWeek.FRIDAY)));val summary=ReminderDraft.summary(v,GentleConfig(true,true,true),listOf(day,day.plusDays(4)),ZoneId.of("Asia/Kolkata"));for(word in listOf("Read","Ritual","12:00","Asia/Kolkata","2026-11-09","2026-11-13","Alarm","Record reading rounds in the app.", "Stop and Snooze leave the outcome open."))assertTrue(word,summary.contains(word))}
+    @Test fun reviewIncludesTimezoneDatesActualModeAndNoCompletionPromise(){val v=PlanVersion(day,"Read",kind=ItemKind.RITUAL,time=LocalTime.NOON,content=listOf("Line"),target=3,rule=RepeatRule(RepeatKind.WEEKDAYS,setOf(DayOfWeek.MONDAY,DayOfWeek.FRIDAY)));val summary=ReminderDraft.summary(v,GentleConfig(true,true,true),listOf(day,day.plusDays(4)),ZoneId.of("Asia/Kolkata"));for(word in listOf("Read","Reading","12:00","Asia/Kolkata","2026-11-09","2026-11-13","Alarm","Record reading rounds in the app.", "Stop and Snooze leave the outcome open."))assertTrue(word,summary.contains(word))}
     @Test fun oneOffBeforeStartIsRejectedAndMonthlyPolicyRemainsExplicit(){assertThrows(IllegalArgumentException::class.java){ReminderDraft.validate(PlanVersion(day.plusDays(1),"Invalid",rule=RepeatRule(RepeatKind.ONCE,oneDate=day)),GentleConfig(false))};assertThrows(IllegalArgumentException::class.java){RepeatRule(RepeatKind.MONTHLY,monthDays=setOf(31))};val rule=RepeatRule(RepeatKind.MONTHLY,monthDays=setOf(31),missing=MissingDate.MONTH_END);assertEquals(setOf(LocalDate.of(2027,2,28)),rule.monthDates(YearMonth.of(2027,2)))}
     private class Platform:LivePlatform {
         var exact=false;var failArm=false

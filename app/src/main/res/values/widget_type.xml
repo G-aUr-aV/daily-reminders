@@ -1,0 +1,15 @@
+<resources>
+    <!-- Older launchers cannot set variable font weights in RemoteViews. -->
+    <style name="WidgetHeading">
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+    <style name="WidgetAction">
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+    <style name="WidgetLabel">
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+    <style name="WidgetMetadata">
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+</resources>

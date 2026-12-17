@@ -134,13 +134,64 @@ class FlexiblePlannerTest {
         val p=planner(); day=day.plusDays(2); p.editOffice(setOf(DayOfWeek.TUESDAY))
         assertTrue(p.office(monday)); assertFalse(p.office(day)); assertTrue(p.office(monday.plusWeeks(1).plusDays(1)))
     }
+    @Test fun doneUsesTheEndOfTheDurationUnlessAnActualTimeIsProvided() {
+        val p = planner()
+        val zone = ZoneId.of("Asia/Kolkata")
+        val wake = id("wake")
+        val due = day.atTime(6, 15).atZone(zone).toInstant()
+        fun mark(at: Instant, actual: LocalTime? = null) = p.report(wake, Entry(Outcome.DONE, actual, at), zone)
+        assertEquals(Outcome.DONE, mark(due.minusSeconds(60)).outcome)
+        assertEquals(Outcome.DONE, mark(due).outcome)
+        val late = mark(due.plusSeconds(1))
+        assertEquals(Entry(Outcome.LATE, loggedAt = due.plusSeconds(1)), late)
+        assertEquals(late, planner().entry(wake))
+        assertEquals(Outcome.DONE, mark(due.plusSeconds(1), LocalTime.of(6, 0)).outcome)
+        assertEquals(Outcome.LATE, mark(due, LocalTime.of(6, 16)).outcome)
+        p.report(wake, Entry())
+        assertEquals(Entry(), planner().entry(wake))
+    }
+
+    @Test fun customDurationWorksWithoutCalendarSharingAndDoesNotReclassifySavedReports() {
+        val p = planner()
+        val version = PlanVersion(day, "Read", kind = ItemKind.RITUAL, time = LocalTime.NOON,
+            durationMinutes = 30, content = listOf("One line\nAnother line", "Second passage"))
+        val item = p.create(version)
+        val reading = id(item)
+        val end = day.atTime(12, 30).toInstant(ZoneOffset.UTC)
+        p.setCalendarSharing(item, false, end.minusSeconds(3600))
+        p.setRounds(reading, 1)
+        assertEquals(version.content, planner().ritual(reading).lines)
+        assertEquals(Outcome.DONE, p.report(reading, Entry(Outcome.DONE, loggedAt = end), ZoneOffset.UTC).outcome)
+        p.edit(item, version.copy(durationMinutes = 5))
+        assertEquals(Outcome.DONE, planner().entry(reading).outcome)
+        assertEquals(Outcome.LATE, p.report(reading, Entry(Outcome.DONE, loggedAt = end), ZoneOffset.UTC).outcome)
+    }
+
+    @Test fun doneRespectsMovesAnytimeExtrasAndMidnight() {
+        val p = planner()
+        val wake = id("wake")
+        val tomorrow = day.plusDays(1)
+        fun mark(id: String, date: LocalDate, time: LocalTime) = p.report(id,
+            Entry(Outcome.DONE, loggedAt = date.atTime(time).toInstant(ZoneOffset.UTC)), ZoneOffset.UTC).outcome
+        p.move(wake, tomorrow, LocalTime.NOON)
+        assertEquals(Outcome.DONE, mark(wake, tomorrow, LocalTime.of(11, 0)))
+        assertEquals(Outcome.DONE, mark(wake, tomorrow, LocalTime.of(12, 15)))
+        assertEquals(Outcome.LATE, mark(wake, tomorrow, LocalTime.of(12, 16)))
+        p.move(wake, tomorrow, null)
+        assertEquals(Outcome.DONE, mark(wake, tomorrow, LocalTime.of(23, 0)))
+        assertEquals(Outcome.DONE, mark(id("exercise"), tomorrow, LocalTime.MIDNIGHT))
+        val extra = p.addExtra("wake", day, LocalTime.of(23, 59))
+        assertEquals(Outcome.DONE, mark(extra, tomorrow, LocalTime.of(0, 14)))
+        assertEquals(Outcome.LATE, mark(extra, tomorrow, LocalTime.of(0, 15)))
+    }
+
     @Test fun moveRetainsIdentityAndReportButSuppressesOriginalAndDoesNotDoubleCount() {
         val p=planner(); val old=id("pack"); p.report(old,Entry(Outcome.DONE,LocalTime.of(8,0)))
         p.move(old,day.plusDays(1),LocalTime.of(8,0))
         assertEquals(HistoryState.NOT_SCHEDULED,item(p,"pack").state)
         val moved=p.occurrences(day.plusDays(1)).single { it.id==old }
-        assertTrue(moved.scheduled); assertEquals(HistoryState.DONE,moved.state); assertEquals(LocalTime.of(8,0),moved.actual)
-        assertEquals(1,(p.occurrences(day)+p.occurrences(day.plusDays(1))).count { it.id==old && it.state==HistoryState.DONE })
+        assertTrue(moved.scheduled); assertEquals(HistoryState.LATE,moved.state); assertEquals(LocalTime.of(8,0),moved.actual)
+        assertEquals(1,(p.occurrences(day)+p.occurrences(day.plusDays(1))).count { it.id==old && it.state==HistoryState.LATE })
     }
     @Test fun moveToAnytimeDoesNotFallBackToOldTime() {
         val p=planner(); p.move(id("pack"),day.plusDays(1),null)
@@ -158,10 +209,88 @@ class FlexiblePlannerTest {
         p.undoItem(original); assertTrue(p.occurrences(day.plusDays(1)).single { it.id==original }.scheduled)
     }
     @Test fun archiveNeverDeletesPastHistory() {
-        val p=planner(); p.report(id("pack"),Entry(Outcome.LATE,LocalTime.of(7,12))); day=day.plusDays(1); p.archive("pack")
+        val p=planner(); p.report(id("pack"),Entry(Outcome.LATE,LocalTime.of(7,16))); day=day.plusDays(1); p.archive("pack")
         assertEquals(HistoryState.LATE,item(p,"pack",monday).state); assertFalse(item(p,"pack",monday.plusDays(2)).scheduled)
-        assertEquals(Entry(Outcome.LATE,LocalTime.of(7,12)),planner().entry(id("pack",monday)))
+        assertEquals(Entry(Outcome.LATE,LocalTime.of(7,16)),planner().entry(id("pack",monday)))
     }
+    @Test fun movedOneOffArchivesOnCompletionAndKeepsItsJournalWhenReopened() {
+        val planner = planner()
+        val reminder = planner.create(PlanVersion(day, "Pack order", rule = RepeatRule(RepeatKind.ONCE, oneDate = day),
+            checklist = listOf("Print label", "Seal box"), category = ReminderCategory.WAKING_UP))
+        val occurrence = id(reminder)
+        val saved = day.atTime(9, 0).toInstant(ZoneOffset.UTC)
+        planner.saveJournalEntry(occurrence, "Reused the old carton", saved)
+        planner.move(occurrence, day.plusDays(1), LocalTime.NOON)
+        day = day.plusDays(1)
+        planner.setStep(occurrence, "Print label", true, saved)
+        assertFalse(planner.isArchived(reminder, day))
+        assertTrue(planner.setStep(occurrence, "Seal box", true, saved))
+
+        val reopened = planner()
+        assertTrue(reopened.isArchived(reminder, day))
+        val row = reopened.occurrences(day).single { it.id == occurrence }
+        assertFalse(row.scheduled)
+        assertTrue(row.visibleOnAgenda(null))
+        assertEquals(day, journalRecords(reopened).single().date)
+        assertEquals(ReminderCategory.WAKING_UP, row.version.category)
+        reopened.report(occurrence, Entry())
+        assertFalse(reopened.isArchived(reminder, day))
+        assertTrue(reopened.occurrences(day).single { it.id == occurrence }.scheduled)
+        assertEquals("Reused the old carton", reopened.state.journalEntries.getValue(occurrence).text)
+    }
+
+    @Test fun cloneOfArchivedOneOffKeepsItsSettingsWithFreshOccurrenceHistory() {
+        val planner = planner()
+        val original = PlanVersion(day, "Take out recycling", note = "Blue bin", time = LocalTime.of(8, 0),
+            rule = RepeatRule(RepeatKind.ONCE, oneDate = day), category = ReminderCategory.SLEEP)
+        val reminder = planner.create(original)
+        val time = day.atTime(9, 0).atZone(ZoneOffset.UTC)
+        planner.saveJournalEntry(id(reminder), "Original entry", time.toInstant())
+        planner.report(id(reminder), Entry(Outcome.DONE))
+        planner.archive(reminder)
+        val clone = ReminderDraft.clone(planner.state.items.getValue(reminder).at(day)!!, time)
+        assertEquals(original.copy(rule = original.rule.copy(oneDate = day.plusDays(1))), clone)
+        val copyId = planner.create(clone)
+        val copyOccurrence = id(copyId, day.plusDays(1))
+        assertEquals(Outcome.UNLOGGED, planner.entry(copyOccurrence).outcome)
+        assertFalse(copyOccurrence in planner.state.journalEntries)
+        assertTrue(planner.isArchived(reminder, day))
+    }
+
+    @Test fun dayTypeFiltersMatchOnlyActiveSchedulesOfTheirType() {
+        for ((filter, kind) in listOf(ReminderFilter.HOME to RepeatKind.HOME, ReminderFilter.LEAVE to RepeatKind.LEAVE,
+            ReminderFilter.OFFICE to RepeatKind.OFFICE)) {
+            val matching = PlanVersion(day, "Schedule", rule = RepeatRule(kind))
+            assertTrue(filter.matches(matching, null))
+            assertFalse(filter.matches(matching.copy(archived = true), null))
+            assertFalse(filter.matches(matching.copy(rule = RepeatRule(RepeatKind.DAILY)), null))
+        }
+    }
+
+    @Test fun weekendFiltersIncludeSharedSchedulesAndUseActualDatesInHistory() {
+        val sat = monday.plusDays(5)
+        val sun = sat.plusDays(1)
+        val saturday = RepeatRule(RepeatKind.WEEKDAYS, setOf(DayOfWeek.FRIDAY, DayOfWeek.SATURDAY))
+        val sunday = RepeatRule(RepeatKind.WEEKDAYS, setOf(DayOfWeek.SUNDAY))
+        val shared = listOf(RepeatRule(RepeatKind.WEEKEND), RepeatRule(RepeatKind.DAILY),
+            RepeatRule(RepeatKind.MONTHLY, monthDays = setOf(15)))
+        val once = RepeatRule(RepeatKind.ONCE, oneDate = sun)
+        val all = shared + listOf(saturday, sunday, once, RepeatRule(RepeatKind.HOME),
+            RepeatRule(RepeatKind.WEEKDAYS, setOf(DayOfWeek.MONDAY)), once.copy(oneDate = monday))
+        fun results(filter: ReminderFilter) = all.filter { rule ->
+            val version = PlanVersion(day, "Schedule", rule = rule)
+            assertFalse(filter.matches(version.copy(archived = true), null))
+            filter.matches(version, null)
+        }
+        assertEquals(shared + saturday, results(ReminderFilter.SATURDAY))
+        assertEquals(shared + listOf(sunday, once), results(ReminderFilter.SUNDAY))
+        assertEquals(shared + listOf(saturday, sunday, once), results(ReminderFilter.WEEKEND))
+        val daily = PlanVersion(day, "Every day")
+        assertTrue(ReminderFilter.SATURDAY.matches(daily, null, occurrenceDate = sat))
+        assertFalse(ReminderFilter.SATURDAY.matches(daily, null, occurrenceDate = sun))
+        assertFalse(ReminderFilter.WEEKEND.matches(daily, null, occurrenceDate = monday))
+    }
+
     @Test fun legacyHistoryDoesNotInventPastReminderTimes() {
         val p=planner(); val past=item(p,"wake",day.minusDays(1))
         assertNull(past.time); assertTrue(past.version.legacyUnknownSchedule); assertTrue(past.explanation.contains("unavailable"))

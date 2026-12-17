@@ -64,6 +64,8 @@ open class RingingService : Service() {
     private var audio: AudioOutput? = null
     private val soundPins=mutableMapOf<String,java.io.Closeable>()
     private var playing: String? = null
+    private val overlay = AlarmOverlay(this)
+    private var presentingOverlay: String? = null
     private var presentingInApp: String? = null
     private var presentingThroughAndroid: String? = null
     private var wake: PowerManager.WakeLock? = null
@@ -82,6 +84,7 @@ open class RingingService : Service() {
                     remove(a.id)
                 }
             }
+            if (presentingOverlay != null) overlay.refresh(snapshot())
             if(session != null) handler.postDelayed(this, 1000)
           } catch(e:Exception) {finishAll("RING_BLOCKED","Health recheck failed: ${e.message}")}
         }
@@ -144,18 +147,24 @@ open class RingingService : Service() {
         val snooze = if (storage.get(SNOOZE_PREFERENCE) == ASK_SNOOZE)
             NotificationCompat.Action.Builder(0, "Snooze…", AndroidLivePlatform.openIntent(this, a, snooze = true)).build()
         else action("Snooze $minutes min", "snooze$minutes")
-        val canPresent = newPresentation && fullScreenMode && alarmPresentationAllowed(this)
-        val showInApp = canPresent && ForegroundAlarmPresence.visible && !lockedForAlarm(this)
         if (newPresentation) {
+            overlay.hide()
+            val canPresent = fullScreenMode && alarmPresentationAllowed(this)
+            val unlocked = canPresent && !lockedForAlarm(this)
+            val showInApp = unlocked && ForegroundAlarmPresence.visible
+            val showOverlay = unlocked && !showInApp && overlay.show(requireNotNull(snapshot()), reminders())
             presentingInApp = a.token.takeIf { showInApp }
-            presentingThroughAndroid = a.token.takeIf { canPresent && !showInApp }
+            presentingOverlay = a.token.takeIf { showOverlay }
+            presentingThroughAndroid = a.token.takeIf { canPresent && !showInApp && !showOverlay }
+        } else if (presentingOverlay != null) {
+            overlay.refresh(snapshot())
         }
         val fullScreen = if (presentingThroughAndroid == a.token) {
             alarmActivityPendingIntent(this, s.token, a, automatic = true)
         } else null
         val stop = action("Stop", "stop")
         val done = if (occurrence?.version?.kind == ItemKind.ROUTINE) action("Done", "done") else null
-        val accent = getColor(R.color.system_accent)
+        val accent = notificationAccent()
         val time = alarmTimeLabel(this, a.trigger)
         val summary = buildString {
             append(if (a.snooze) "Snoozed alarm at $time" else "Alarm at $time")
@@ -174,7 +183,7 @@ open class RingingService : Service() {
             .setContentText(summary).setStyle(NotificationCompat.BigTextStyle().bigText(summary)).setShowWhen(false)
             .setContentIntent(open).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(publicControls)
             .setCategory(NotificationCompat.CATEGORY_ALARM).setOngoing(true).setOnlyAlertOnce(!newPresentation)
-            .setSilent(presentingInApp == a.token)
+            .setSilent(presentingInApp == a.token || presentingOverlay == a.token)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setDeleteIntent(PendingIntent.getBroadcast(this,0,AndroidLivePlatform.intent(this,a,"dismiss").putExtra("ring_session",s.token),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             .apply { done?.let { addAction(it) } }
@@ -229,6 +238,8 @@ open class RingingService : Service() {
         shutdown()
     }
     private fun shutdown() {
+        overlay.hide()
+        presentingOverlay = null
         releaseAudio();soundPins.values.forEach {runCatching {it.close()}};soundPins.clear(); handler.removeCallbacksAndMessages(null)
         wake?.let {runCatching { if(it.isHeld) it.release() }}; wake = null
         session = null

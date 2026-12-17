@@ -49,10 +49,53 @@ class Preferences(context: Context) : AtomicKeyValue, PlanSnapshots {
         }
     }
 
-    override fun savePlan(plan: FlexState) = update { it.copy(plan = plan) }
+    override fun savePlan(plan: FlexState) = update { it.copy(plan = it.withLatestJournal(plan)) }
+
+    override fun updateJournal(change: (FlexState) -> FlexState): FlexState {
+        lateinit var updated: FlexState
+        // Journal writes affect neither Calendar nor the reminder widget.
+        repository.update { data ->
+            updated = change(requireNotNull(data.plan))
+            data.copy(plan = updated)
+        }
+        return updated
+    }
+
+    internal fun importReminders(
+        source: ReminderImport, pickedAt: Instant, reviewed: List<ReminderImport.Row>,
+        now: () -> Instant = Instant::now, zone: () -> ZoneId = ZoneId::systemDefault,
+        includeAlarms: Boolean = false
+    ): ReminderImport.Preview {
+        lateinit var latest: ReminderImport.Preview
+        val expected = reviewed.associateBy { it.item.id }
+        update { data ->
+            val plan = requireNotNull(data.plan)
+            latest = source.preview(plan, pickedAt, now(), zone())
+            val selected = latest.rows.filter { it.item.id in expected }
+            if (selected.associateBy { it.item.id } != expected) return@update data
+            val merged = plan.copy(items = plan.items + selected.associate { it.item.id to it.item })
+            val alarms = if (includeAlarms) selected.mapNotNull { row ->
+                row.alarm?.let { row.item.id to it }
+            }.toMap() else emptyMap()
+            if (alarms.isEmpty()) return@update data.copy(plan = merged)
+            val live = data.live ?: LiveState()
+            // Same first-alert behavior as PlannedCreation. Respect an explicit pause.
+            data.copy(plan = merged, live = live.copy(configs = live.configs + alarms),
+                values = mapOf(RhythmStore.REMINDERS_KEY to "true") + data.values)
+        }
+        return latest
+    }
+
 
     internal fun saveLive(state: LiveState, additional: Map<String, String?> = emptyMap(), plan: FlexState? = null) =
-        update { data -> data.withValues(additional).let { it.copy(plan = plan ?: it.plan, live = state) } }
+        update { data -> data.withValues(additional).let { current ->
+            current.copy(plan = plan?.let { current.withLatestJournal(it) } ?: current.plan, live = state)
+        } }
+
+    // Schedule changes can be prepared from a snapshot taken before a journal edit.
+    private fun StoredReminders.withLatestJournal(next: FlexState): FlexState {
+        return next.copy(journalEntries = plan?.journalEntries ?: next.journalEntries)
+    }
 
     override fun put(key: String, value: String?) = putAll(mapOf(key to value))
 
@@ -204,7 +247,7 @@ class ReminderScheduler(
         if (availability() != null) return
         val title = if (id == TEST) "Your test reminder" else Routines.byId(id)?.title ?: return
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val accent = context.getColor(R.color.system_accent)
+        val accent = context.notificationAccent()
         val hidden = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_rhythm)
             .setColor(accent).setContentTitle("Daily Reminders").setContentText("A routine reminder").build()
         val notification = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_rhythm)
