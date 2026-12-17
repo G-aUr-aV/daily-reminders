@@ -42,7 +42,7 @@ class ReviewerAlarmVisualTest {
                 val bitmap = Bitmap.createBitmap(window.width, window.height, Bitmap.Config.ARGB_8888)
                 window.draw(Canvas(bitmap))
                 assertEquals(
-                    Color.parseColor(if (dark) "#11121C" else "#F7F7FC"),
+                    Color.parseColor(if (dark) "#111329" else "#FFF8F3"),
                     bitmap.getPixel(0, bitmap.height / 2)
                 )
                 val file = File("build/reports/quiet-native/070-alarm-$name.png")

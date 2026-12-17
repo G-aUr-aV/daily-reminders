@@ -12,8 +12,12 @@ internal object LocalBackup {
     private const val maxValuesBytes = 20_000_000L
     private const val maxStringBytes = 8_000_000
     private const val maxKeys = 100_000
-    private val portableKeys = setOf(FlexiblePlanner.KEY, LiveStore.KEY, RhythmStore.REMINDERS_KEY,
-        SNOOZE_PREFERENCE, "theme.amoled", Appearance.KEY, "reminder.order.v1", AlarmTitlePrivacy.KEY)
+    private val portableKeys = setOf(
+        FlexiblePlanner.KEY, LiveStore.KEY, RhythmStore.REMINDERS_KEY,
+        SNOOZE_PREFERENCE, READER_FOCUS, READER_SIZE,
+        Appearance.AMOLED_KEY, Appearance.KEY, Edition.KEY,
+        "reminder.order.v1", AlarmTitlePrivacy.KEY
+    )
 
     fun portableKey(key: String): Boolean = key in portableKeys ||
         listOf("entry.", "rounds.", "schedule.").any { key.startsWith(it) && key.length <= 256 }

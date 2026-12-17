@@ -354,6 +354,49 @@ class QuietNativeScreenTest {
         }
     }
 
+    @Test fun checklistDraftValidatesKeepsItsStepsAndCompletesTheOccurrence() {
+        val title = "Pack for the train"
+        val today = LocalDate.now()
+        fun planner() = FlexiblePlanner(Preferences(compose.activity)) { today }
+        add()
+        compose.onNodeWithText("Title").performTextInput(title)
+        compose.onNodeWithText("Alert").performScrollTo().performClick()
+        compose.onNodeWithText("Off").performClick()
+        compose.onNodeWithText("Checklist").performScrollTo().performClick()
+        compose.onNodeWithText("Step 1").performScrollTo().performTextInput("Charger")
+        compose.onNodeWithText("Add step").performScrollTo().performClick()
+        compose.onNodeWithText("Step 2").performScrollTo().performTextInput("Charger")
+        compose.onNodeWithText("Create reminder").performClick()
+        compose.onNodeWithText("Give each step a different name.").assertIsDisplayed()
+        compose.runOnIdle { assertTrue(planner().state.items.isEmpty()) }
+        compose.onNodeWithText("Step 2").performScrollTo().performTextReplacement("Keys")
+        compose.onNodeWithText("More settings").performScrollTo().performClick()
+        compose.onNodeWithText("Note").performScrollTo().performTextInput("Platform 4")
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Simple").performScrollTo().performClick()
+        compose.onNodeWithText("Create reminder").performClick()
+        compose.onNodeWithText("Keep editing").performClick()
+        compose.onNodeWithText("Checklist").performScrollTo().performClick()
+        compose.onNodeWithText("Keys").performScrollTo().assertIsDisplayed()
+        shot("living-checklist-editor")
+        compose.onNodeWithText("Create reminder").performClick()
+        val id = compose.runOnIdle {
+            val item = planner().state.items.values.single()
+            assertEquals(listOf("Charger", "Keys"), item.versions.last().checklist)
+            assertEquals("Platform 4", item.versions.last().note)
+            FlexiblePlanner.identity(item.id, today)
+        }
+        tab("Today")
+        compose.onNodeWithText(title).performScrollTo().performClick()
+        compose.onNodeWithText("Charger").performScrollTo().performClick()
+        compose.onNodeWithText("Keys").performScrollTo().assertIsDisplayed()
+        shot("living-checklist")
+        compose.onNodeWithText("Keys").performClick()
+        compose.runOnIdle { assertEquals(Outcome.DONE, planner().entry(id).outcome) }
+        compose.onNodeWithText("Back to Today").performScrollTo().performClick()
+        compose.onNodeWithText("1 of 1 completed").assertIsDisplayed()
+    }
+
     @Test fun compactReadingEditorSupportsAddingAndRemovingPassages() {
         RuntimeEnvironment.setQualifiers("w320dp-h560dp-night-mdpi")
         RuntimeEnvironment.setFontScale(2f)
@@ -916,7 +959,7 @@ class QuietNativeScreenTest {
         assertFalse(ordered())
         compose.onNodeWithText("Reorder").assertDoesNotExist()
         compose.onNodeWithText("Import reminders").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Schedule options").performClick()
+        compose.onNodeWithContentDescription("Reminder options").performClick()
         shot("020-schedule-options")
         compose.onNodeWithText("Reorder").performClick()
         compose.onNodeWithText("Reorder reminders").assertIsDisplayed()
@@ -959,7 +1002,7 @@ class QuietNativeScreenTest {
         tile.assertIsDisplayed()
         compose.onNodeWithContentDescription("Filter reminders").performClick()
         compose.onNodeWithText("Archived").performClick()
-        compose.onNodeWithContentDescription("Schedule options").performClick()
+        compose.onNodeWithContentDescription("Reminder options").performClick()
         compose.onNodeWithText("Reorder").assertDoesNotExist()
         compose.onNodeWithText("Import reminders").assertIsDisplayed()
     }
@@ -985,7 +1028,7 @@ class QuietNativeScreenTest {
         assertTrue(position("Wake") < position("Contest"))
         assertTrue(position("Contest") < position("Breakfast"))
         assertTrue(position("Breakfast") < position("Anytime note"))
-        compose.onNodeWithContentDescription("Schedule options").performClick()
+        compose.onNodeWithContentDescription("Reminder options").performClick()
         compose.onNodeWithText("Reorder").performClick()
         compose.onNodeWithContentDescription("Move Contest up").performClick()
         assertTrue(position("Contest") < position("Wake"))

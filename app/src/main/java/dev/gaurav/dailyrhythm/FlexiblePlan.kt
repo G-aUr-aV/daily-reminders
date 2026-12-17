@@ -56,9 +56,11 @@ internal enum class ReminderSample(
     val title: String,
     val time: LocalTime,
     val repeat: RepeatKind,
-    val steps: List<String> = emptyList()
+    val steps: List<String> = emptyList(),
+    val checklist: List<String> = emptyList()
 ) {
-    OFFICE("Pack your bag", LocalTime.of(7, 0), RepeatKind.OFFICE),
+    OFFICE("Pack your bag", LocalTime.of(7, 0), RepeatKind.OFFICE,
+        checklist = listOf("Keys", "Wallet", "Charger")),
     HOME("Plan your workday", LocalTime.of(9, 0), RepeatKind.HOME),
     LEAVE("Water the plants", LocalTime.of(10, 0), RepeatKind.LEAVE),
     WEEKEND("Go for a walk", LocalTime.of(8, 0), RepeatKind.WEEKEND),
@@ -70,7 +72,7 @@ internal enum class ReminderSample(
 
     fun draft(date: LocalDate) = PlanVersion(date, title,
         kind = if (steps.isEmpty()) ItemKind.ROUTINE else ItemKind.RITUAL,
-        time = time, rule = RepeatRule(repeat), content = steps)
+        time = time, rule = RepeatRule(repeat), content = steps, checklist = checklist)
 }
 data class PlanVersion(
     val from: LocalDate, val title: String, val note: String = "", val kind: ItemKind = ItemKind.ROUTINE,

@@ -288,18 +288,19 @@ internal fun EditorGroup(title: String, framed: Boolean = true, content: @Compos
 @Composable
 internal fun EditorOption(
     label: String, value: String? = null, expanded: Boolean? = null, enabled: Boolean = true, horizontalPadding: androidx.compose.ui.unit.Dp = 14.dp,
-    grouped: Boolean = false,
+    grouped: Boolean = false, symbol: Int? = null, tint: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.primary,
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = if (grouped) 72.dp else 52.dp)
+    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = if (grouped) 62.dp else 52.dp)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
         .padding(horizontal = horizontalPadding, vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
         val valueWidth = maxWidth * .48f
         val stacked = maxWidth < 265.dp || LocalDensity.current.fontScale > 1.35f
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (grouped || stacked && value != null) {
+            if (symbol != null && !stacked) SymbolDisc(symbol, tint, 36.dp)
+            if (stacked || value != null && value.length > 22) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(label, style = if (grouped) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelMedium,
                         color = if (grouped) colors.onSurface else colors.onSurfaceVariant)

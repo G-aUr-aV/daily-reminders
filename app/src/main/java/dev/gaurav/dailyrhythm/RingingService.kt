@@ -164,7 +164,7 @@ open class RingingService : Service() {
         } else null
         val stop = action("Stop", "stop")
         val done = if (occurrence?.version?.kind == ItemKind.ROUTINE) action("Done", "done") else null
-        val accent = getColor(R.color.system_accent)
+        val accent = notificationAccent()
         val time = alarmTimeLabel(this, a.trigger)
         val summary = buildString {
             append(if (a.snooze) "Snoozed alarm at $time" else "Alarm at $time")

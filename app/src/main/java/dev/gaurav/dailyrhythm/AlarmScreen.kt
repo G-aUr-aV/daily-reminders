@@ -60,33 +60,39 @@ internal fun AlarmScreen(display: AlarmDisplay, onAction: (String) -> Unit, onSn
         BoxWithConstraints(Modifier.fillMaxSize().background(colors.background)
             .windowInsetsPadding(safeInsets), contentAlignment = Alignment.TopCenter) {
             val viewportHeight = maxHeight
-            val compactText = LocalDensity.current.fontScale > 1.35f && (maxWidth < 360.dp || maxHeight < 600.dp)
-            Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().verticalScroll(rememberScrollState())
-                .heightIn(min = viewportHeight).padding(horizontal = 24.dp, vertical = if (compactText) 8.dp else 24.dp),
+            val fontScale = LocalDensity.current.fontScale
+            val compactText = fontScale > 1.35f && (maxWidth < 360.dp || maxHeight < 600.dp)
+            val illustrated = maxHeight >= 720.dp && maxWidth >= 352.dp && fontScale <= 1.15f &&
+                LocalLayoutDirection.current == LayoutDirection.Ltr
+            val gutter = if (compactText) 16.dp else 24.dp
+            Column(Modifier.widthIn(max = 460.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+                .heightIn(min = viewportHeight).padding(bottom = if (compactText) 8.dp else 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(if (compactText) 8.dp else 36.dp, Alignment.CenterVertically)) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!compactText) {
-                        Surface(Modifier.size(54.dp), shape = CircleShape, color = colors.primaryContainer,
-                            contentColor = colors.onPrimaryContainer) {
-                            Box(contentAlignment = Alignment.Center) { ReminderIcon(ReminderGlyph.ALARM, Modifier.size(24.dp)) }
+                verticalArrangement = if (illustrated) Arrangement.SpaceBetween
+                    else Arrangement.spacedBy(if (compactText) 8.dp else 30.dp, Alignment.CenterVertically)) {
+                if (illustrated) RingingHeader(display.time)
+                Column(Modifier.padding(horizontal = gutter), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!illustrated) {
+                        if (!compactText) {
+                            ReminderIcon(ReminderGlyph.ALARM, Modifier.size(32.dp))
+                            Text("Ringing alarm", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
                         }
-                        Text("Ringing alarm", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                        Text(display.time, textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.displayLarge.copy(
+                                fontSize = if (compactText) 40.sp else 56.sp,
+                                lineHeight = if (compactText) 48.sp else 64.sp,
+                                fontFeatureSettings = "tnum"))
                     }
-                    Text(display.time, textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.displayLarge.copy(
-                            fontSize = if (compactText) 40.sp else 60.sp,
-                            lineHeight = if (compactText) 48.sp else MaterialTheme.typography.displayLarge.lineHeight,
-                            fontFeatureSettings = "tnum"))
                     Text(display.title, textAlign = TextAlign.Center, style = MaterialTheme.typography.headlineMedium,
                         modifier = Modifier.semantics { heading() })
                     if (!compactText) {
-                        Spacer(Modifier.height(12.dp))
                         AlarmDetails(display)
                     }
                 }
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(if (compactText) 8.dp else 16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = gutter)
+                    .padding(top = if (illustrated) 18.dp else 0.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(if (compactText) 8.dp else 14.dp)) {
                     if (display.canComplete) AlarmDoneButton { onAction("done") }
                     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
                         color = colors.surfaceContainerLow) {
@@ -102,8 +108,24 @@ internal fun AlarmScreen(display: AlarmDisplay, onAction: (String) -> Unit, onSn
                     }
                     SlideToStop { onAction("stop") }
                 }
-                if (compactText) AlarmDetails(display)
+                if (compactText) Box(Modifier.padding(horizontal = gutter)) { AlarmDetails(display) }
             }
+        }
+    }
+}
+
+/** Keep a clear, readable time while the local illustration loads. No animation on the lock screen. */
+@Composable
+private fun RingingHeader(time: String) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        SceneArt(Modifier.fillMaxWidth().aspectRatio(16f / 9f), fraction = .85f)
+        Column(Modifier.align(Alignment.CenterStart).padding(start = 22.dp, bottom = 30.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ReminderIcon(ReminderGlyph.ALARM, Modifier.size(19.dp))
+                Text("Ringing alarm", style = MaterialTheme.typography.labelLarge)
+            }
+            Text(time, style = MaterialTheme.typography.displayMedium.copy(
+                fontSize = if (this@BoxWithConstraints.maxWidth < 400.dp || time.length > 8) 36.sp else 45.sp, fontFeatureSettings = "tnum"))
         }
     }
 }

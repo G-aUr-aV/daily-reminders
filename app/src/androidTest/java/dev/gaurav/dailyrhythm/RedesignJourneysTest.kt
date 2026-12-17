@@ -92,12 +92,12 @@ class RedesignJourneysTest {
         screen {
             step = "search for an existing schedule"
             goToTab("Reminders")
-            await(hasText("Schedules"))
+            await(hasText("Reminders") and !hasClickAction())
             await(hasText(nonMatchingTitle))
             captureScreen("library-01-reminders")
             val editable = hasSetTextAction()
             await(editable and hasText("Search reminders")).performTextReplacement("greenhouse herbs")
-            await(hasText("1 schedule"))
+            await(hasText("1 reminder"))
             hideKeyboard()
             await(hasText(matchingTitle))
             node(hasText(nonMatchingTitle)).assertDoesNotExist()
@@ -105,8 +105,8 @@ class RedesignJourneysTest {
             click(hasText(matchingTitle))
             await(hasText("Edit reminder"))
             await(editable and editableText(matchingTitle))
-            backTo(hasText("Schedules"))
-            await(hasText("1 schedule"))
+            backTo(hasText("Reminders") and !hasClickAction())
+            await(hasText("1 reminder"))
             await(hasText(matchingTitle))
             node(hasText(nonMatchingTitle)).assertDoesNotExist()
             click(hasContentDescription("Clear search"))
@@ -155,7 +155,7 @@ class RedesignJourneysTest {
 
     @Test fun browsesSettingsAndRestoresAppearanceAfterRecreation() = journey("settings") {
         val preferences = Preferences(context)
-        val previous = listOf(Appearance.KEY, Appearance.AMOLED_KEY).associateWith(preferences::get)
+        val previous = listOf(Appearance.KEY, Appearance.AMOLED_KEY, Edition.KEY).associateWith(preferences::get)
 
         try {
             screen {
@@ -178,20 +178,35 @@ class RedesignJourneysTest {
                 await(hasText("Appearance") and !hasClickAction())
                 click(hasText("Dark"))
                 awaitSelected("Dark")
+                click(hasText("Christmas"))
+                awaitSelected("Christmas")
+                assertEquals(Edition.CHRISTMAS, Edition.read(preferences))
                 captureScreen("settings-02-dark")
                 click(hasText("Pure black"))
                 awaitSelected("Pure black")
                 recreate()
                 await(hasText("Appearance") and !hasClickAction())
                 awaitSelected("Pure black")
+                bringIntoView(await(hasText("Christmas") and isSelected()))
+                assertEquals(Appearance.PURE_BLACK, Appearance.read(preferences))
+                assertEquals(Edition.CHRISTMAS, Edition.read(preferences))
                 captureScreen("settings-03-pure-black")
                 click(hasText("Light"))
                 awaitSelected("Light")
                 captureScreen("settings-04-light")
                 click(hasText("Follow system"))
                 awaitSelected("Follow system")
+                assertEquals(Edition.CHRISTMAS, Edition.read(preferences))
                 backTo(hasText("Settings"))
+                await(hasText("Christmas · Follow system"))
                 backTo(hasContentDescription("Choose date · ${dayLabel(today)}"))
+
+                step = "inspect this week and return to the same day"
+                click(hasContentDescription("Show week"))
+                await(hasContentDescription("View ${dayLabel(today)}") and isSelected())
+                captureScreen("settings-05-christmas-week")
+                click(hasContentDescription("Hide week"))
+                await(hasContentDescription("Show week"))
             }
         } finally {
             preferences.putAll(previous)

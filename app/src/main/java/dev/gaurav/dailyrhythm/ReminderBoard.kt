@@ -67,7 +67,7 @@ internal data class TileAction(val label: String, val destructive: Boolean = fal
 internal data class ReminderTile(
     val id: String, val title: String, val time: String?, val caption: String?,
     val primary: TileAction?, val secondary: TileAction?, val onOpen: () -> Unit, val category: ReminderCategory? = null,
-    val onClone: (() -> Unit)? = null
+    val onClone: (() -> Unit)? = null, val format: ReminderFormat = ReminderFormat.SIMPLE
 )
 
 @Composable
@@ -125,7 +125,9 @@ internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: Remi
     val listShape = MaterialTheme.shapes.large
     val listColor = colors.surfaceContainerLow
     val largeText = LocalDensity.current.fontScale >= 1.35f
-    val timeColumn = library && !explicitReorder && !largeText && LocalConfiguration.current.screenWidthDp >= 340
+    val wide = LocalConfiguration.current.screenWidthDp >= 370 && LocalDensity.current.fontScale <= 1.15f
+    val showEmblem = library && !explicitReorder && !largeText
+    val timeColumn = showEmblem && wide
     val actionWidth = if (largeText) 132.dp else 112.dp
     if (explicitReorder && saved.isNotEmpty()) {
         TextButton(onClick = {
@@ -249,7 +251,12 @@ internal fun ReminderBoard(tiles: List<ReminderTile>, board: String, store: Remi
                                 color = colors.onSurfaceVariant, modifier = Modifier.padding(end = 10.dp))
                         }
                         if (timeColumn) {
-                            Box(Modifier.width(60.dp)) { tile.time?.let { AgendaRowTime(it) } }
+                            Box(Modifier.width(52.dp)) { tile.time?.let { AgendaRowTime(it) } }
+                        }
+                        if (showEmblem) {
+                            ReminderEmblem(tile.title, tile.category, tile.format == ReminderFormat.READING,
+                                tile.format == ReminderFormat.CHECKLIST, size = 38.dp)
+                            Spacer(Modifier.width(12.dp))
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(tile.title, style = MaterialTheme.typography.titleMedium)

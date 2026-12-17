@@ -114,14 +114,14 @@ internal fun LibraryToolbar(filter: ReminderFilter, count: Int, dates: DateWindo
             modifier = Modifier.align(Alignment.CenterVertically).heightIn(min = 48.dp)
                 .semantics { contentDescription = "Filter reminders" },
             contentPadding = PaddingValues(end = 6.dp)) {
-            Text(if (filter == ReminderFilter.ALL) "All schedules" else filter.label,
+            Text(if (filter == ReminderFilter.ALL) "All reminders" else filter.label,
                 Modifier.weight(1f, fill = false))
             Spacer(Modifier.width(6.dp))
             ReminderIcon(ReminderGlyph.EXPAND, Modifier.size(16.dp))
         }
         HistoryDateButton(dates, onDate)
         if (count > 0) {
-            Text(if (count == 1) "1 schedule" else "$count schedules",
+            Text(if (count == 1) "1 reminder" else "$count reminders",
                 Modifier.align(Alignment.CenterVertically).semantics { heading() },
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -146,7 +146,8 @@ internal fun CategoryLabel(category: ReminderCategory, modifier: Modifier = Modi
     }
 }
 
-internal data class HistorySearchResult(val id: String, val date: LocalDate, val title: String, val label: String?)
+internal data class HistorySearchResult(val id: String, val date: LocalDate, val title: String, val label: String?,
+                                       val version: PlanVersion?, val state: HistoryState?)
 
 internal fun searchHistory(planner: FlexiblePlanner, live: LiveState, legacyDates: Set<LocalDate>,
                            query: String, filter: ReminderFilter, zone: java.time.ZoneId,
@@ -171,7 +172,8 @@ internal fun searchHistory(planner: FlexiblePlanner, live: LiveState, legacyDate
             if (filter != ReminderFilter.ALL && !filter.matches(version, live.configs[item], planner.isArchived(item, today), date) ||
                 !(version.matchesSearch(title, query) ||
                     record?.at(today)?.let { it.matchesSearch(it.title, query) } == true)) return@mapNotNull null
-            HistorySearchResult(id, date, title, row?.let { QuietPresentation.stateLabel(it.state) } ?: activity[id]?.third)
+            HistorySearchResult(id, date, title, row?.let { QuietPresentation.stateLabel(it.state) } ?: activity[id]?.third,
+                version, row?.state)
         }
     }
 }
@@ -218,7 +220,8 @@ internal fun HistoryRecords(
             }
             val time = row?.actual ?: planner.entry(id).loggedAt?.atZone(zone)?.toLocalTime()
                 ?: event?.first?.at?.atZone(zone)?.toLocalTime() ?: row?.time
-            HistoryListRow(historyReminderTitle(planner, id, row), status, time?.let { clockLabel(it) }, index > 0) {
+            HistoryListRow(historyReminderTitle(planner, id, row), status, time?.let { clockLabel(it) }, index > 0,
+                row?.version, row?.state) {
                 onOpen(id)
             }
         }

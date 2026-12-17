@@ -62,9 +62,10 @@ class MainActivity:ComponentActivity() {
             val preferences = remember { Preferences(this) }
             val revision by preferences.changes.collectAsStateWithLifecycle()
             val theme = remember(revision) { if (startup.isSuccess) Appearance.read(preferences) else Appearance.SYSTEM }
+            val edition = remember(revision) { if (startup.isSuccess) Edition.read(preferences) else Edition.ROOFTOPS }
             val dark = theme.isDark(isSystemInDarkTheme())
             val pureBlack = theme.usesPureBlack(dark, preferences.takeIf { startup.isSuccess })
-            LaunchedEffect(theme, dark, pureBlack) {
+            LaunchedEffect(theme, dark, pureBlack, edition) {
                 if (startup.isSuccess) runCatching { DailyRemindersWidget.refresh(this@MainActivity) }
             }
             SideEffect {
@@ -73,7 +74,7 @@ class MainActivity:ComponentActivity() {
                     isAppearanceLightNavigationBars = !dark
                 }
             }
-            AgendaTheme(dark = dark, pureBlack = pureBlack) {
+            AgendaTheme(dark = dark, pureBlack = pureBlack, edition = edition) {
                 if (startup.isFailure) {
                     LoadError("Daily Reminders could not load reminders. Existing data was not reset. ${startup.exceptionOrNull()?.message}")
                 } else ReminderDateHost {
