@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0.0
+
+- Pick **Rooftops**, **Christmas**, **Lagoon** or **Blossom** in **Settings → Appearance**. Preview each scene with your day’s progress and choose the display mode separately.
+- Tap the picture or progress on **Today** to browse a week. Checking a reminder lights the scene and leaves the other rows in place. On wide screens the list sits beside the day view.
+- Open **More options** when adding a reminder. Choose **Simple**, **Checklist** or **Reading** and set the time, repeat rule, alert and duration. Return to a draft after browsing other days.
+- Choose your reading size and show one passage at a time. Finish the last round before selecting **Mark done** to log the time.
+- Tap a bar in **History → Week** to inspect that day's records.
+- A short home-screen widget shows the next reminder when one fits. Its progress meter and Today count skipped reminders the same way.
+- The editor, sheets, alarms and home-screen widget use the selected palette. Encrypted backups carry theme and reading preferences. The app uses the existing reminder database and permissions.
+
 ## 1.5.9
 
 - **Reading** replaces Ritual. Add multiline passages, choose 1 to 10 rounds, and mark the reminder done from the reader.

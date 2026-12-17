@@ -1,6 +1,23 @@
 # Development and sideloading
 
-The project uses Gradle 9.9.3, Android Gradle Plugin 9.5.3, Kotlin, Compose, and Room. The application ID is `dev.gaurav.dailyrhythm` and version 1.5.9 has version code 36. Follow the [README](../README.md#develop-and-verify) to set up the SDK and run the source checks.
+The project uses Gradle 9.9.3, Android Gradle Plugin 9.5.3, Kotlin, Compose, and Room. The application ID is `dev.gaurav.dailyrhythm` and version 2.0.0 has version code 37. Follow the [README](../README.md#develop-and-verify) to set up the SDK and run the source checks.
+
+## Changing a screen
+
+The main package is `app/src/main/java/dev/gaurav/dailyrhythm`. Start with the narrowest owner below. The product and interaction principles live in [DESIGN.md](../DESIGN.md).
+
+| Change | Starting point | Regression check |
+| --- | --- | --- |
+| Theme, preview or art | [Theme guide](themes.md), `ThemeCatalog`, `SceneArt` | `ThemeCatalogTest`, `DailyRemindersWidgetTest` |
+| Today and widget totals, launcher sizing | `DayProgress`, `DailyRemindersWidget`, `res/layout/reminder_widget*.xml` | `DailyRemindersWidgetTest`, `HorizonNativeScreenTest` |
+| Back behavior, intent routing, restored state | `DailyRhythmApp`, `ReminderNavGraph`, `ReminderSelection` | `QuietActiveWindowTest`, `RedesignJourneysTest` |
+| Today, week browsing, quick entry | `TodayScreen`, `DayOverview`, `AgendaTimeline`, `QuickCapture` | `HorizonNativeScreenTest`, `TodayDraftFlowTest` |
+| Editing a series or an occurrence | `EditorDestination`, `ReminderEditorScreen`, `ReminderFormat`, `OccurrenceSheet` | `ReminderPresentationTest`, `QuietNativeScreenTest`, `OccurrenceRegressionTest` |
+| Retaining dates, filters and scroll | `ScheduleScreen`, `HistoryScreen`, `HistoryBrowser` | `ReminderJournalVisualTest`, `RedesignJourneysTest` |
+| Reading, checklist progress | `ReadingScreen`, `OccurrenceSheet`, `FlexiblePlan` | `RoutineReadingJourneyTest`, `HorizonNativeScreenTest` |
+| Completion and alerts | `ReminderSession`, `FlexiblePlan`, `LiveReminders`, `RingingService` | `FlexiblePlannerTest`, `LiveRemindersTest`, `RingingServiceTest` |
+
+`ReminderSession` is scoped to the activity's composition. Its mutation helper refreshes the planner before a write, updates the UI and requests synchronization. Keep persisted rules in the planner. Preserve each screen’s draft and filter state through navigation separately. Test the change with a compact phone, large text, a tablet and landscape. The screenshot tests write native Android frames to `app/build/reports/quiet-native/`. The real-device journey script changes system settings and belongs on a disposable emulator.
 
 ## Build an APK
 

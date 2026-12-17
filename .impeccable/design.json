@@ -1,0 +1,615 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-17T06:42:07Z",
+  "title": "Design System: Daily Reminders",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "displayName": "Brick",
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.0465 34.5)",
+          "oklch(26% 0.0843 34.5)",
+          "oklch(38% 0.1235 34.5)",
+          "oklch(49% 0.1453 34.5)",
+          "oklch(61% 0.1453 34.5)",
+          "oklch(72% 0.1308 34.5)",
+          "oklch(84% 0.0843 34.5)",
+          "oklch(95% 0.0291 34.5)"
+        ]
+      },
+      "primary-container": {
+        "displayName": "Peach wash",
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.0079 43.2)",
+          "oklch(26% 0.0142 43.2)",
+          "oklch(38% 0.0209 43.2)",
+          "oklch(49% 0.0246 43.2)",
+          "oklch(61% 0.0246 43.2)",
+          "oklch(72% 0.0221 43.2)",
+          "oklch(84% 0.0142 43.2)",
+          "oklch(95% 0.0049 43.2)"
+        ]
+      },
+      "secondary": {
+        "displayName": "Violet",
+        "role": "secondary",
+        "tonalRamp": [
+          "oklch(15% 0.0470 301.1)",
+          "oklch(26% 0.0852 301.1)",
+          "oklch(38% 0.1248 301.1)",
+          "oklch(49% 0.1469 301.1)",
+          "oklch(61% 0.1469 301.1)",
+          "oklch(72% 0.1322 301.1)",
+          "oklch(84% 0.0852 301.1)",
+          "oklch(95% 0.0294 301.1)"
+        ]
+      },
+      "secondary-container": {
+        "displayName": "Heather",
+        "role": "secondary",
+        "tonalRamp": [
+          "oklch(15% 0.0046 336.2)",
+          "oklch(26% 0.0083 336.2)",
+          "oklch(38% 0.0121 336.2)",
+          "oklch(49% 0.0142 336.2)",
+          "oklch(61% 0.0142 336.2)",
+          "oklch(72% 0.0128 336.2)",
+          "oklch(84% 0.0083 336.2)",
+          "oklch(95% 0.0028 336.2)"
+        ]
+      },
+      "success": {
+        "displayName": "Deep green",
+        "role": "tertiary",
+        "tonalRamp": [
+          "oklch(15% 0.0273 175.0)",
+          "oklch(26% 0.0495 175.0)",
+          "oklch(38% 0.0726 175.0)",
+          "oklch(49% 0.0854 175.0)",
+          "oklch(61% 0.0854 175.0)",
+          "oklch(72% 0.0768 175.0)",
+          "oklch(84% 0.0495 175.0)",
+          "oklch(95% 0.0171 175.0)"
+        ]
+      },
+      "rose": {
+        "displayName": "Berry",
+        "role": "tertiary",
+        "tonalRamp": [
+          "oklch(15% 0.0482 357.9)",
+          "oklch(26% 0.0873 357.9)",
+          "oklch(38% 0.1279 357.9)",
+          "oklch(49% 0.1505 357.9)",
+          "oklch(61% 0.1505 357.9)",
+          "oklch(72% 0.1354 357.9)",
+          "oklch(84% 0.0873 357.9)",
+          "oklch(95% 0.0301 357.9)"
+        ]
+      },
+      "contrast": {
+        "displayName": "Harbor blue",
+        "role": "tertiary",
+        "tonalRamp": [
+          "oklch(15% 0.0353 252.2)",
+          "oklch(26% 0.0640 252.2)",
+          "oklch(38% 0.0937 252.2)",
+          "oklch(49% 0.1103 252.2)",
+          "oklch(61% 0.1103 252.2)",
+          "oklch(72% 0.0993 252.2)",
+          "oklch(84% 0.0640 252.2)",
+          "oklch(95% 0.0221 252.2)"
+        ]
+      },
+      "canvas": {
+        "displayName": "Warm paper",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0032 58.2)",
+          "oklch(26% 0.0058 58.2)",
+          "oklch(38% 0.0085 58.2)",
+          "oklch(49% 0.0100 58.2)",
+          "oklch(61% 0.0100 58.2)",
+          "oklch(72% 0.0090 58.2)",
+          "oklch(84% 0.0058 58.2)",
+          "oklch(95% 0.0020 58.2)"
+        ]
+      },
+      "ink": {
+        "displayName": "Plum ink",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0151 305.6)",
+          "oklch(26% 0.0274 305.6)",
+          "oklch(38% 0.0402 305.6)",
+          "oklch(49% 0.0473 305.6)",
+          "oklch(61% 0.0473 305.6)",
+          "oklch(72% 0.0425 305.6)",
+          "oklch(84% 0.0274 305.6)",
+          "oklch(95% 0.0095 305.6)"
+        ]
+      },
+      "muted": {
+        "displayName": "Dusty plum",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0118 308.5)",
+          "oklch(26% 0.0214 308.5)",
+          "oklch(38% 0.0313 308.5)",
+          "oklch(49% 0.0369 308.5)",
+          "oklch(61% 0.0369 308.5)",
+          "oklch(72% 0.0332 308.5)",
+          "oklch(84% 0.0214 308.5)",
+          "oklch(95% 0.0074 308.5)"
+        ]
+      },
+      "panel": {
+        "displayName": "White",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0000 0.0)",
+          "oklch(26% 0.0000 0.0)",
+          "oklch(38% 0.0000 0.0)",
+          "oklch(49% 0.0000 0.0)",
+          "oklch(61% 0.0000 0.0)",
+          "oklch(72% 0.0000 0.0)",
+          "oklch(84% 0.0000 0.0)",
+          "oklch(95% 0.0000 0.0)"
+        ]
+      },
+      "divider": {
+        "displayName": "Pale mauve",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0030 0.2)",
+          "oklch(26% 0.0054 0.2)",
+          "oklch(38% 0.0079 0.2)",
+          "oklch(49% 0.0092 0.2)",
+          "oklch(61% 0.0092 0.2)",
+          "oklch(72% 0.0083 0.2)",
+          "oklch(84% 0.0054 0.2)",
+          "oklch(95% 0.0018 0.2)"
+        ]
+      },
+      "night-primary": {
+        "displayName": "Apricot",
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.0324 54.2)",
+          "oklch(26% 0.0588 54.2)",
+          "oklch(38% 0.0861 54.2)",
+          "oklch(49% 0.1013 54.2)",
+          "oklch(61% 0.1013 54.2)",
+          "oklch(72% 0.0912 54.2)",
+          "oklch(84% 0.0588 54.2)",
+          "oklch(95% 0.0203 54.2)"
+        ]
+      },
+      "night-primary-container": {
+        "displayName": "Smoked apricot",
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.0088 300.0)",
+          "oklch(26% 0.0160 300.0)",
+          "oklch(38% 0.0234 300.0)",
+          "oklch(49% 0.0275 300.0)",
+          "oklch(61% 0.0275 300.0)",
+          "oklch(72% 0.0248 300.0)",
+          "oklch(84% 0.0160 300.0)",
+          "oklch(95% 0.0055 300.0)"
+        ]
+      },
+      "night-secondary": {
+        "displayName": "Lilac",
+        "role": "secondary",
+        "tonalRamp": [
+          "oklch(15% 0.0370 299.1)",
+          "oklch(26% 0.0670 299.1)",
+          "oklch(38% 0.0982 299.1)",
+          "oklch(49% 0.1156 299.1)",
+          "oklch(61% 0.1156 299.1)",
+          "oklch(72% 0.1040 299.1)",
+          "oklch(84% 0.0670 299.1)",
+          "oklch(95% 0.0231 299.1)"
+        ]
+      },
+      "night-secondary-container": {
+        "displayName": "Dusk violet",
+        "role": "secondary",
+        "tonalRamp": [
+          "oklch(15% 0.0178 285.4)",
+          "oklch(26% 0.0322 285.4)",
+          "oklch(38% 0.0472 285.4)",
+          "oklch(49% 0.0556 285.4)",
+          "oklch(61% 0.0556 285.4)",
+          "oklch(72% 0.0500 285.4)",
+          "oklch(84% 0.0322 285.4)",
+          "oklch(95% 0.0111 285.4)"
+        ]
+      },
+      "night-success": {
+        "displayName": "Mint",
+        "role": "tertiary",
+        "tonalRamp": [
+          "oklch(15% 0.0347 172.2)",
+          "oklch(26% 0.0629 172.2)",
+          "oklch(38% 0.0921 172.2)",
+          "oklch(49% 0.1084 172.2)",
+          "oklch(61% 0.1084 172.2)",
+          "oklch(72% 0.0975 172.2)",
+          "oklch(84% 0.0629 172.2)",
+          "oklch(95% 0.0217 172.2)"
+        ]
+      },
+      "night-rose": {
+        "displayName": "Rose",
+        "role": "tertiary",
+        "tonalRamp": [
+          "oklch(15% 0.0386 1.7)",
+          "oklch(26% 0.0700 1.7)",
+          "oklch(38% 0.1026 1.7)",
+          "oklch(49% 0.1207 1.7)",
+          "oklch(61% 0.1207 1.7)",
+          "oklch(72% 0.1086 1.7)",
+          "oklch(84% 0.0700 1.7)",
+          "oklch(95% 0.0241 1.7)"
+        ]
+      },
+      "night-contrast": {
+        "displayName": "Sky blue",
+        "role": "tertiary",
+        "tonalRamp": [
+          "oklch(15% 0.0319 241.9)",
+          "oklch(26% 0.0579 241.9)",
+          "oklch(38% 0.0848 241.9)",
+          "oklch(49% 0.0998 241.9)",
+          "oklch(61% 0.0998 241.9)",
+          "oklch(72% 0.0898 241.9)",
+          "oklch(84% 0.0579 241.9)",
+          "oklch(95% 0.0200 241.9)"
+        ]
+      },
+      "night-canvas": {
+        "displayName": "Midnight blue",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0141 277.7)",
+          "oklch(26% 0.0255 277.7)",
+          "oklch(38% 0.0373 277.7)",
+          "oklch(49% 0.0439 277.7)",
+          "oklch(61% 0.0439 277.7)",
+          "oklch(72% 0.0395 277.7)",
+          "oklch(84% 0.0255 277.7)",
+          "oklch(95% 0.0088 277.7)"
+        ]
+      },
+      "night-ink": {
+        "displayName": "Moon white",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0030 299.2)",
+          "oklch(26% 0.0055 299.2)",
+          "oklch(38% 0.0080 299.2)",
+          "oklch(49% 0.0095 299.2)",
+          "oklch(61% 0.0095 299.2)",
+          "oklch(72% 0.0085 299.2)",
+          "oklch(84% 0.0055 299.2)",
+          "oklch(95% 0.0019 299.2)"
+        ]
+      },
+      "night-muted": {
+        "displayName": "Silver lilac",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0063 285.9)",
+          "oklch(26% 0.0115 285.9)",
+          "oklch(38% 0.0168 285.9)",
+          "oklch(49% 0.0198 285.9)",
+          "oklch(61% 0.0198 285.9)",
+          "oklch(72% 0.0178 285.9)",
+          "oklch(84% 0.0115 285.9)",
+          "oklch(95% 0.0040 285.9)"
+        ]
+      },
+      "night-panel": {
+        "displayName": "Deep indigo",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0133 278.9)",
+          "oklch(26% 0.0242 278.9)",
+          "oklch(38% 0.0355 278.9)",
+          "oklch(49% 0.0417 278.9)",
+          "oklch(61% 0.0417 278.9)",
+          "oklch(72% 0.0375 278.9)",
+          "oklch(84% 0.0242 278.9)",
+          "oklch(95% 0.0083 278.9)"
+        ]
+      },
+      "night-divider": {
+        "displayName": "Slate",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0117 278.1)",
+          "oklch(26% 0.0212 278.1)",
+          "oklch(38% 0.0310 278.1)",
+          "oklch(49% 0.0365 278.1)",
+          "oklch(61% 0.0365 278.1)",
+          "oklch(72% 0.0328 278.1)",
+          "oklch(84% 0.0212 278.1)",
+          "oklch(95% 0.0073 278.1)"
+        ]
+      },
+      "pure-black": {
+        "displayName": "Black",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0000 0.0)",
+          "oklch(26% 0.0000 0.0)",
+          "oklch(38% 0.0000 0.0)",
+          "oklch(49% 0.0000 0.0)",
+          "oklch(61% 0.0000 0.0)",
+          "oklch(72% 0.0000 0.0)",
+          "oklch(84% 0.0000 0.0)",
+          "oklch(95% 0.0000 0.0)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "displayLarge": {
+        "displayName": "Display large",
+        "purpose": "Large alarm time without artwork."
+      },
+      "displayMedium": {
+        "displayName": "Display medium",
+        "purpose": "Today at regular text size."
+      },
+      "displaySmall": {
+        "displayName": "Display small",
+        "purpose": "Time in the reminder editor."
+      },
+      "headlineLarge": {
+        "displayName": "Headline large",
+        "purpose": "Major page headings."
+      },
+      "headlineMedium": {
+        "displayName": "Headline medium",
+        "purpose": "Week total, compact headings and the alarm title."
+      },
+      "headlineSmall": {
+        "displayName": "Headline small",
+        "purpose": "Time picker and reading size controls."
+      },
+      "titleLarge": {
+        "displayName": "Title large",
+        "purpose": "Schedule and Settings sections."
+      },
+      "titleMedium": {
+        "displayName": "Title medium",
+        "purpose": "Reminder titles, dates and checklist headings."
+      },
+      "titleSmall": {
+        "displayName": "Title small",
+        "purpose": "Option groups and secondary headings."
+      },
+      "bodyLarge": {
+        "displayName": "Body large",
+        "purpose": "Full-size body copy and the base for reading passages."
+      },
+      "bodyMedium": {
+        "displayName": "Body medium",
+        "purpose": "Supporting details and date ranges."
+      },
+      "bodySmall": {
+        "displayName": "Body small",
+        "purpose": "Reminder status and captions."
+      },
+      "labelLarge": {
+        "displayName": "Label large",
+        "purpose": "Action labels, day type and progress summary."
+      },
+      "labelMedium": {
+        "displayName": "Label medium",
+        "purpose": "Navigation labels and compact times."
+      },
+      "labelSmall": {
+        "displayName": "Label small",
+        "purpose": "Chart labels and compact navigation."
+      },
+      "editorTitle": {
+        "displayName": "Editor title",
+        "purpose": "Editable reminder name."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "route-enter",
+        "value": "160ms",
+        "purpose": "Fade in as the incoming screen slides into place over 200 ms."
+      },
+      {
+        "name": "route-exit",
+        "value": "120ms",
+        "purpose": "Fade the previous screen out."
+      },
+      {
+        "name": "selection",
+        "value": "180ms",
+        "purpose": "Animate the dock label, icon and background tint."
+      },
+      {
+        "name": "completion",
+        "value": "210ms",
+        "purpose": "Fade the pending ring, scale in the check and recolor title and status."
+      },
+      {
+        "name": "history-tabs",
+        "value": "230ms",
+        "purpose": "Slide and resize the selected tab indicator."
+      },
+      {
+        "name": "week-bars",
+        "value": "360ms",
+        "purpose": "Reveal weekly completion bars after a 95 ms delay."
+      },
+      {
+        "name": "day-meter",
+        "value": "460ms",
+        "purpose": "Fill the day meter to the new completed fraction."
+      },
+      {
+        "name": "scene",
+        "value": "600ms",
+        "purpose": "Move the Rooftops disc and adjust scene lights with progress."
+      },
+      {
+        "name": "scene-particles",
+        "value": "1500ms linear",
+        "purpose": "Play a single effect on increased progress or a replay."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "stack-time-below",
+        "value": "312dp"
+      },
+      {
+        "name": "compact-scene-below",
+        "value": "350dp"
+      },
+      {
+        "name": "rail-min-width",
+        "value": "600dp"
+      },
+      {
+        "name": "rail-min-height",
+        "value": "500dp"
+      },
+      {
+        "name": "single-column-max",
+        "value": "680dp"
+      },
+      {
+        "name": "landscape-split-min",
+        "value": "708dp"
+      },
+      {
+        "name": "split-min",
+        "value": "960dp"
+      },
+      {
+        "name": "today-max",
+        "value": "1140dp"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Save changes",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Full-width action at the foot of the editor in Light.",
+      "html": "<button type=\"button\" class=\"ds-button-primary\">Save changes</button>",
+      "css": ".ds-button-primary{border:0;display:grid;place-items:center;background:#A43A21;color:#FFFFFF;font:500 15px/20px Outfit,sans-serif;width:100%;padding:0;border-radius:18px;min-height:54px;cursor:pointer;}.ds-button-primary:hover{filter:brightness(1.06)}.ds-button-primary:focus-visible{outline:2px solid currentColor;outline-offset:-3px}.ds-button-primary:active{filter:brightness(.9)}"
+    },
+    {
+      "name": "Quick snooze",
+      "kind": "button",
+      "refersTo": "button-snooze",
+      "description": "Tonal action in the Dark alarm panel.",
+      "html": "<div class=\"ds-alarm\"><button type=\"button\" class=\"ds-button-snooze\">Snooze 5 min</button></div>",
+      "css": ".ds-button-snooze{border:0;display:grid;place-items:center;background:#302B3A;color:#FFB98B;font:500 15px/20px Outfit,sans-serif;width:100%;padding:0;border-radius:16px;min-height:48px;cursor:pointer;}.ds-button-snooze:hover{filter:brightness(1.06)}.ds-button-snooze:focus-visible{outline:2px solid currentColor;outline-offset:-3px}.ds-button-snooze:active{filter:brightness(.9)}.ds-alarm{background:#1D1F35;padding:12px;border-radius:22px}"
+    },
+    {
+      "name": "More snooze options",
+      "kind": "button",
+      "refersTo": "button-text",
+      "description": "Open the full snooze picker from the alarm panel.",
+      "html": "<div class=\"ds-alarm\"><button type=\"button\" class=\"ds-button-text\">More snooze options</button></div>",
+      "css": ".ds-button-text{border:0;display:grid;place-items:center;background:transparent;color:#FFB98B;font:500 15px/20px Outfit,sans-serif;width:100%;padding:0;border-radius:24px;min-height:48px;cursor:pointer;}.ds-button-text:hover{filter:brightness(1.06)}.ds-button-text:focus-visible{outline:2px solid currentColor;outline-offset:-3px}.ds-button-text:active{filter:brightness(.9)}.ds-alarm{background:#1D1F35;padding:12px;border-radius:22px}"
+    },
+    {
+      "name": "Add reminder",
+      "kind": "button",
+      "refersTo": "button-add",
+      "description": "Independent action next to the tabs or above the rail.",
+      "html": "<button type=\"button\" class=\"ds-button-add\" aria-label=\"Add reminder\"><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" width=\"30\" height=\"30\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M5 12h14\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 5v14\"/></svg></button>",
+      "css": ".ds-button-add{border:0;display:grid;place-items:center;background:#FFB98B;color:#111329;font:500 15px/20px Outfit,sans-serif;width:100%;padding:0;border-radius:18px;min-height:54px;cursor:pointer;width:54px}.ds-button-add:hover{filter:brightness(1.06)}.ds-button-add:focus-visible{outline:2px solid currentColor;outline-offset:-3px}.ds-button-add:active{filter:brightness(.9)}"
+    },
+    {
+      "name": "Reminder title",
+      "kind": "input",
+      "refersTo": "editor-title",
+      "description": "Multiline title with a decorative symbol and a focus outline.",
+      "html": "<label class=\"ds-field\"><span>Title</span><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" width=\"23\" height=\"23\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384\"/></svg><textarea rows=\"1\" maxlength=\"128\">Call the studio</textarea></label>",
+      "css": ".ds-field{position:relative;display:flex;gap:7px;align-items:center;padding:10px 4px;background:#fff;color:#30243D;border-radius:16px;margin-block:10px}.ds-field span{position:absolute;top:-8px;left:16px;background:#FFF8F3;color:#54495E;font:400 13px/18px Outfit,sans-serif}.ds-field svg{padding:9.5px;border-radius:50%;background:#ECE7F3;color:#663D9A;flex:none}.ds-field textarea{flex:1;min-width:0;border:none;background:transparent;color:inherit;resize:vertical;font:600 26px/34px Outfit,sans-serif}.ds-field:hover{outline:1px solid #54495E}.ds-field:focus-within{outline:2px solid #A43A21}.ds-field textarea:focus-visible{outline:none}"
+    },
+    {
+      "name": "Dashboard dock",
+      "kind": "nav",
+      "refersTo": "dock",
+      "description": "Three labeled destinations with Today selected. Add can be omitted.",
+      "html": "<nav class=\"ds-dock\" aria-label=\"Daily Reminders\"><button type=\"button\" aria-current=\"page\"><span><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" width=\"22\" height=\"22\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M8 2v3\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M16 2v3\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M5.0 3.0H19.0q2.0 0 2.0 2.0V19.0q0 2.0 -2.0 2.0H5.0q-2.0 0 -2.0 -2.0V5.0q0 -2.0 2.0 -2.0Z\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M3 9h18\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M8 13h.01\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 13h.01\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M16 13h.01\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M8 17h.01\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 17h.01\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M16 17h.01\"/></svg></span>Today</button><button type=\"button\"><span><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" width=\"22\" height=\"22\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M13 5h8\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M13 12h8\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M13 19h8\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"m3 17 2 2 4-4\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"m3 7 2 2 4-4\"/></svg></span>Reminders</button><button type=\"button\"><span><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" width=\"22\" height=\"22\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M5 21v-6\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 21V3\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M19 21V9\"/></svg></span>History</button><button type=\"button\" aria-label=\"Add reminder\"><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" width=\"30\" height=\"30\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M5 12h14\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 5v14\"/></svg></button></nav>",
+      "css": ".ds-dock{display:flex;align-items:center;overflow-x:auto;min-height:79px;background:#1D1F35;padding:0 24px 0 8px;border-top:1px solid #393C51}.ds-dock button{background:transparent;flex:1;min-width:max-content;padding:5px 2px;display:flex;flex-direction:column;align-items:center;gap:5px;min-height:68px;border:0;border-radius:18px;color:#B0B0BE;cursor:pointer;font:500 13px/18px Outfit,sans-serif}.ds-dock span{display:grid;place-items:center;max-width:54px;width:100%;height:30px;border-radius:16px}.ds-dock [aria-current]{color:#FFB98B}.ds-dock [aria-current] span{background:#302B3A}.ds-dock button:last-child{background:#FFB98B;color:#111329;flex:0 0 54px;min-height:54px;justify-content:center;margin-left:4px}.ds-dock button:hover{filter:brightness(1.06)}.ds-dock button:focus-visible{outline:2px solid currentColor;outline-offset:-3px}.ds-dock button:active{filter:brightness(.9)}"
+    },
+    {
+      "name": "Day type",
+      "kind": "chip",
+      "refersTo": "day-type",
+      "description": "Editable weekday menu. Weekend and past days use plain text.",
+      "html": "<button type=\"button\" aria-haspopup=\"menu\" class=\"ds-type\"><span>Work from home<svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" width=\"14\" height=\"14\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"m6 9 6 6 6-6\"/></svg></span></button>",
+      "css": ".ds-type{display:grid;align-items:center;min-height:48px;border:0;padding:0;background:transparent;color:#C9AEFF;border-radius:24px;cursor:pointer;font:500 15px/20px Outfit,sans-serif}.ds-type span{display:flex;align-items:center;gap:8px;background:#2A2847;border-radius:32px;padding:6px 14px;min-height:24px}.ds-type:hover{filter:brightness(1.06)}.ds-type:focus-visible{outline:2px solid currentColor;outline-offset:-3px}.ds-type:active{filter:brightness(.9)}"
+    },
+    {
+      "name": "Grouped settings",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Grouped rows, secondary text and inset dividers in Light.",
+      "html": "<div class=\"ds-panel\"><button type=\"button\"><span><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" width=\"23\" height=\"23\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M4.0 13.0a8.0 8.0 0 1 0 16.0 0a8.0 8.0 0 1 0 -16.0 0Z\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 9v4l2 2\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M5 3 2 6\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"m22 6-3-3\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M6.38 18.7 4 21\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M17.64 18.67 20 21\"/></svg></span><span>Alerts &amp; sounds<small>Alerts paused</small></span><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"m9 18 6-6-6-6\"/></svg></button><button type=\"button\"><span><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" width=\"23\" height=\"23\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M5.0 3.0H19.0q2.0 0 2.0 2.0V19.0q0 2.0 -2.0 2.0H5.0q-2.0 0 -2.0 -2.0V5.0q0 -2.0 2.0 -2.0Z\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M16 2v3\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M3 9h18\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M8 2v3\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M17 13h-6\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M13 17H7\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M7 13h.01\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M17 17h.01\"/></svg></span><span>Schedule &amp; calendar<small>Work from home</small></span><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"m9 18 6-6-6-6\"/></svg></button></div>",
+      "css": ".ds-panel{background:white;border-radius:22px;overflow:hidden}.ds-panel button{border:none;background:white;color:#30243D;display:flex;align-items:center;gap:12px;width:100%;text-align:start;padding:10px 18px;min-height:72px;cursor:pointer;font:600 16px/22px Outfit,sans-serif}.ds-panel button+button{position:relative}.ds-panel button+button:before{content:\"\";position:absolute;inset:0 18px auto;border-top:1px solid #D6CED0}.ds-panel span:first-child{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;color:#A83A68;background:#F5E7ED;flex:none}.ds-panel button+button span:first-child{color:#663D9A;background:#ECE7F3}.ds-panel small{display:block;color:#54495E;margin-top:4px;font:400 14px/20px Outfit,sans-serif}.ds-panel button>svg{margin-inline-start:auto;color:#54495E}.ds-panel button:hover{filter:brightness(1.06)}.ds-panel button:focus-visible{outline:2px solid currentColor;outline-offset:-3px}.ds-panel button:active{filter:brightness(.9)}.ds-panel button:hover{background:#FFF8F3}"
+    },
+    {
+      "name": "Agenda row",
+      "kind": "custom",
+      "refersTo": "agenda-row",
+      "description": "Tap the title for details or use the separate completion target.",
+      "html": "<div class=\"ds-row\"><button type=\"button\"><span>10:00<small>AM</small></span><span><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" width=\"23\" height=\"23\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384\"/></svg></span><span>Call the studio<small>Once</small></span></button><button type=\"button\" aria-label=\"Mark Call the studio done\"><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" width=\"26\" height=\"26\"><path fill=\"currentColor\" fill-rule=\"evenodd\" d=\"M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16z\"/></svg></button></div>",
+      "css": ".ds-row{display:flex;align-items:center;background:#111329;padding-inline:21px 18px}.ds-row button{display:flex;align-items:center;flex:1;border:none;border-radius:12px;cursor:pointer;text-align:start;min-height:82px;background:transparent;color:#FAF8FF;padding:10px 6px 10px 0;font:600 16px/22px Outfit,sans-serif}.ds-row span:first-child{flex:0 0 52px;color:#B0B0BE;font:500 15px/19px Outfit,sans-serif}.ds-row small{display:block;margin-top:3px;color:#B0B0BE;font:400 13px/18px Outfit,sans-serif}.ds-row span:first-child small{font:500 11px/19px Outfit,sans-serif;letter-spacing:1px;margin:0}.ds-row span:nth-child(2){display:grid;place-items:center;background:#2E2C4B;color:#C9AEFF;border-radius:50%;flex:0 0 42px;height:42px;margin-inline-end:12px}.ds-row button:last-child{min-height:48px;flex:0 0 48px;justify-content:center;padding:0;color:#FAF8FF9E}.ds-row button:hover{filter:brightness(1.06)}.ds-row button:focus-visible{outline:2px solid currentColor;outline-offset:-3px}.ds-row button:active{filter:brightness(.9)}"
+    },
+    {
+      "name": "Day progress",
+      "kind": "custom",
+      "refersTo": "day-meter",
+      "description": "The count stays legible without the artwork. Activate it to reveal the week.",
+      "html": "<div class=\"ds-day\"><button type=\"button\" aria-expanded=\"false\" aria-label=\"2 of 6 completed, show week\"><span>2 of 6 completed<svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" width=\"17\" height=\"17\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M8 2v3\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M16 2v3\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M5.0 3.0H19.0q2.0 0 2.0 2.0V19.0q0 2.0 -2.0 2.0H5.0q-2.0 0 -2.0 -2.0V5.0q0 -2.0 2.0 -2.0Z\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M3 9h18\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M8 13h.01\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 13h.01\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M16 13h.01\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M8 17h.01\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 17h.01\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M16 17h.01\"/></svg></span><span aria-hidden=\"true\"><i></i><i></i><i></i><i></i><i></i><i></i></span></button></div>",
+      "css": ".ds-day{background:#111329;padding:12px 22px}.ds-day button{display:flex;flex-direction:column;justify-content:center;gap:8px;min-height:48px;background:transparent;color:#FAF8FF;border:0;border-radius:12px;padding:6px 0;cursor:pointer;font:500 15px/20px Outfit,sans-serif}.ds-day span{display:flex;align-items:center;gap:7px}.ds-day span:last-child{width:146px;gap:4px}.ds-day i{flex:1;height:5px;background:#FAF8FF52;border-radius:3px}.ds-day i:nth-child(-n+2){background:#FFB98B}.ds-day button:hover{filter:brightness(1.06)}.ds-day button:focus-visible{outline:2px solid currentColor;outline-offset:-3px}.ds-day button:active{filter:brightness(.9)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "A day is a place you return to.",
+    "overview": "The painted scene changes as you complete reminders. The timeline stays put so you can see what comes next. The date, count and actions stay readable while the artwork loads.\n\nUse the same type, colors and symbols in details, settings and alarms. Give the controls room first. The scene can shrink or disappear on a short screen.",
+    "keyCharacteristics": [
+      "A day and night illustration for each theme.",
+      "Aligned times, linked symbols and a separate completion control.",
+      "A visible way back after completing a reminder or changing dates."
+    ],
+    "rules": [
+      {
+        "name": "The Completion Rule",
+        "body": "Pair the success color with a check and an outcome label. A symbol's tint alone carries no status.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do announce one progress summary, preserve the full date and keep decorative art out of accessibility focus.",
+      "Do check six reminders at 411 × 891 dp and 200% text at 320 × 560 dp. Exercise completion, Undo, cancel, Back, schedule editing and activity recreation.",
+      "Do check the signing certificate against the previous release before sideloading an update."
+    ],
+    "donts": [
+      "Don't reorder completed rows or hide important actions behind gestures.",
+      "Don't log completion when someone snoozes, stops an alarm or finishes a reading round.",
+      "Don't depend on animation, color or an illustration to communicate a state."
+    ]
+  }
+}
