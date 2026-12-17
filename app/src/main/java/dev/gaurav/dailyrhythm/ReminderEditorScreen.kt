@@ -14,6 +14,8 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -46,13 +48,10 @@ internal fun ReminderEditorScreen(
     val initialWeekdays = initial?.rule?.weekdays?.sortedBy { it.value }?.joinToString(",") { it.value.toString() }.orEmpty()
     val initialMonths = (initial?.rule?.monthDays?.sorted()?.map(Int::toString).orEmpty() +
         if (initial?.rule?.lastDay == true) listOf("last") else emptyList()).joinToString(",")
-    val initialContent = initial?.content?.joinToString("\n").orEmpty()
-    val initialTarget = (initial?.target ?: 1).toString()
+    val initialContent = initial?.content.orEmpty().ifEmpty { initial?.checklist.orEmpty() }.ifEmpty { listOf("") }
+    val initialTarget = initial?.target ?: 1
     var title by rememberSaveable { mutableStateOf(startingTitle) }
-    var note by rememberSaveable { mutableStateOf(initial?.note.orEmpty()) }
     var category by rememberSaveable { mutableStateOf(initial?.category) }
-    var checklist by rememberSaveable { mutableStateOf(initial?.checklist.orEmpty().joinToString("\n")) }
-    var checklistOpen by rememberSaveable { mutableStateOf(initial?.checklist?.isNotEmpty() == true) }
     var kind by rememberSaveable { mutableStateOf(initial?.kind ?: ItemKind.ROUTINE) }
     var repeat by rememberSaveable { mutableStateOf(initialRepeat) }
     var time by rememberSaveable { mutableStateOf(startingTime) }
@@ -61,8 +60,8 @@ internal fun ReminderEditorScreen(
     var weekdays by rememberSaveable { mutableStateOf(initialWeekdays) }
     var monthly by rememberSaveable { mutableStateOf(initialMonths) }
     var missing by rememberSaveable { mutableStateOf(initial?.rule?.missing) }
-    var content by rememberSaveable { mutableStateOf(initialContent) }
-    var target by rememberSaveable { mutableStateOf(initialTarget) }
+    var content by rememberSaveable { mutableStateOf(ArrayList(initialContent)) }
+    var target by rememberSaveable { mutableIntStateOf(initialTarget) }
     var reminder by rememberSaveable(stateSaver = gentleDraftSaver) { mutableStateOf(initialReminder) }
     var syncCalendar by rememberSaveable { mutableStateOf(initialCalendar.enabled) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
@@ -85,11 +84,11 @@ internal fun ReminderEditorScreen(
         focus.clearFocus()
         keyboard?.hide()
     }
-    val reminderChanged = title != startingTitle || note != initial?.note.orEmpty() ||
+    val reminderChanged = title != startingTitle ||
         kind != (initial?.kind ?: ItemKind.ROUTINE) || repeat != initialRepeat ||
         time != startingTime || effective != initialDate || oneDate != initialOnce ||
         weekdays != initialWeekdays || monthly != initialMonths || missing != initial?.rule?.missing ||
-        category != initial?.category || checklist != initial?.checklist.orEmpty().joinToString("\n") ||
+        category != initial?.category ||
         content != initialContent || target != initialTarget || reminder != initialReminder || duration != (initial?.durationMinutes ?: 15)
 
     val dirty = reminderChanged || syncCalendar != initialCalendar.enabled
@@ -115,12 +114,11 @@ internal fun ReminderEditorScreen(
             }
             val from = if (!editing && saveDay != null) saveDay else LocalDate.parse(effective)
             require(from >= saveNow.toLocalDate()) { "Choose today or a future start date." }
-            val version = PlanVersion(from, title.trim(), note.trim(), kind, chosenTime, rule,
-                archived = initial?.archived ?: false, content = if (kind == ItemKind.RITUAL) content.lines().filter(String::isNotBlank) else emptyList(),
-                target = if (kind == ItemKind.RITUAL) target.toIntOrNull()?.takeIf { it in 1..10 }
-                    ?: throw IllegalArgumentException("Choose 1 to 10 rounds.") else 1,
+            val version = PlanVersion(from, title.trim(), initial?.note.orEmpty(), kind, chosenTime, rule,
+                archived = initial?.archived ?: false, content = if (kind == ItemKind.RITUAL) content.filter(String::isNotBlank) else emptyList(),
+                target = if (kind == ItemKind.RITUAL) target else 1,
                 gentleEnabled = initial?.gentleEnabled ?: false, durationMinutes = duration, category = category,
-                checklist = if (kind == ItemKind.ROUTINE) checklist.lines().map(String::trim).filter(String::isNotEmpty) else emptyList())
+                checklist = if (kind == ItemKind.ROUTINE) initial?.checklist.orEmpty() else emptyList())
             ReminderDraft.validate(version, reminder)
             onSave(version, reminder, saveDay != requestedDay, initialCalendar.withEnabled(syncCalendar, saveNow.toInstant()))
         } catch (e: IllegalArgumentException) {
@@ -209,10 +207,6 @@ internal fun ReminderEditorScreen(
                 AgendaPanelDivider()
                 EditorOption("Alert", EditorAlert.from(reminder).label, grouped = true) { closeKeyboard(); alertMenu = true }
                 if (reminder.enabled && reminder.ringing) {
-                    if (reminder.fullScreen) {
-                        AgendaPanelDivider()
-                        AlarmOverlayAccessRow(grouped = true)
-                    }
                     AgendaPanelDivider()
                     EditorOption("Sound & vibration", enabled = !importingSound, grouped = true) {
                         closeKeyboard(); sound = true
@@ -220,28 +214,38 @@ internal fun ReminderEditorScreen(
                 }
             }
             AgendaPanel {
-                val steps = if (kind == ItemKind.ROUTINE) checklist.lineSequence().count(String::isNotBlank) else 0
-                val extras = listOfNotNull(
-                    when (steps) { 0 -> null; 1 -> "1 step"; else -> "$steps steps" },
-                    "Note added".takeIf { note.isNotBlank() }
-                ).joinToString(" · ").ifEmpty { "Optional" }
-                EditorOption("Checklist & notes", extras, expanded = checklistOpen, grouped = true) {
-                    if (checklistOpen) closeKeyboard()
-                    checklistOpen = !checklistOpen
-                }
-                AnimatedVisibility(checklistOpen, enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut()) {
-                    Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (kind == ItemKind.ROUTINE) OutlinedTextField(checklist, { checklist = it.take(2420) },
-                            label = { Text("Checklist steps") }, supportingText = { Text("One step per line") },
-                            modifier = Modifier.fillMaxWidth(), minLines = 2)
-                        OutlinedTextField(note, { note = it.take(1024) }, label = { Text("Notes") },
-                            modifier = Modifier.fillMaxWidth())
+                if (chosenTime != null) {
+                    EditorOption("Duration", "$duration min", grouped = true, horizontalPadding = 18.dp) {
+                        closeKeyboard()
+                        durationMenu = true
                     }
+                    AgendaPanelDivider()
                 }
-                AgendaPanelDivider()
-                EditorOption("More settings", "Category, calendar and timing", expanded = more, grouped = true) {
+                SettingsSwitch("Sync to calendar", when {
+                    !syncCalendar && editing && initialCalendar.enabled -> "Removes upcoming events. Past events stay on your calendar."
+                    !syncCalendar -> "This reminder stays off your calendar."
+                    !initialCalendar.enabled -> "Sync resumes with the next scheduled time."
+                    else -> "Uses the calendar you connect in Settings."
+                }, syncCalendar) { syncCalendar = it }
+            }
+            AgendaPanel {
+                val reading = kind == ItemKind.RITUAL
+                SettingsSwitch("Reading", if (reading) "Read all passages once per round."
+                    else "Add a note, quote or message to read.", reading) {
+                    closeKeyboard()
+                    kind = if (it) ItemKind.RITUAL else ItemKind.ROUTINE
+                    error = null
+                }
+                if (reading) {
+                    AgendaPanelDivider()
+                    ReadingEditor(content, target, onRounds = { target = it }, onChange = {
+                        content = ArrayList(it)
+                        error = null
+                    })
+                }
+            }
+            AgendaPanel {
+                EditorOption("More settings", "Category and timing", expanded = more, grouped = true) {
                     if (more) closeKeyboard()
                     more = !more
                 }
@@ -256,15 +260,6 @@ internal fun ReminderEditorScreen(
                                     label = { Text(option?.label ?: "None") })
                             }
                         }
-                        SettingsSwitch("Sync to calendar", when {
-                            !syncCalendar && editing && initialCalendar.enabled -> "Removes upcoming events. Past events stay on your calendar."
-                            !syncCalendar -> "This reminder stays off your calendar."
-                            !initialCalendar.enabled -> "Sync resumes with the next scheduled time."
-                            else -> "Uses the calendar you connect in Settings."
-                        }, syncCalendar) { syncCalendar = it }
-                        if (syncCalendar && chosenTime != null) EditorButton("Calendar duration", "$duration min", Modifier.fillMaxWidth(), showChevron = true) {
-                            closeKeyboard(); durationMenu = true
-                        }
                         if (repeat != RepeatKind.ONCE || editing) {
                             val start = LocalDate.parse(effective)
                             EditorButton("Starts", shortDate(start)) { pickDay(start) { effective = it.toString() } }
@@ -276,15 +271,6 @@ internal fun ReminderEditorScreen(
                                 else -> "Request delivery at the scheduled time, even when the phone is idle."
                             }, reminder.precise) { reminder = reminder.copy(precise = it) }
                             onAndroidSound?.let { LabeledRow("Notification sound", onClick = it) }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Reading ritual", Modifier.weight(1f))
-                            Switch(kind == ItemKind.RITUAL, onCheckedChange = { kind = if (it) ItemKind.RITUAL else ItemKind.ROUTINE },
-                                modifier = Modifier.semantics { contentDescription = "Reading ritual" })
-                        }
-                        if (kind == ItemKind.RITUAL) {
-                            OutlinedTextField(content, { content = it }, label = { Text("Text or steps") }, modifier = Modifier.fillMaxWidth())
-                            OutlinedTextField(target, { target = it }, label = { Text("Rounds") }, modifier = Modifier.fillMaxWidth())
                         }
                     }
                 }
@@ -358,6 +344,72 @@ internal fun ReminderEditorScreen(
         TextButton(onClick = { discard = false }) { Text("Keep editing") }
         TextButton(onClick = onDismiss) { Text("Discard") }
     }) {}
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReadingEditor(
+    passages: List<String>, rounds: Int, onRounds: (Int) -> Unit, onChange: (List<String>) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    var focusNew by remember { mutableStateOf(false) }
+    var removing by rememberSaveable { mutableStateOf<Int?>(null) }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Rounds", Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.titleMedium)
+            Surface(shape = RoundedCornerShape(16.dp), color = colors.primaryContainer) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { onRounds(rounds - 1) }, enabled = rounds > 1,
+                        modifier = Modifier.semantics { contentDescription = "Fewer rounds" }) { Text("−") }
+                    Text("$rounds", style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = { onRounds(rounds + 1) }, enabled = rounds < 10,
+                        modifier = Modifier.semantics { contentDescription = "More rounds" }) { Text("+") }
+                }
+            }
+        }
+        passages.forEachIndexed { index, text ->
+            val focus = remember { FocusRequester() }
+            if (index == passages.lastIndex && focusNew) LaunchedEffect(index) {
+                focus.requestFocus()
+                focusNew = false
+            }
+            OutlinedTextField(text, { value ->
+                onChange(passages.toMutableList().apply { this[index] = value })
+            }, label = { Text("Passage ${index + 1}") },
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                minLines = 2, maxLines = 8, shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = colors.background,
+                    focusedContainerColor = colors.background, unfocusedBorderColor = colors.outlineVariant),
+                trailingIcon = if (passages.size > 1) {{
+                    IconButton(onClick = {
+                        if (text.isBlank()) onChange(passages.toMutableList().apply { removeAt(index) })
+                        else removing = index
+                    }, modifier = Modifier.semantics { contentDescription = "Remove passage ${index + 1}" }) {
+                        Text("×", style = MaterialTheme.typography.titleLarge)
+                    }
+                }} else null,
+                isError = text.length > 4096,
+                supportingText = if (text.length > 4096) {{ Text("Use up to 4,096 characters per passage.") }} else null)
+        }
+        TextButton(onClick = {
+            onChange(passages + "")
+            focusNew = true
+        }, enabled = passages.size < 64, modifier = Modifier.heightIn(min = 48.dp)) {
+            ReminderIcon(ReminderGlyph.ADD, Modifier.size(20.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Add passage")
+        }
+    }
+    removing?.let { index ->
+        ReminderDialog("Remove passage ${index + 1}?", onDismiss = { removing = null }, footer = {
+            TextButton(onClick = { removing = null }) { Text("Cancel") }
+            TextButton(onClick = {
+                onChange(passages.toMutableList().apply { removeAt(index) })
+                removing = null
+            }) { Text("Remove") }
+        }) { Text(passages[index], maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+    }
 }
 
 private fun repeatLabel(kind: RepeatKind) = when (kind) {

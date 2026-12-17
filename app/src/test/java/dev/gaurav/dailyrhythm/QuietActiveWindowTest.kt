@@ -138,7 +138,7 @@ class QuietActiveWindowTest {
         compose.runOnIdle {assertTrue(supplied.state().pending[alert.id]?.snooze==true);assertEquals(Outcome.UNLOGGED,FlexiblePlanner(Preferences(compose.activity)){LocalDate.now()}.entry(alert.id).outcome)}
     }
     @Test fun readingMountedBeforeSessionKeepsRoundsThroughStopAndRecreation() {
-        compose.onNodeWithText("Morning ritual").performScrollTo().performClick();compose.onNodeWithText("Open ritual").performClick()
+        compose.onNodeWithText("Morning reading").performScrollTo().performClick();compose.onNodeWithText("Open reading").performClick()
         compose.onNodeWithText("I read this round").performClick()
         startSession();shot("active-ritual")
         openControls();touchTop(compose.onNodeWithText("Close"));compose.activityRule.scenario.recreate()

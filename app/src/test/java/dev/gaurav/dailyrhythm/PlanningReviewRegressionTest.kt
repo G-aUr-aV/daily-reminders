@@ -20,14 +20,14 @@ class PlanningReviewRegressionTest {
     @Test fun undoCannotOrphanAnExtraWithReportedOutcome() {
         val p = planner()
         val extra = p.addExtra("pack", today, LocalTime.NOON)
-        p.report(extra, Entry(Outcome.DONE, LocalTime.of(12, 3)))
+        p.report(extra, Entry(Outcome.DONE, LocalTime.of(12, 18)))
         val before = kv.data.toMap()
         val error = assertThrows(IllegalArgumentException::class.java) { p.undoItem(extra) }
         assertTrue(error.message!!.contains("history"))
         assertEquals(before, kv.data)
         val restored = planner().occurrences(today).single { it.id == extra }
         assertEquals(HistoryState.LATE, restored.state)
-        assertEquals(LocalTime.of(12, 3), restored.actual)
+        assertEquals(LocalTime.of(12, 18), restored.actual)
     }
 
     @Test fun undoCannotOrphanExtraRitualProgressOrItsSnapshot() {
@@ -50,7 +50,7 @@ class PlanningReviewRegressionTest {
     @Test fun undoSkipOnAReportedExtraRestoresThatExtra() {
         val p = planner()
         val extra = p.addExtra("pack", today, LocalTime.NOON)
-        p.report(extra, Entry(Outcome.DONE, LocalTime.of(12, 3)))
+        p.report(extra, Entry(Outcome.DONE, LocalTime.of(12, 18)))
         p.skip(extra)
         p.undoItem(extra)
         val row = p.occurrences(today).single { it.id == extra }

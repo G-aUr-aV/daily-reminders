@@ -24,7 +24,7 @@ class ReviewMigrationBackupTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val day = LocalDate.of(2026, 11, 21)
     private val occurrence = FlexiblePlanner.identity("pack", day)
-    private val completion = Instant.parse("2026-11-21T08:02:00Z")
+    private val completion = Instant.parse("2026-11-21T08:17:00Z")
 
     @Test fun versionThreeCheckpointMigratesWithItsHistoryCalendarSettingAndPendingToken() {
         val checkpoint = legacyCheckpoint()

@@ -142,7 +142,7 @@ private fun AgendaOccurrence(
         snooze != null -> "Snoozed until ${clockLabel(snooze.trigger.atZone(zone).toLocalTime())}"
         added && row.date >= today -> "Added  ·  View ›"
         row.date < today -> "No record"
-        row.version.kind == ItemKind.RITUAL -> "Reading ritual"
+        row.version.kind == ItemKind.RITUAL -> "Reading"
         else -> listOfNotNull(
             when (row.version.rule.kind) {
                 RepeatKind.ONCE -> "Once"
@@ -156,7 +156,7 @@ private fun AgendaOccurrence(
         { onDone(row.id) }
     } else null
     val completed = row.state == HistoryState.DONE || row.state == HistoryState.LATE
-    val undo = if (row.date <= today && routine && completed) { { onUndo(row.id) } } else null
+    val undo = if (row.date <= today && completed) { { onUndo(row.id) } } else null
     val snoozeAction = live.active[row.id]?.let { alert -> { onSnooze(alert) } }
     val colors = MaterialTheme.colorScheme
     val completion = animateFloatAsState(if (completed) 1f else 0f, tween(210), label = "Completion check")

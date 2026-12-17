@@ -37,7 +37,7 @@ class AlarmDiagnosticsScreenTest {
         compose.runOnIdle {
             val storage = Preferences(compose.activity)
             val planner = FlexiblePlanner(storage) { day }
-            val walk = FlexiblePlanner.identity(planner.create(PlanVersion(day, "Evening walk", time = LocalTime.of(21, 30))), day)
+            val walk = FlexiblePlanner.identity(planner.create(PlanVersion(day, "Evening walk", time = LocalTime.of(21, 30), durationMinutes = 5)), day)
             val read = FlexiblePlanner.identity(planner.create(PlanVersion(day, "Quiet reading", time = LocalTime.of(20, 25))), day)
             planner.report(walk, Entry(Outcome.DONE, loggedAt = lateTime.plusSeconds(120)))
             val live = LiveStore(storage)

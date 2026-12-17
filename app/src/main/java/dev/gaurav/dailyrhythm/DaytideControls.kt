@@ -400,11 +400,11 @@ internal fun DurationDialog(minutes: Int, onDismiss: () -> Unit, onSave: (Int) -
     var text by remember { mutableStateOf(minutes.toString()) }
     var custom by remember { mutableStateOf(minutes !in presets) }
     val amount = text.toIntOrNull()?.takeIf { it in 1..1440 }
-    ReminderDialog("Calendar duration", onDismiss, footer = {
+    ReminderDialog("Duration", onDismiss, footer = {
         TextButton(onClick = onDismiss) { Text("Cancel") }
         Button(onClick = { amount?.let(onSave) }, enabled = amount != null) { Text("Set duration") }
     }) {
-        Text("Sets the end time of the calendar event.")
+        Text("Choose how many minutes you have to finish. After that, completion counts as late. Synced events use the same duration.")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (value in presets) FilterChip(selected = !custom && amount == value,
                 onClick = { custom = false; text = value.toString() }, label = { Text(value.toString()) })

@@ -20,12 +20,12 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 private fun canDrawAlarm(context: Context) = runCatching { Settings.canDrawOverlays(context) }.getOrDefault(false)
 
 @Composable
-internal fun AlarmOverlayAccessRow(grouped: Boolean = false) {
+internal fun AlarmOverlayAccessRow() {
     val context = LocalContext.current
     var allowed by remember(context) { mutableStateOf(canDrawAlarm(context)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { allowed = canDrawAlarm(context) }
     SettingsRow("Display over other apps", if (allowed) "Allowed for all full-screen alarms"
-        else "Optional for full-screen alarms. Without access, you’ll see a banner.", grouped = grouped) {
+        else "Optional for full-screen alarms. Without access, you’ll see a banner.") {
         openSystem(context, alarmAccessIntent(context, Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
     }
 }

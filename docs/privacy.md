@@ -17,7 +17,7 @@ The full-screen alarm shows the current reminder name by default. To hide it, tu
 
 The Android file picker grants access to the selected sound, backup, or export file. Imported audio is copied to private app storage. Calendar integration writes to Android's Calendar Provider. If the selected calendar is attached to a synced account, its provider can upload the events to that account. Calendar integration is off on a fresh install.
 
-Once you connect a calendar, reminders sync by default. In **Reminders**, open a reminder and use **More settings → Sync to calendar**. Saving with the switch off removes upcoming events for that reminder on the next successful sync and preserves events that already started. Local alerts, history and manual exports are independent of this switch.
+Once you connect a calendar, reminders sync by default. In **Reminders**, open a reminder and use **Sync to calendar**. Saving with the switch off removes upcoming events for that reminder on the next successful sync and preserves events that already started. Local alerts, history and manual exports are independent of this switch.
 
 When you turn sync back on, the next scheduled start after you save is included. An Anytime reminder starts at local midnight. Dates missed while sync was off stay out of the calendar. Backups and reminder imports preserve each reminder’s sync choice. Older backups default to on.
 
