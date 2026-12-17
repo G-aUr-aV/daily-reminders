@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runAndroidComposeUiTest
@@ -105,13 +106,17 @@ class TodayDraftFlowTest {
                 if (scroll) control.performScrollTo()
                 control.assertIsDisplayed().performClick()
             }
-            fun backTo(destination: SemanticsMatcher) {
+            fun awaitKeyboardHidden() {
                 val window = requireNotNull(activity).window
                 val ime = WindowInsetsCompat.Type.ime()
-                runOnIdle { WindowCompat.getInsetsController(window, window.decorView).hide(ime) }
                 waitUntil("keyboard hidden", 5_000) {
                     runOnUiThread { ViewCompat.getRootWindowInsets(window.decorView)?.isVisible(ime) != true }
                 }
+            }
+            fun backTo(destination: SemanticsMatcher) {
+                val window = requireNotNull(activity).window
+                runOnIdle { WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime()) }
+                awaitKeyboardHidden()
                 instrumentation.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
                 await(destination)
             }
@@ -123,6 +128,9 @@ class TodayDraftFlowTest {
                 await(hasSetTextAction() and editableText(value))
             }
             fun enterTime(time: LocalTime) {
+                // The title IME can move the time row between scroll and tap on small screens.
+                onNode(hasSetTextAction() and hasText("Reminder title")).performImeAction()
+                awaitKeyboardHidden()
                 click(hasText("Choose time", substring = true), scroll = true)
                 val hour = if (is24Hour) time.hour else (time.hour + 11) % 12 + 1
                 replaceText("Hour", hour.toString())
