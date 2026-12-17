@@ -22,7 +22,7 @@ internal fun ReminderSession.EditorDestination(route: EditReminderRoute, access:
     val archived = item != null && initial != null && planner.isArchived(item, initial)
     val fromInline = route.draftTitle != null
     val savedAlert = sourceId?.let { bridge.config(it) }
-        ?: GentleConfig(enabled = sample == null && !route.draftAnytime)
+        ?: SoundDefaults.forNew(preferences, enabled = sample == null && !route.draftAnytime)
     ReminderEditorScreen(initial, itemId != null, newDay, savedAlert, bridge, activeSession, { alarmOpen = true },
         onDismiss = { nav.popBackStack() },
         onArchive = itemId?.takeIf { initial != null && !archived }?.let { id -> { selection.archive = id } },
@@ -35,6 +35,7 @@ internal fun ReminderSession.EditorDestination(route: EditReminderRoute, access:
                 }
             }
         },
+        notificationChannelId = itemId?.let(AndroidLivePlatform::channel),
         onAndroidSound = itemId?.let { id -> { openSystem(context, notificationSettingsIntent(context, AndroidLivePlatform.channel(id))) } },
         initialCalendar = source?.calendar ?: CalendarSharing(),
         onSaveCalendar = { enabled, now ->

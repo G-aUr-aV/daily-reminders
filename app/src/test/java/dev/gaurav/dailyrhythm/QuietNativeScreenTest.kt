@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.Intent
 import android.content.pm.ProviderInfo
+import android.media.AudioManager
 import android.net.Uri
 import androidx.compose.ui.test.*
 import androidx.compose.ui.platform.ViewRootForTest
@@ -23,6 +24,7 @@ import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowContentResolver
+import org.robolectric.shadows.ShadowMediaPlayer
 import java.io.File
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -903,18 +905,115 @@ class QuietNativeScreenTest {
         compose.onNodeWithText("Ringing notification").performClick()
         compose.onNodeWithText("Display over other apps").assertDoesNotExist()
         compose.onNodeWithText("Sound & vibration").performScrollTo().performClick()
-        compose.onNodeWithText("Chime").performClick()
+        compose.onNodeWithText("Suggested for this reminder").assertIsDisplayed()
+        compose.onNode(hasText("Skylight") and isSelected()).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Preview Daybreak").assertIsDisplayed()
+        shot("sound-selection")
+        compose.onNodeWithText("Wind chimes").performScrollTo().performClick()
+        compose.onNode(hasText("Wind chimes") and isSelected()).assertIsDisplayed()
         compose.onNodeWithText("Moonlight").performScrollTo().performClick()
-        compose.onNodeWithText("Phone tones").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Import audio file").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Preview").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Preview Moonlight").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Done").assertIsDisplayed()
         shot("051-alarm-sounds")
+        compose.onNodeWithText("My audio").performScrollTo().performClick()
+        compose.onNodeWithText("Phone tones").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Import audio file").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Built-in").performScrollTo().performClick()
+        compose.onNode(hasText("Moonlight") and isSelected()).assertIsDisplayed()
         compose.onNodeWithText("Done").performClick()
         compose.onNodeWithText("Create reminder").performClick()
         compose.runOnIdle {
             val planner = FlexiblePlanner(Preferences(compose.activity)) { LocalDate.now() }
             assertEquals("builtin:moonlight", LiveReminders(compose.activity).config(planner.state.items.keys.single()).sound)
+        }
+    }
+
+    @Test fun notificationSoundSurvivesEditorRecreationAndReopen() {
+        add()
+        compose.onNodeWithText("Title").performTextInput("Drink water")
+        pickSuggestedTime()
+        compose.onNodeWithText("Notification sound").performScrollTo().performClick()
+        compose.onNodeWithText("Suggested for this reminder").assertIsDisplayed()
+        compose.onNode(hasText("Phone default") and isSelected()).assertIsDisplayed()
+        compose.onNodeWithText("Dewdrop").performClick().assertIsSelected()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Dewdrop").assertIsSelected()
+        shot("sound-water")
+        compose.onNodeWithText("Done").performClick()
+        compose.onNodeWithText("Dewdrop").assertExists()
+        compose.onNodeWithText("Create reminder").performClick()
+        compose.runOnIdle {
+            val id = Preferences(compose.activity).planSnapshot()!!.items.keys.single()
+            val stored = LiveReminders(compose.activity).config(id)
+            assertEquals("dew", stored.notificationTone)
+            assertEquals("default", stored.sound)
+            AndroidLivePlatform(compose.activity).ensure(id)
+        }
+        tab("Reminders")
+        compose.onNodeWithText("Drink water").performClick()
+        compose.onNodeWithText("Notification sound").performScrollTo().performClick()
+        compose.onNodeWithText("Current · Dewdrop").assertIsDisplayed()
+        compose.onNodeWithText("Android settings").assertIsDisplayed()
+        compose.onNodeWithText("Hush").performScrollTo().performClick()
+        compose.onNodeWithText("Save to phone").assertIsDisplayed()
+        shot("sound-existing-channel")
+        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithText("Dewdrop").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun previewCanBeStoppedAfterScrollingAndBackDiscardsTheSelection() {
+        RuntimeEnvironment.setQualifiers("w411dp-h891dp-night-mdpi")
+        compose.activityRule.scenario.recreate()
+        val audio = compose.activity.getSystemService(AudioManager::class.java)
+        Shadows.shadowOf(audio).setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        ShadowMediaPlayer.setMediaInfoProvider { ShadowMediaPlayer.MediaInfo(13_000, 20) }
+        try {
+            add()
+            compose.onNodeWithText("Title").performTextInput("Morning yoga")
+            pickSuggestedTime()
+            compose.onNodeWithText("Alert").performScrollTo().performClick()
+            compose.onNodeWithText("Ringing notification").performClick()
+            compose.onNodeWithText("Sound & vibration").performScrollTo().performClick()
+            compose.onNodeWithContentDescription("Preview Banyan").assertIsDisplayed().performClick()
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(3_100, java.util.concurrent.TimeUnit.MILLISECONDS)
+            compose.mainClock.advanceTimeBy(160)
+            compose.onNodeWithContentDescription("Stop preview of Banyan").assertIsDisplayed()
+            compose.onNodeWithText("0:03").assertIsDisplayed()
+            compose.onNode(hasText("Skylight") and isSelected()).assertIsDisplayed()
+            shot("sound-playing-dark")
+            compose.onNodeWithText("Moonlight").performScrollTo()
+            compose.onNodeWithText("Stop preview").assertIsDisplayed().performClick()
+            compose.onNodeWithContentDescription("Preview Banyan").assertExists()
+            compose.onNodeWithText("Moonlight").performClick().assertIsSelected()
+            compose.runOnIdle {
+                val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.activity.ComponentDialog
+                dialog.onBackPressedDispatcher.onBackPressed()
+            }
+            compose.onNodeWithText("Skylight").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Moonlight").assertDoesNotExist()
+        } finally {
+            ShadowMediaPlayer.resetStaticState()
+        }
+    }
+
+    @Test fun defaultsCanBeSetWithoutCreatingAReminder() {
+        compose.onNodeWithContentDescription("Settings").performClick()
+        compose.onNodeWithText("Alerts & sounds").performClick()
+        compose.onNodeWithText("Alarm music").performScrollTo().performClick()
+        compose.onNodeWithText("Snow globe").performScrollTo().performClick()
+        compose.onNodeWithText("Done").performClick()
+        compose.onNodeWithText("Notification sound").performScrollTo().performClick()
+        compose.onNodeWithText("Hush").performScrollTo().performClick()
+        compose.onNodeWithText("Done").performClick()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Snow globe").assertExists()
+        compose.onNodeWithText("Hush").assertExists()
+        compose.runOnIdle {
+            val storage = Preferences(compose.activity)
+            assertTrue(storage.planSnapshot()!!.items.isEmpty())
+            val config = SoundDefaults.forNew(storage, true)
+            assertEquals("hush", config.notificationTone)
+            assertEquals("builtin:snow_globe", config.sound)
         }
     }
 
@@ -1241,6 +1340,7 @@ class QuietNativeScreenTest {
         compose.onNodeWithText("Alert").performScrollTo().performClick()
         compose.onNodeWithText("Ringing notification").performClick()
         compose.onNodeWithText("Sound & vibration").performScrollTo().performClick()
+        compose.onNodeWithText("My audio").performClick()
         compose.onNodeWithText("Import audio file").performScrollTo().performClick()
         compose.runOnIdle {
             val activity = Shadows.shadowOf(compose.activity)

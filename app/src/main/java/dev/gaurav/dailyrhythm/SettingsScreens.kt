@@ -126,6 +126,7 @@ internal fun AlertSettings(
             AlarmTitlePrivacy.setShowOnLockScreen(preferences, enabled)
         }
     }
+    NewSoundDefaults(preferences, mutate)
     Text("Android access", Modifier.semantics { heading() }, style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
     AgendaPanel {

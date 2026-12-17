@@ -15,7 +15,11 @@ Daily Reminders keeps reminders, completion history, settings, and imported soun
 
 The full-screen alarm shows the current reminder name by default. To hide it, turn off **Settings → Alerts & sounds → Show alarm names on lock screen**. Checklist contents stay private while locked. Android’s lock-screen settings control notification visibility. The redacted notification uses a generic title. A person holding the locked phone can complete or snooze the currently displayed routine if Android shows its controls.
 
-The Android file picker grants access to the selected sound, backup, or export file. Imported audio is copied to private app storage. Calendar integration writes to Android's Calendar Provider. If the selected calendar is attached to a synced account, its provider can upload the events to that account. Calendar integration is off on a fresh install.
+Sound suggestions use the reminder’s title, category and format on this device. The Android file picker grants access to the selected sound, backup or export file. Imported audio stays in private app storage.
+
+**Save to phone** copies one bundled notification tone to shared storage. Android 10 and later use the Notifications folder. On Android 8 and 9 you choose the destination in the file picker. Other apps with access to that location can read the WAV file. Its name and contents contain only the bundled sound. Removing the app can leave this copy on the phone.
+
+Calendar integration writes to Android's Calendar Provider. If the selected calendar is attached to a synced account, its provider can upload the events to that account. Calendar integration is off on a fresh install.
 
 Once you connect a calendar, reminders sync by default. In **Reminders**, open a reminder and use **Sync to calendar**. Saving with the switch off removes upcoming events for that reminder on the next successful sync and preserves events that already started. Local alerts, history and manual exports are independent of this switch.
 

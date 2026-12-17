@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.0
+
+- All 12 previous alarm choices have new arrangements. The library now has 16 looping alarms and 10 short notification cues. Existing reminders keep their saved choice, including alarms restored from older backups.
+- Set **Alarm music** and **Notification sound** for new reminders in **Settings → Alerts & sounds**. Quick entry uses these defaults too. Existing Android notification channels keep their settings.
+- The sound picker suggests a track based on the reminder. Preview it with the play button, watch the waveform, then select a title and tap **Done**. Playback stops when you leave the picker. Find imported songs and phone tones under **My audio**.
+- For an existing Android notification, save a bundled cue to the phone and choose it in the channel’s **Sound** settings. This needs no new Android permission.
+
 ## 2.0.0
 
 - Pick **Rooftops**, **Christmas**, **Lagoon** or **Blossom** in **Settings → Appearance**. Preview each scene with your day’s progress and choose the display mode separately.

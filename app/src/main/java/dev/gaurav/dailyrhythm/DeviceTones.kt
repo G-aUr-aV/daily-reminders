@@ -47,7 +47,7 @@ internal class DeviceTones(private val context:Context,private val source:AlarmT
     }
     fun currentTitle(uri:Uri):String? = runCatching {if(PrivateSounds.deviceTone(context,uri))cleanTitle(source.title(uri))else null}.getOrNull()
     fun savedLabel(config:GentleConfig):String=when {
-        config.sound=="default"->"Bundled safety fallback — no phone tone chosen"
+        BuiltInAlarm.find(config.sound) != null -> requireNotNull(BuiltInAlarm.find(config.sound)).title
         legacy(config.sound)->SoundLibrary(context).label(config.sound)
         config.sound.startsWith("tone:")->currentTitle(Uri.parse(config.sound.removePrefix("tone:")))?.let {"$it · device tone"} ?: cleanTitle(config.toneTitle)?.let {"$it · saved title; current name/readability unavailable"} ?: "Device tone name unavailable; reselect in Android's picker"
         else->"Unknown saved choice; select a device tone explicitly"

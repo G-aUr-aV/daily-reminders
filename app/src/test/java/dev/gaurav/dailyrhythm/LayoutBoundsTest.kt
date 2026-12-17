@@ -170,6 +170,29 @@ class LayoutBoundsTest {
         org.junit.Assert.assertTrue(last.positionInRoot.y + last.size.height <= 560f)
     }
 
+    @Test fun notificationPickerKeepsPlaySelectAndDoneAtDoubleTextSize() {
+        RuntimeEnvironment.setFontScale(2f)
+        compose.activityRule.scenario.recreate()
+        var choice = ""
+        compose.runOnIdle {
+            val activity = compose.activity
+            activity.setContentView(androidx.compose.ui.platform.ComposeView(activity).apply {
+                setContent {
+                    AgendaTheme(dark = true) {
+                        PickBundledSound(false, NotificationTone.SYSTEM, NotificationTone.RENDEZVOUS,
+                            dismiss = {}, save = { choice = it })
+                    }
+                }
+            })
+        }
+        compose.onNodeWithContentDescription("Preview Rendezvous").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Rendezvous").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithText("Hush").performScrollTo().assertIsDisplayed()
+        compose.checkLayout("Sound picker at 320dp and 200% text")
+        compose.onNodeWithText("Done").assertIsDisplayed().performClick()
+        compose.runOnIdle { org.junit.Assert.assertEquals(NotificationTone.RENDEZVOUS.key, choice) }
+    }
+
     @Test fun selectedAndSavedSoundNamesWrapBesideTheirControls() {
         RuntimeEnvironment.setFontScale(2f)
         compose.activityRule.scenario.recreate()
@@ -187,18 +210,15 @@ class LayoutBoundsTest {
             activity.setContentView(androidx.compose.ui.platform.ComposeView(activity).apply {
                 setContent {
                     AgendaTheme(dark = true) {
-                        ReminderDialog("Alarm sound", {}, footer = {}) {
-                            SoundControls(config, bridge, onChange = {}, onImporting = {})
-                        }
+                        AlarmSoundDialog(config, bridge, null, onImporting = {}, dismiss = {}, save = {})
                     }
                 }
             })
         }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Saved sounds").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("My audio").performScrollTo().assertIsSelected()
         compose.onNodeWithText(title).performScrollTo().assertIsDisplayed()
         compose.checkLayout("Selected sound")
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("Saved sounds").fetchSemanticsNodes().isNotEmpty() }
-        open("Saved sounds")
-        compose.onNodeWithText(title).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Delete").assertIsDisplayed()
+        compose.onNodeWithText("Delete").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
     }
 }

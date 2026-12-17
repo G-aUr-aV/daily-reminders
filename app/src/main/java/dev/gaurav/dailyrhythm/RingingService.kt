@@ -72,7 +72,7 @@ open class RingingService : Service() {
     private var vibrator: Vibrator? = null
     private var ending = false
     internal open fun reminders() = LiveReminders(this)
-    internal open fun output(problem:(String)->Unit, ended:()->Unit):AudioOutput = LocalAudio(this,problem,ended) {val s=session;val a=s?.members?.values?.firstOrNull();s!=null && a!=null && SystemClock.elapsedRealtime()<s.deadline && reminders().ringing(a)!=null}
+    internal open fun output(problem:(String)->Unit, ended:()->Unit):AudioOutput = LocalAudio(this,problem,ended, canPlay = {val s=session;val a=s?.members?.values?.firstOrNull();s!=null && a!=null && SystemClock.elapsedRealtime()<s.deadline && reminders().ringing(a)!=null})
     private val tick = object : Runnable {
         override fun run() {
           try {

@@ -4,7 +4,9 @@
 
 [![Android checks](https://github.com/G-aUr-aV/daily-reminders/actions/workflows/android.yml/badge.svg?branch=main&event=push)](https://github.com/G-aUr-aV/daily-reminders/actions/workflows/android.yml)
 
-Daily Reminders is an offline Android app for recurring reminders, alarms, readings, and completion history. Version **2.0.0** supports Android 8.0 and later.
+Daily Reminders is an offline Android app for recurring reminders, alarms, readings, and completion history. Version **2.1.0** supports Android 8.0 and later.
+
+Choose from **16 alarm tracks and 10 notification sounds** in **Settings → Alerts & sounds**. In a reminder, use the play button to listen, then tap a title and **Done** to choose it. The [sound guide](docs/sounds.md) covers suggestions, the new recordings and how to change an existing Android notification.
 
 <p>
   <a href="docs/screenshots/today-dark.png"><img src="docs/screenshots/today-dark.png" width="24%" alt="Rooftops at dusk with two completed and four upcoming reminders" /></a>
@@ -72,7 +74,7 @@ Run the two Gradle tasks above for a source-only check. [Development and sideloa
 | `app/src/main` | Kotlin, Jetpack Compose UI, Room storage, alarms, Calendar integration, and widget |
 | `app/src/test`, `app/src/testHardened` | JVM and Robolectric tests |
 | `app/schemas` | Exported Room schemas for migration review |
-| `tools` | Packaged APK verifier, policy fixtures, and development signing helper |
+| `tools` | Packaged APK verifier, policy fixtures, development signing helper and original music scores |
 | `.github/workflows` | Android CI for pushes to `main` and pull requests |
 
 ## Project resources
@@ -80,6 +82,7 @@ Run the two Gradle tasks above for a source-only check. [Development and sideloa
 - [Changelog](docs/Changelog.md)
 - [Design system](DESIGN.md) and [adding themes](docs/themes.md)
 - [Artwork, icon and type credits](docs/artwork.md)
+- [Sounds, instrument credits and rendering](docs/sounds.md)
 - [Contributing](.github/CONTRIBUTING.md)
 - [Security policy and private reporting](.github/SECURITY.md)
 

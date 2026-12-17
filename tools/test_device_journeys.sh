@@ -61,6 +61,7 @@ if [[ $(adb shell getprop ro.build.version.sdk | tr -d '\r') == 35 ]]; then
         run_device_test reminder-import 3 -e class dev.gaurav.dailyrhythm.ReminderImportFlowTest -e reminderImportScenario true || journeys_ok=false
     fi
 fi
+run_device_test sound-playback 3 -e class dev.gaurav.dailyrhythm.SoundPlaybackDeviceTest -e soundScenario true || journeys_ok=false
 adb shell appops set dev.gaurav.dailyrhythm SYSTEM_ALERT_WINDOW deny
 run_device_test alarm-banner 1 -e class dev.gaurav.dailyrhythm.AlarmOverlayTest -e overlayAllowed false || journeys_ok=false
 adb shell appops set dev.gaurav.dailyrhythm SYSTEM_ALERT_WINDOW allow
