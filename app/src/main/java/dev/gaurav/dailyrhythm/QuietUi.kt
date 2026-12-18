@@ -163,8 +163,9 @@ internal val LocalActiveAlarmTitle = compositionLocalOf<String?> { null }
 }
 
 internal val gentleDraftSaver = androidx.compose.runtime.saveable.listSaver<GentleConfig, Any>(
-    save={listOf(it.enabled,it.precise,it.ringing,it.sound,it.vibrate,it.toneTitle,it.fullScreen)},
-    restore={GentleConfig(it[0] as Boolean,it[1] as Boolean,it[2] as Boolean,it[3] as String,it[4] as Boolean,it[5] as String,it.getOrNull(6) as? Boolean ?: true)}
+    save={listOf(it.enabled,it.precise,it.ringing,it.sound,it.vibrate,it.toneTitle,it.fullScreen,it.notificationTone)},
+    restore={GentleConfig(it[0] as Boolean,it[1] as Boolean,it[2] as Boolean,it[3] as String,it[4] as Boolean,it[5] as String,it.getOrNull(6) as? Boolean ?: true,
+        it.getOrNull(7) as? String ?: NotificationTone.SYSTEM)}
 )
 
 /** One field per value; picker and manual input share the same saved draft string. */

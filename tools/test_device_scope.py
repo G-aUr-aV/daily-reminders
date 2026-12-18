@@ -21,12 +21,13 @@ class DeviceScopeContractTest(unittest.TestCase):
         self.assertNotIn('takePersistableUriPermission', files)
 
     def test_preview_is_explicit_bounded_and_lifecycle_closed(self):
-        source = (SRC/'SoundControls.kt').read_text()
+        source = (SRC/'SoundPreview.kt').read_text()
         self.assertIn('30_000', source)
         self.assertIn('Lifecycle.Event.ON_PAUSE', source)
         self.assertIn('onDispose', source)
-        self.assertIn('stopPreview()', source)
-        self.assertIn('preview?.play(config.sound,false)', source)
+        self.assertIn('preview.close()', source)
+        self.assertIn('next.play(key, false)', source)
+        self.assertIn('onClick = { preview.toggle(', source)
 
     def test_catalog_uses_actual_framework_rows_and_no_fixed_phone_names(self):
         source = (SRC/'DeviceTones.kt').read_text()

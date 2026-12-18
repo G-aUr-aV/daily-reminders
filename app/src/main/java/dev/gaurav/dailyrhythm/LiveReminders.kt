@@ -16,7 +16,8 @@ import java.time.*
 import java.util.UUID
 
 // Backward-compatible defaults retain existing Gentle state and timing signatures.
-data class GentleConfig(val enabled: Boolean, val precise: Boolean = false, val ringing: Boolean = false, val sound: String = "default", val vibrate: Boolean = false, val toneTitle:String = "", val fullScreen:Boolean = true)
+data class GentleConfig(val enabled: Boolean, val precise: Boolean = false, val ringing: Boolean = false, val sound: String = "default", val vibrate: Boolean = false, val toneTitle:String = "", val fullScreen:Boolean = true,
+    val notificationTone: String = NotificationTone.SYSTEM)
 data class LiveAlert(val id: String, val day: LocalDate, val trigger: Instant, val token: String,
     val signature: String, val precise: Boolean, val snooze: Boolean = false, val zoneId: String = ZoneId.systemDefault().id,
     val test: Boolean = false, val alarmClock: Boolean = false)
@@ -40,7 +41,8 @@ internal class LiveStore(private val kv: KeyValue) {
                 id to LiveAlert(id,LocalDate.parse(x.getString("day")),Instant.ofEpochMilli(x.getLong("at")),x.getString("token"),x.getString("sig"),x.getBoolean("precise"),x.getBoolean("snooze"),x.getString("zone"),x.getBoolean("test"),x.optBoolean("alarmClock"))
             } }
             val configs=j.getJSONObject("configs");val closed=j.getJSONObject("closed");val events=j.getJSONArray("events")
-            return LiveState(configs.keys().asSequence().associate { k -> val c=configs.getJSONObject(k); k to GentleConfig(c.getBoolean("enabled"),c.getBoolean("precise"),c.optBoolean("ringing",false),c.optString("sound","default"),c.optBoolean("vibrate",false),c.optString("toneTitle",""),c.optBoolean("fullScreen",true)) },
+            return LiveState(configs.keys().asSequence().associate { k -> val c=configs.getJSONObject(k); k to GentleConfig(c.getBoolean("enabled"),c.getBoolean("precise"),c.optBoolean("ringing",false),c.optString("sound","default"),c.optBoolean("vibrate",false),c.optString("toneTitle",""),c.optBoolean("fullScreen",true),
+                NotificationTone.find(c.optString("notificationTone"))?.key ?: NotificationTone.SYSTEM) },
                 alerts("pending"),alerts("active"),closed.keys().asSequence().associateWith { closed.getString(it) },
                 (0 until events.length()).map { val e=events.getJSONObject(it); AlertEvent(e.getString("id"),e.getString("status"),e.getString("detail"),Instant.ofEpochMilli(e.getLong("at"))) })
         } catch(e:Exception) { throw IllegalStateException("Reminder state cannot be read; existing data was not reset.",e) }
@@ -49,7 +51,8 @@ internal class LiveStore(private val kv: KeyValue) {
         fun encode(state: LiveState, portable: Boolean = true): String {
         fun alerts(map:Map<String,LiveAlert>)=JSONArray().also { a -> map.values.forEach { x -> a.put(JSONObject().put("id",x.id).put("day",x.day.toString()).put("at",x.trigger.toEpochMilli()).put("token",x.token).put("sig",x.signature).put("precise",x.precise).put("snooze",x.snooze).put("zone",x.zoneId).put("test",x.test).put("alarmClock",x.alarmClock)) } }
         val j=JSONObject().put("schema",1).put("cutover",true)
-        val configs=JSONObject();state.configs.forEach { (id,c)->configs.put(id,JSONObject().put("enabled",c.enabled).put("precise",c.precise).put("ringing",c.ringing).put("sound",c.sound).put("vibrate",c.vibrate).put("toneTitle",c.toneTitle).put("fullScreen",c.fullScreen)) }
+        val configs=JSONObject();state.configs.forEach { (id,c)->configs.put(id,JSONObject().put("enabled",c.enabled).put("precise",c.precise).put("ringing",c.ringing).put("sound",c.sound).put("vibrate",c.vibrate).put("toneTitle",c.toneTitle).put("fullScreen",c.fullScreen)
+            .put("notificationTone",c.notificationTone)) }
         val closed=JSONObject();state.closed.forEach { (id,sig)->closed.put(id,sig) }
         val events=JSONArray();state.events.forEach { e->events.put(JSONObject().put("id",e.id).put("status",e.status).put("detail",e.detail).put("at",e.at.toEpochMilli())) }
         j.put("configs",configs).put("pending",alerts(state.pending)).put("active",alerts(state.active)).put("closed",closed).put("events",events)
@@ -120,7 +123,8 @@ class AndroidLivePlatform(private val context:Context):LivePlatform {
         manager.createNotificationChannel(NotificationChannel(channel(item),"Daily Reminders · ${title.take(80)}",legacy?.importance ?: NotificationManager.IMPORTANCE_DEFAULT).apply {
             description="Gentle routine notification; Android controls sound and delivery."
             lockscreenVisibility=Notification.VISIBILITY_PRIVATE
-            if(legacy!=null)setSound(legacy.sound,legacy.audioAttributes)
+            val tone = Preferences(context).liveSnapshot()?.configs?.get(item)?.notificationTone
+            initializeSound(context, legacy, NotificationTone.find(tone))
         })
     }
     override fun exactAllowed()=Build.VERSION.SDK_INT<31 || alarms.canScheduleExactAlarms()
@@ -250,6 +254,9 @@ class LiveReminders(private val context:Context,private val now:()->Instant={Ins
         val state=initialize();val p=planner();return state.configs[item] ?: GentleConfig(p.state.items[item]?.at(now().atZone(zone()).toLocalDate())?.gentleEnabled ?: false)
     }
     private fun checkSound(value:GentleConfig,previous:GentleConfig?=null) {
+        require(value.notificationTone == NotificationTone.SYSTEM || NotificationTone.find(value.notificationTone) != null) {
+            "Invalid notification tone."
+        }
         require(value.toneTitle.length<=128 && value.toneTitle.none {Character.isISOControl(it)}) {"Invalid device tone title."}
         require(!value.ringing || value.precise) { "Ringing requires explicit precise timing; no approximate fallback." }
         require(BuiltInAlarm.find(value.sound) != null || (value.sound.startsWith("private:") && AudioPolicy.opaque(value.sound.removePrefix("private:"))) || (value.sound.startsWith("tone:") && PrivateSounds.deviceTone(context,Uri.parse(value.sound.removePrefix("tone:"))))) { "Invalid local sound selection." }

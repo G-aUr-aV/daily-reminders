@@ -44,7 +44,7 @@ internal fun ReminderSession.QuickCapture(draft: QuickDraft, access: AlertAccess
                 val saveDay = oneTimeDateFor(draft.scheduledDay, draft.time, ZonedDateTime.now())
                 val version = PlanVersion(saveDay, draft.title.trim(), time = draft.time,
                     rule = RepeatRule(RepeatKind.ONCE, oneDate = saveDay))
-                saveReminder(access, version, GentleConfig(enabled = draft.time != null), null,
+                saveReminder(access, version, SoundDefaults.forNew(preferences, enabled = draft.time != null), null,
                     fromInline = true, dateChanged = saveDay != draft.scheduledDay, calendar = CalendarSharing()) {}
             } catch (e: IllegalArgumentException) {
                 selection.quick = draft.copy(error = e.message ?: "Check the reminder details.")

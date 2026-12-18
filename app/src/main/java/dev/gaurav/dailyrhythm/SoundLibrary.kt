@@ -45,8 +45,7 @@ internal class SoundLibrary(private val context:Context,
     fun entries():List<LibrarySound> = PrivateSounds.locked {
         val labels=names.read();sounds.ids().map {id->LibrarySound(id,labels[id] ?: SoundLabel.default(id),sounds.file(id).length())}
     }
-    fun label(sound:String):String = when {
-        sound=="default"->"Bundled soft pulse"
+    fun label(sound:String):String = BuiltInAlarm.find(sound)?.title ?: when {
         sound.startsWith("private:")->runCatching {entries().firstOrNull {it.id==sound.removePrefix("private:") }?.name}.getOrNull() ?: "Imported sound unavailable"
         else->"Device alarm tone"
     }

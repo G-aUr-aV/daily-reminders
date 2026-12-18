@@ -1,6 +1,10 @@
 # Development and sideloading
 
-The project uses Gradle 9.9.3, Android Gradle Plugin 9.5.3, Kotlin, Compose, and Room. The application ID is `dev.gaurav.dailyrhythm` and version 2.0.0 has version code 37. Follow the [README](../README.md#develop-and-verify) to set up the SDK and run the source checks.
+The project uses Gradle 9.9.3, Android Gradle Plugin 9.5.3, Kotlin, Compose, and Room. The application ID is `dev.gaurav.dailyrhythm` and version 2.1.0 has version code 38. Follow the [README](../README.md#develop-and-verify) to set up the SDK and run the source checks.
+
+## Changing a sound
+
+The [sound guide](sounds.md) lists the score files, recording sources, render commands and Android playback checks. Android builds use the checked-in masters. Keep saved alarm keys and notification resource names stable across updates.
 
 ## Changing a screen
 

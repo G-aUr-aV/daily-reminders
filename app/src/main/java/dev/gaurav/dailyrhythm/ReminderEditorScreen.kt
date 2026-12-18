@@ -40,7 +40,8 @@ internal fun ReminderEditorScreen(
     onAndroidSound: (() -> Unit)?, initialCalendar: CalendarSharing,
     onSaveCalendar: (Boolean, Instant) -> Unit, onSave: (PlanVersion, GentleConfig, Boolean, CalendarSharing) -> Unit,
     inlineTitle: String? = null, inlineTime: LocalTime? = null, now: () -> ZonedDateTime = ZonedDateTime::now,
-    previewNow: ZonedDateTime = now(), archived: Boolean = initial?.archived == true, onClone: (() -> Unit)? = null
+    previewNow: ZonedDateTime = now(), archived: Boolean = initial?.archived == true, onClone: (() -> Unit)? = null,
+    notificationChannelId: String? = null
 ) {
     val today = previewNow.toLocalDate()
     val startingTitle = inlineTitle ?: initial?.title.orEmpty()
@@ -75,6 +76,7 @@ internal fun ReminderEditorScreen(
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var discard by rememberSaveable { mutableStateOf(false) }
     var more by rememberSaveable { mutableStateOf(false) }
+    val channel = rememberNotificationChannel(notificationChannelId)
     var sound by rememberSaveable { mutableStateOf(false) }
     var importingSound by remember { mutableStateOf(false) }
     var repeatMenu by remember { mutableStateOf(false) }
@@ -219,9 +221,12 @@ internal fun ReminderEditorScreen(
                 }
                 AgendaPanelDivider()
                 EditorOption("Alert", EditorAlert.from(reminder).label, grouped = true, symbol = R.drawable.ic_reminder_alarm, tint = tones.rose) { closeKeyboard(); alertMenu = true }
-                if (reminder.enabled && reminder.ringing) {
+                if (reminder.enabled) {
                     AgendaPanelDivider()
-                    EditorOption("Sound & vibration", enabled = !importingSound, grouped = true, symbol = R.drawable.ic_reminder_music, tint = tones.primary) {
+                    val label = if (reminder.ringing) reminder.alarmLabel
+                        else channel?.currentSoundLabel() ?: reminder.notificationLabel
+                    EditorOption(if (reminder.ringing) "Sound & vibration" else "Notification sound", label,
+                        enabled = !importingSound, grouped = true, symbol = R.drawable.ic_reminder_music, tint = tones.primary) {
                         closeKeyboard(); sound = true
                     }
                 }
@@ -287,7 +292,6 @@ internal fun ReminderEditorScreen(
                                 !bridge.exactAllowed() -> "Allow Alarms & reminders in Android settings or this notification won’t be scheduled."
                                 else -> "Request delivery at the scheduled time, even when the phone is idle."
                             }, reminder.precise) { reminder = reminder.copy(precise = it) }
-                            onAndroidSound?.let { LabeledRow("Notification sound", onClick = it) }
                         }
                     }
                 }
@@ -320,11 +324,23 @@ internal fun ReminderEditorScreen(
             error = null
             if (reminder.enabled && chosenTime == null) timePicker = true
         })
-    if (sound && reminder.enabled && reminder.ringing) {
-        ReminderDialog("Alarm sound", onDismiss = { if (!importingSound) sound = false }, footer = {
-            Button(onClick = { sound = false }, enabled = !importingSound) { Text("Done") }
-        }) {
-            SoundControls(reminder, bridge, onChange = { reminder = it; error = null }, onImporting = { importingSound = it })
+    if (sound && reminder.enabled) {
+        val suggestion = soundSuggestion(title, category, format, reminder.ringing)
+        if (reminder.ringing) {
+            AlarmSoundDialog(reminder, bridge, suggestion,
+                onImporting = { importingSound = it }, dismiss = { sound = false }) {
+                reminder = it
+                error = null
+                sound = false
+            }
+        } else if (channel != null && onAndroidSound != null) {
+            AndroidToneDialog(channel, suggestion, onAndroidSound) { sound = false }
+        } else {
+            PickBundledSound(false, reminder.notificationTone, suggestion, { sound = false }) {
+                reminder = reminder.copy(notificationTone = it)
+                sound = false
+                error = null
+            }
         }
     }
     if (durationMenu) DurationDialog(duration, { durationMenu = false }) { duration = it; durationMenu = false }

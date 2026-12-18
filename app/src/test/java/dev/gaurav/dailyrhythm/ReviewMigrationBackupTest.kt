@@ -78,7 +78,7 @@ class ReviewMigrationBackupTest {
         val sound = File(PrivateSounds(app).directory(), "$soundId.wav")
         app.resources.openRawResource(R.raw.alarm_fallback).use { source -> sound.outputStream().use { source.copyTo(it) } }
         SoundLibrary(app).register(soundId, "My alarm sound")
-        val config = GentleConfig(false, sound = "private:$soundId")
+        val config = GentleConfig(false, sound = "private:$soundId", notificationTone = "hush")
         LiveStore(storage).save(LiveState(configs = mapOf(id to config),
             events = listOf(AlertEvent(record, "DISMISSED", "Stopped manually", completion))))
         val output = ByteArrayOutputStream()
@@ -89,7 +89,9 @@ class ReviewMigrationBackupTest {
         Edition.CHRISTMAS.save(storage)
         Appearance.PURE_BLACK.save(storage)
         storage.putAll(mapOf(READER_FOCUS to "true", READER_SIZE to "26"))
+        storage.putAll(mapOf(SoundDefaults.ALARM to "builtin:tide_pool", SoundDefaults.NOTIFICATION to "bookmark"))
         LocalBackup.export(app, output, password)
+        storage.putAll(mapOf(SoundDefaults.ALARM to null, SoundDefaults.NOTIFICATION to null))
         val bytes = output.toByteArray()
         assertFalse(bytes.toString(Charsets.ISO_8859_1).contains("My alarm sound"))
         assertThrows(AEADBadTagException::class.java) {
@@ -124,6 +126,8 @@ class ReviewMigrationBackupTest {
         assertEquals(Appearance.PURE_BLACK, Appearance.read(storage))
         assertEquals("true", storage.get(READER_FOCUS))
         assertEquals("26", storage.get(READER_SIZE))
+        assertEquals("builtin:tide_pool", storage.get(SoundDefaults.ALARM))
+        assertEquals("bookmark", storage.get(SoundDefaults.NOTIFICATION))
         LocalBackup.read(app, ByteArrayInputStream(beforePrivacySetting.toByteArray()), password).use { it.restore(app) }
         assertFalse("Older backups must preserve the current lock-screen choice", AlarmTitlePrivacy.showOnLockScreen(storage))
     }
@@ -150,7 +154,7 @@ class ReviewMigrationBackupTest {
         SoundLibrary(app).register(soundId, "Original tone")
         val importedConfig = GentleConfig(true, precise = true, ringing = true, sound = "private:$soundId",
             vibrate = true, fullScreen = false)
-        val builtInConfig = GentleConfig(false, sound = BuiltInAlarm.CHIME.key)
+        val builtInConfig = GentleConfig(false, sound = BuiltInAlarm.WIND_CHIMES.key)
         LiveStore(storage).save(LiveState(configs = mapOf(importedAlarm to importedConfig, builtInAlarm to builtInConfig)))
         val output = ByteArrayOutputStream()
         val password = "local test password".toCharArray()
@@ -164,7 +168,7 @@ class ReviewMigrationBackupTest {
             it.restore(app)
         }
         val configs = requireNotNull(LiveStore(storage).read()).configs
-        assertEquals(importedConfig.copy(sound = BuiltInAlarm.SOFT_PULSE.key), configs[importedAlarm])
+        assertEquals(importedConfig.copy(sound = BuiltInAlarm.SKYLIGHT.key), configs[importedAlarm])
         assertEquals(builtInConfig, configs[builtInAlarm])
         assertFalse(sound.exists())
         val restored = FlexiblePlanner(storage) { day }

@@ -25,13 +25,20 @@ class AgendaUpgradeTest {
         val completion = Entry(Outcome.DONE, loggedAt = loggedAt)
         if (stage == "seed") {
             val day = LocalDate.now()
-            val saved = bridge.createPlanned(PlanVersion(day, title, checklist = steps), GentleConfig(false))
+            // This test APK also runs inside 0.7.0. Use its persisted config shape instead
+            // of linking against a newer Kotlin default-argument constructor.
+            val config = LiveStore.decode("""{
+                "schema":1,"cutover":true,"configs":{"seed":{"enabled":false,"precise":false,"sound":"builtin:chime"}},
+                "pending":[],"active":[],"closed":{},"events":[]
+            }""").configs.getValue("seed")
+            val saved = bridge.createPlanned(PlanVersion(day, title, checklist = steps), config)
             planner.report(FlexiblePlanner.identity(saved.id, day), completion)
         }
         planner.refresh()
         val item = planner.state.items.values.single { it.versions.first().title == title }
         val version = item.versions.single()
         assertEquals(steps, version.checklist)
+        assertEquals("builtin:chime", bridge.config(item.id).sound)
         val id = FlexiblePlanner.identity(item.id, version.from)
         assertEquals(completion, planner.entry(id))
         if (stage == "verify") {

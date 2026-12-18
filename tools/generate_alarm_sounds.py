@@ -1,88 +1,81 @@
-#!/usr/bin/env python3
-"""Render original short alarm loops as mono PCM16. No samples or external packages."""
-from array import array
-from math import exp, pi, sin, sqrt
-from pathlib import Path
+"""Render Daily Reminders' original alarm and notification scores. See docs/sounds.md."""
+
+import argparse
+import struct
 import sys
-import wave
+import zlib
+from pathlib import Path
 
-RATE = 22050
-RAW = Path(__file__).resolve().parents[1] / 'app/src/main/res/raw'
-
-# Attack and decay in seconds, followed by (frequency ratio, level) partials.
-VOICES = {
-    'keys': (.009, .48, [(1, 1), (2, .30), (3, .09), (4.01, .08)]),
-    'wood': (.003, .14, [(1, 1), (2.99, .32), (4.06, .15)]),
-    'bell': (.005, .65, [(1, 1), (2.01, .25), (2.76, .32), (5.4, .09)]),
-    'brass': (.028, .24, [(1, 1), (2, .48), (3, .31), (4, .19), (5, .08)]),
-    'pad': (.15, .78, [(1, 1), (1.006, .40), (2, .18), (3, .06)]),
-    'arcade': (.003, .12, [(1, 1), (3, .31), (5, .13), (7, .07)]),
-}
-
-# Loop length, target RMS, then layers of (instrument, gain, [(onset, MIDI note)]).
-LOOPS = {
-    'daybreak': (5.6, .125, [
-        ('pad', .42, [(0, 55), (0, 62), (2.2, 60), (2.2, 67)]),
-        ('keys', 1, [(0, 67), (.42, 71), (.84, 74), (1.48, 78), (2.2, 76),
-                     (2.62, 79), (3.04, 83), (3.88, 79)]),
-        ('bell', .36, [(.84, 86), (2.2, 88), (3.88, 91)]),
-    ]),
-    'steps': (3.2, .11, [
-        ('wood', 1, [(0, 69), (.22, 73), (.44, 76), (1.32, 69), (1.54, 76), (1.76, 81)]),
-        ('keys', .47, [(.44, 64), (1.76, 69)]),
-    ]),
-    'toast': (3.8, .092, [
-        ('keys', .65, [(0, 60), (.8, 65), (1.6, 67), (2, 64)]),
-        ('wood', 1, [(0, 76), (.4, 79), (.6, 81), (.8, 84), (1.6, 79), (2, 76)]),
-    ]),
-    'departure': (3.2, .15, [
-        ('brass', .87, [(0, 74), (.26, 74), (.52, 81), (1.56, 74), (1.82, 74), (2.08, 83)]),
-        ('keys', .6, [(.52, 62), (2.08, 67)]),
-    ]),
-    'platform': (4.5, .14, [
-        ('bell', 1, [(0, 83), (.48, 76), (2, 83), (2.48, 76)]),
-        ('keys', .65, [(0, 71), (.48, 64), (2, 71), (2.48, 64)]),
-    ]),
-    'clock_out': (4.6, .10, [
-        ('keys', .95, [(0, 79), (.36, 74), (.72, 71), (1.44, 76), (1.8, 74), (2.16, 67)]),
-        ('pad', .4, [(0, 59), (1.44, 60), (2.16, 55)]),
-    ]),
-    'starting_line': (3.6, .14, [
-        ('arcade', 1, [(0, 76), (.5, 76), (1, 76), (1.5, 81), (1.625, 85), (1.75, 88)]),
-        ('brass', .58, [(1.75, 76), (2.0, 81)]),
-    ]),
-    'moonlight': (6.4, .078, [
-        ('pad', .56, [(0, 57), (0, 64), (1.6, 54), (1.6, 61), (3.2, 50), (3.2, 57)]),
-        ('keys', .72, [(0, 76), (.8, 73), (1.6, 69), (2.4, 64), (3.2, 62)]),
-    ]),
-}
+RAW = Path(__file__).resolve().parents[1] / "app/src/main/res/raw"
 
 
-def render(length, rms, layers):
-    mix = [0.] * round(length * RATE)
-    for voice, gain, notes in layers:
-        attack, decay, partials = VOICES[voice]
-        for start, note in notes:
-            offset = round(start * RATE)
-            omega = 2 * pi * 440 * 2 ** ((note - 69) / 12)
-            for i in range(min(len(mix) - offset, round(7 * decay * RATE))):
-                t = i / RATE
-                attack_gain = 1 - exp(-t / attack)
-                mix[offset + i] += gain * attack_gain * sum(
-                    level * sin(omega * ratio * t) * exp(-t * sqrt(ratio) / decay)
-                    for ratio, level in partials)
-    # Fade to silence at the loop boundary. Preserve transient headroom.
-    for i in range(round(.3 * RATE)):
-        mix[-1 - i] *= i / (.3 * RATE)
-    scale = min(.89 / max(map(abs, mix)), rms / sqrt(sum(x*x for x in mix) / len(mix)))
-    pcm = array('h', (round(32767 * scale * x) for x in mix))
-    if sys.byteorder != 'little':
-        pcm.byteswap()
-    return pcm.tobytes()
+def fix_serial(data, name):
+    """Give libsndfile's randomized Ogg serial a stable value and renew page CRCs."""
+    table = []
+    for i in range(256):
+        value = i << 24
+        for _ in range(8):
+            value = ((value << 1) ^ (0x04C11DB7 if value & 0x80000000 else 0)) & 0xFFFFFFFF
+        table.append(value)
+    # Even a fixed slice at the very end may include a random serial from a short final page.
+    serial = zlib.crc32(name.encode("ascii"))
+    page = 0
+    while page < len(data):
+        assert data[page : page + 4] == b"OggS"
+        header = page + 27 + data[page + 26]
+        end = header + sum(data[page + 27 : header])
+        struct.pack_into("<I", data, page + 14, serial)
+        struct.pack_into("<I", data, page + 22, 0)
+        crc = 0
+        for b in data[page:end]:
+            crc = ((crc << 8) & 0xFFFFFFFF) ^ table[(crc >> 24) ^ b]
+        struct.pack_into("<I", data, page + 22, crc)
+        page = end
+    return data
 
 
-if __name__ == '__main__':
-    for name, score in LOOPS.items():
-        with wave.open(str(RAW / f'alarm_{name}.wav'), 'wb') as out:
-            out.setparams((1, 2, RATE, 0, 'NONE', 'not compressed'))
-            out.writeframes(render(*score))
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=RAW)
+    parser.add_argument("sounds", nargs="*", help="Optional score names, e.g. daybreak bloom")
+    args = parser.parse_args()
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "music"))
+    import numpy as np
+    import soundfile as sf
+    from alarms import ALARM_SCORES
+    from notifications import NOTIFICATION_SCORES
+    from studio import RATE, loudness
+
+    args.output.mkdir(parents=True, exist_ok=True)
+    scores = ALARM_SCORES + NOTIFICATION_SCORES
+    if set(args.sounds) - {score.__name__ for score in scores}:
+        parser.error("Unknown score name")
+    levels = args.output / "sound_levels.txt"
+    bars = (
+        dict(line.split() for line in levels.read_text().splitlines())
+        if args.sounds and levels.exists()
+        else {}
+    )
+    for score in scores:
+        if args.sounds and score.__name__ not in args.sounds:
+            continue
+        short = score in NOTIFICATION_SCORES
+        song = score()
+        if short:
+            path = args.output / f"notice_{song.name}.wav"
+            sf.write(path, song.finish(True), RATE, subtype="PCM_16")
+        else:
+            path = args.output / f"alarm_{song.name}.ogg"
+            sf.write(path, song.finish(), RATE, compression_level=0.54)
+            path.write_bytes(fix_serial(bytearray(path.read_bytes()), song.name))
+        data, sample_rate = sf.read(path)
+        assert sample_rate == RATE
+        # 36 compact amplitude bins for the native preview, measured after encoding.
+        rms = [np.sqrt(np.mean(chunk**2)) for chunk in np.array_split(data, 36)]
+        bars[path.stem] = "".join(str(round(9 * x / max(rms))) for x in rms)
+        print(f"{path.name:<27} {len(data) / RATE:5.2f}s  {loudness(data):5.1f} LUFS", flush=True)
+    levels.write_text("".join(f"{key} {bars[key]}\n" for key in sorted(bars)))
+
+
+if __name__ == "__main__":
+    main()

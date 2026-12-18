@@ -14,7 +14,7 @@ internal object LocalBackup {
     private const val maxKeys = 100_000
     private val portableKeys = setOf(
         FlexiblePlanner.KEY, LiveStore.KEY, RhythmStore.REMINDERS_KEY,
-        SNOOZE_PREFERENCE, READER_FOCUS, READER_SIZE,
+        SNOOZE_PREFERENCE, SoundDefaults.ALARM, SoundDefaults.NOTIFICATION, READER_FOCUS, READER_SIZE,
         Appearance.AMOLED_KEY, Appearance.KEY, Edition.KEY,
         "reminder.order.v1", AlarmTitlePrivacy.KEY
     )
@@ -35,7 +35,7 @@ internal object LocalBackup {
             val live = requireNotNull(LiveStore(portable).read())
             val configs = if (includeSounds) live.configs else live.configs.mapValues { (_, config) ->
                 if (config.sound.startsWith("private:")) {
-                    config.copy(sound = BuiltInAlarm.SOFT_PULSE.key, toneTitle = "")
+                    config.copy(sound = BuiltInAlarm.SKYLIGHT.key, toneTitle = "")
                 } else config
             }
             LiveStore(portable).save(live.copy(configs = configs, active = emptyMap(), pending = emptyMap()))
