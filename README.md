@@ -3,6 +3,7 @@
 <img src="docs/screenshots/icon.png" width="72" height="72" alt="Daily Reminders cat clock icon" />
 
 [![Android checks](https://github.com/G-aUr-aV/daily-reminders/actions/workflows/android.yml/badge.svg?branch=main&event=push)](https://github.com/G-aUr-aV/daily-reminders/actions/workflows/android.yml)
+[![Ask DeepWiki](https://img.shields.io/badge/Ask-DeepWiki-4B32C3)](https://deepwiki.com/G-aUr-aV/daily-reminders)
 
 Daily Reminders is an offline Android app for recurring reminders, alarms, readings, and completion history. Version **2.1.0** supports Android 8.0 and later.
 
