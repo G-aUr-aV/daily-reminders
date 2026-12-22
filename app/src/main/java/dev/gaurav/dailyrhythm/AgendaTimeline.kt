@@ -4,7 +4,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -111,7 +110,6 @@ private fun AgendaOccurrence(
         row.state != HistoryState.UNLOGGED -> QuietPresentation.stateLabel(row.state)
         row.id in live.active -> "Alert active"
         snooze != null -> "Snoozed until ${clockLabel(snooze.trigger.atZone(zone).toLocalTime())}"
-        added && row.date >= today -> "Added  ·  View ›"
         row.date < today -> "No record"
         row.version.kind == ItemKind.RITUAL -> "Reading"
         else -> listOfNotNull(
@@ -200,7 +198,6 @@ private fun TodayAgendaRow(
     val showSymbol = !stackTime
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Row(Modifier.fillMaxWidth().bringIntoViewRequester(bringIntoView)
-        .background(if (added) colors.primaryContainer else Color.Transparent, MaterialTheme.shapes.medium)
         .drawWithContent {
             if (showSymbol) {
                 val inset = (clockWidth + 21.dp).toPx()

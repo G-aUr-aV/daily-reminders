@@ -5,7 +5,7 @@
 [![Android checks](https://github.com/G-aUr-aV/daily-reminders/actions/workflows/android.yml/badge.svg?branch=main&event=push)](https://github.com/G-aUr-aV/daily-reminders/actions/workflows/android.yml)
 [![Ask DeepWiki](https://img.shields.io/badge/Ask-DeepWiki-4B32C3)](https://deepwiki.com/G-aUr-aV/daily-reminders)
 
-Daily Reminders is an offline Android app for recurring reminders, alarms, readings, and completion history. Version **2.1.0** supports Android 8.0 and later.
+Daily Reminders is an offline Android app for recurring reminders, alarms, readings, and completion history. Version **2.1.1** supports Android 8.0 and later.
 
 Choose from **16 alarm tracks and 10 notification sounds** in **Settings → Alerts & sounds**. In a reminder, use the play button to listen, then tap a title and **Done** to choose it. The [sound guide](docs/sounds.md) covers suggestions, the new recordings and how to change an existing Android notification.
 

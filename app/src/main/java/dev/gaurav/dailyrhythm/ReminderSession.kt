@@ -80,6 +80,13 @@ internal class ReminderSession(
         publishCalendar()
     }
 
+    fun showConfirmation(message: String) {
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.showSnackbar(message, withDismissAction = true)
+        }
+    }
+
     fun markDone(id: String): Boolean {
         lateinit var logged: Entry
         if (!mutate {

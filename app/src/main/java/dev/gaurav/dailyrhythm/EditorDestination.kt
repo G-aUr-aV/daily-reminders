@@ -4,7 +4,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.navigation.NavDestination.Companion.hasRoute
 import java.time.*
-import kotlinx.coroutines.launch
 
 @Composable
 internal fun ReminderSession.EditorDestination(route: EditReminderRoute, access: AlertAccessState) {
@@ -31,7 +30,7 @@ internal fun ReminderSession.EditorDestination(route: EditReminderRoute, access:
             {
                 if (mutate { planner.restore(id, maxOf(requireNotNull(item).created, localToday)) }) {
                     nav.popBackStack()
-                    scope.launch { snackbar.showSnackbar("Reminder restored") }
+                    showConfirmation("Reminder restored")
                 }
             }
         },
@@ -85,13 +84,13 @@ internal fun ReminderSession.saveReminder(access: AlertAccessState, version: Pla
     val next = if (fromInline && refreshed) {
         planner.nextDates(result.id, version.from, count = 1).firstOrNull()
     } else null
-    if (next != null) {
-        selection.day = next.takeUnless { it == LocalDate.now() }
+    // Only reveal a new row on the day the user is already viewing.
+    if (next == date) {
         selection.added = NewOccurrence(result.id, next)
+        if (confirmation == ReminderSaveNotice.CREATED && !dateChanged) return
     }
-    if (next == null || confirmation != ReminderSaveNotice.CREATED || dateChanged) {
-        nav.currentBackStackEntry?.let {
-            saveFeedback = ReminderSaveFeedback(it.id, confirmation, result.id, version.from, dateChanged)
-        }
+    nav.currentBackStackEntry?.let {
+        val showDate = dateChanged || (next != null && next != date)
+        saveFeedback = ReminderSaveFeedback(it.id, confirmation, result.id, next ?: version.from, showDate)
     }
 }

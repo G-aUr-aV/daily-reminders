@@ -14,9 +14,12 @@ import androidx.compose.ui.unit.dp
 internal fun ReminderSession.SaveNotice(entryId: String) {
     val feedback = saveFeedback?.takeIf { it.entryId == entryId }
     LaunchedEffect(feedback) {
-        if (feedback == null || snackbar.showSnackbar(feedback) != SnackbarResult.ActionPerformed) return@LaunchedEffect
+        if (feedback == null) return@LaunchedEffect
+        snackbar.currentSnackbarData?.dismiss()
+        val result = snackbar.showSnackbar(feedback)
         if (nav.currentBackStackEntry?.id != entryId || saveFeedback !== feedback) return@LaunchedEffect
         saveFeedback = null
+        if (result != SnackbarResult.ActionPerformed) return@LaunchedEffect
         val reminderId = feedback.reminderId
         if (reminderId !in planner.state.items || reminderId in planner.state.deleted) return@LaunchedEffect
         when (feedback.notice) {
@@ -58,7 +61,7 @@ internal fun ReminderSession.DashboardFrame(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
-        snackbarHost = { if (activeDashboard) AgendaSnackbarHost(snackbar, saveFeedback) },
+        snackbarHost = { if (activeDashboard) AgendaSnackbarHost(snackbar) },
         bottomBar = {
             if (finishReorder != null) {
                 Surface(color = MaterialTheme.colorScheme.background) {
