@@ -71,9 +71,16 @@ internal fun ReminderDateHost(content: @Composable () -> Unit) {
 internal fun ReminderDialog(title: String, onDismiss: () -> Unit,
                             footer: @Composable () -> Unit,
                             content: @Composable ColumnScope.() -> Unit) {
+    // A custom-width dialog can be measured against the whole display even when
+    // Android positions its window below the status bar.
+    val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
+    val windowHeight = LocalConfiguration.current.screenHeightDp.dp -
+        bars.calculateTopPadding() - bars.calculateBottomPadding()
     Dialog(onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime))
+        val safeInsets = WindowInsets.safeDrawing.union(WindowInsets.safeGestures.only(WindowInsetsSides.Bottom))
+        BoxWithConstraints(Modifier.fillMaxWidth().heightIn(max = windowHeight.coerceAtLeast(0.dp))
+            .windowInsetsPadding(safeInsets)
             .padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
             val available = maxHeight
             Surface(Modifier.widthIn(max = 430.dp).fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge,

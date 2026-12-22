@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.1
+
+- The **Done** button in Alarm sound stays above gesture navigation, even at the end of the list.
+- Saving a future reminder keeps the agenda on the day you were viewing. New rows show their normal schedule without a highlight.
+- Reminder confirmations have a close button, time out automatically and disappear when you leave the tab.
+
 ## 2.1.0
 
 - All 12 previous alarm choices have new arrangements. The library now has 16 looping alarms and 10 short notification cues. Existing reminders keep their saved choice, including alarms restored from older backups.

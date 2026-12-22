@@ -10,7 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hasRoute
 import java.time.*
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -101,7 +100,7 @@ private fun ReminderSession.RemovalDialog() = with(selection) {
                     close()
                     if (nav.currentDestination?.hasRoute<EditReminderRoute>() == true) nav.popBackStack()
                     detail = null
-                    scope.launch { snackbar.showSnackbar(if (deleting) "Reminder deleted" else "Reminder archived") }
+                    showConfirmation(if (deleting) "Reminder deleted" else "Reminder archived")
                 }
             }, colors = if (deleting) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error,
                 contentColor = MaterialTheme.colorScheme.onError) else ButtonDefaults.buttonColors()) { Text(verb) }
